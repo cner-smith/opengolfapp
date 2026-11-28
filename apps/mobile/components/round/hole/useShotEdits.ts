@@ -3,7 +3,7 @@ import { Alert } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import type { User } from '@supabase/supabase-js'
 import { isPuttShot, projectShotMove, type LiveBallEvent } from '@oga/core'
-import { supabase, timeoutError } from '../../../lib/supabase'
+import { supabase, timeoutError, userMessage } from '../../../lib/supabase'
 import {
   deletePendingShotById,
   enqueueHoleScorePatch,
@@ -150,10 +150,9 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
     } catch (e) {
       if (__DEV__) console.warn('[hole/insertShot]', (e as Error)?.message)
       logDiag('insert_failed', { msg: e })
-      Alert.alert(
-        "Couldn't add a shot",
-        'Adding a shot needs a connection. Try again when you’re back online.',
-      )
+      // The real reason, not a blanket "needs a connection": a sync or RPC
+      // error with full signal read as a signal problem on course.
+      Alert.alert("Couldn't add a shot", userMessage(e))
       return false
     } finally {
       insertInFlightRef.current = false
