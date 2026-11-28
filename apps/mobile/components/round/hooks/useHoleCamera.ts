@@ -65,16 +65,6 @@ const AUTO_CENTER_GATE_YARDS = 1094
 // Closest the aim view zooms: satellite tiles go soft past it (#642 chips).
 const MAX_AIM_ZOOM = 19
 
-// Camera zoom for a spot on the hole: fairway framing from 80 yd out, a green
-// close-up near the pin. No pin: fairway framing.
-export function zoomForSpot(at: LatLng, pin: LatLng | null): number {
-  const distYd = pin ? distanceYards(at, pin) : null
-  return distYd == null || distYd >= 80 ? 17
-    : distYd >= 60 ? 17.5
-    : distYd >= 30 ? 18
-    : MAX_AIM_ZOOM
-}
-
 // Owns every camera positioning side-effect for HoleMap. The hook
 // returns the camera ref so HoleMap can mount it on the Mapbox.Camera
 // instance; all flyTo / setCamera scheduling is internal.
@@ -330,7 +320,13 @@ export function useHoleCamera({
     // on the loose end so ≥80-yd approaches keep the existing framing; only
     // the short end tightens. No pin resolvable → keep 17.
     const target = roundPin ?? pin ?? null
-    const zoom = zoomForSpot(ball, target)
+    const distYd = target ? distanceYards(ball, target) : null
+    const zoom =
+      distYd == null ? 17
+      : distYd >= 80 ? 17
+      : distYd >= 60 ? 17.5
+      : distYd >= 30 ? 18
+      : MAX_AIM_ZOOM
     try {
       cameraRef.current.setCamera({
         centerCoordinate: toCoord(ball),

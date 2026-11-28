@@ -27,7 +27,7 @@ import { AimCrosshair, AimOverlay, AimReticle } from './markers/AimOverlay'
 import { dragPoint, Magnifier, type MagnifierHandle } from './Magnifier'
 import { AimPath } from './markers/AimPath'
 import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
-import { headingUpTheHole, useHoleCamera, zoomForSpot } from './hooks/useHoleCamera'
+import { headingUpTheHole, useHoleCamera } from './hooks/useHoleCamera'
 import type { WayfinderFeed } from './hooks/useWayfinder'
 import { TeeBadge } from './HoleMapOverlays'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
@@ -300,8 +300,8 @@ export function HoleMap({
     try {
       cameraRef.current.setCamera({
         centerCoordinate: toCoord(target),
-        // Same zoom as marking a ball there: on the green a flat 17 was a big zoom-out.
-        zoomLevel: zoomForSpot(target, upHole),
+        // "Show me me": a close-up for marking the ball, never a zoom-out (owner, 2026-11-28).
+        zoomLevel: 19,
         pitch: 0,
         ...(upHole ? { heading: headingUpTheHole(target, upHole) } : {}),
         animationDuration: 600,
