@@ -23,6 +23,33 @@ export interface RemoteShotForPairing {
 const UNREACHABLE_SHOTS_MESSAGE =
   "Couldn't reach this hole's shots — check your connection and save again."
 
+function indexLocal(local: readonly string[]) {
+  const localByNum = new Map<number, ShotInsert>()
+  const localById = new Map<string, ShotInsert>()
+  for (const raw of local) {
+    try {
+      const p = JSON.parse(raw) as ShotInsert
+      if (p.id) localById.set(p.id, p)
+      if (p.id && p.shot_number != null) localByNum.set(p.shot_number, p)
+    } catch {
+      // skip malformed pending payload
+    }
+  }
+  return { localByNum, localById }
+}
+
+/**
+ * True when the local queue alone pairs every reviewed row. pairReviewedRows
+ * prefers a local match, so the server's rows can't change its result then:
+ * the save skips that read, which on course signal held Save for seconds.
+ */
+export function localPairsEveryRow(rows: readonly ReviewedRowWithId[], local: readonly string[]): boolean {
+  const { localByNum, localById } = indexLocal(local)
+  return rows.every((row) =>
+    row._shotId ? localById.has(row._shotId) : !!localByNum.get(row.shotNumber)?.id,
+  )
+}
+
 /**
  * Pairs each reviewed row back to the live shot it was built from and returns
  * the payload to re-queue for it, or an Error when a row can't be paired
@@ -55,17 +82,7 @@ export function pairReviewedRows(input: {
   userId: string
   newId: () => string
 }): ShotInsert[] | Error {
-  const localByNum = new Map<number, ShotInsert>()
-  const localById = new Map<string, ShotInsert>()
-  for (const raw of input.local) {
-    try {
-      const p = JSON.parse(raw) as ShotInsert
-      if (p.id) localById.set(p.id, p)
-      if (p.id && p.shot_number != null) localByNum.set(p.shot_number, p)
-    } catch {
-      // skip malformed pending payload
-    }
-  }
+  const { localByNum, localById } = indexLocal(input.local)
   const remoteByNum = new Map<number, RemoteShotForPairing>()
   const remoteById = new Map<string, RemoteShotForPairing>()
   for (const s of input.remote) {
