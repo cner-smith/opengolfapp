@@ -196,15 +196,19 @@ export function useHoleCamera({
     const key = `${target.lat},${target.lng}`
     if (headingAppliedPinRef.current === key) return
     // A pin already framed this hole means the pin changed since: the player
-    // moved it (#1110), or the round's pin loaded after the hole's. Keep the
-    // view on the ball, else GPS; only a hole's first frame is the tee.
-    const origin = headingAppliedPinRef.current ? (ball ?? gpsPosition ?? center) : center
+    // moved it (#1110), or the round's pin loaded after the hole's. Leave the
+    // camera alone: reframing at zoom 17 was a zoom-out right after placing
+    // the pin on the green (owner, 2026-11-28). Only a hole's first frame moves.
+    if (headingAppliedPinRef.current) {
+      headingAppliedPinRef.current = key
+      return
+    }
     try {
       cameraRef.current.setCamera({
-        centerCoordinate: toCoord(origin),
+        centerCoordinate: toCoord(center),
         zoomLevel: 17,
         pitch: 0,
-        heading: headingUpTheHole(origin, target),
+        heading: headingUpTheHole(center, target),
         animationDuration: 500,
       })
       headingAppliedPinRef.current = key
