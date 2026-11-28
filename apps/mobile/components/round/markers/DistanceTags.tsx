@@ -141,6 +141,8 @@ function LegTag({
       coordinate={toCoord(at)}
       anchor={{ x: w > 0 ? tickX / w : 0, y: 0.5 }}
       allowOverlap
+      // A readout, not a key: taps fall through to the map (marking a ball under it).
+      pointerEvents="none"
     >
       <Animated.View
         onLayout={(e) => {

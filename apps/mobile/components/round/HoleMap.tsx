@@ -598,8 +598,29 @@ export function HoleMap({
   const pastCrumbObs = useMemo(() => pastCrumbs?.crumbs.map((c) => c.ob), [pastCrumbs?.crumbs])
 
   function handleTap(feature: unknown) {
+    lastTouchRef.current = null
     const c = extractCoord(feature)
-    if (!c) return
+    if (c) applyTap(c)
+  }
+
+  // A PointAnnotation (flag, tee, aim disc) swallows the map tap, so marking a
+  // ball on one did nothing. Its onSelected/onDeselected carry the marker's own
+  // spot, not the finger's, so replay the finger's spot as a map tap. Consumed
+  // once: a tap that swaps the selection fires both events.
+  const lastTouchRef = useRef<[number, number] | null>(null)
+  const tapThrough = async () => {
+    const t = lastTouchRef.current
+    lastTouchRef.current = null
+    if (!t || !mapViewRef.current) return
+    try {
+      const [lng, lat] = await mapViewRef.current.getCoordinateFromView(t)
+      if (Number.isFinite(lat) && Number.isFinite(lng)) applyTap({ lat, lng })
+    } catch {
+      // map released mid-tap
+    }
+  }
+
+  function applyTap(c: LatLng) {
     if (isPinMode) {
       onPlacePin?.(c)
       return
@@ -618,7 +639,11 @@ export function HoleMap({
     <GestureDetector gesture={longPress}>
       <View
         style={{ flex: 1, position: 'relative' }}
-        onTouchStart={loupeLive && aim ? () => loupe.current?.warm(aim) : undefined}
+        onTouchStart={(e) => {
+          // Over a GL marker the touch target is the MapView, which fills this view.
+          lastTouchRef.current = [e.nativeEvent.locationX, e.nativeEvent.locationY]
+          if (loupeLive && aim) loupe.current?.warm(aim)
+        }}
         onLayout={(e) =>
           setMapSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
         }
@@ -743,16 +768,16 @@ export function HoleMap({
           {/* Past round: the numbered shot-1 crumb marks the tee (§19.3). */}
           {!isPinMode && !pastCrumbs && teeBox && (
             <>
-              <Mapbox.PointAnnotation id="teeL" coordinate={toCoord(teeBox[0])}>
+              <Mapbox.PointAnnotation id="teeL" coordinate={toCoord(teeBox[0])} onSelected={tapThrough} onDeselected={tapThrough}>
                 <View style={TEE_DOT} />
               </Mapbox.PointAnnotation>
-              <Mapbox.PointAnnotation id="teeR" coordinate={toCoord(teeBox[1])}>
+              <Mapbox.PointAnnotation id="teeR" coordinate={toCoord(teeBox[1])} onSelected={tapThrough} onDeselected={tapThrough}>
                 <View style={TEE_DOT} />
               </Mapbox.PointAnnotation>
             </>
           )}
           {!isPinMode && !pastCrumbs && !teeBox && tee && (
-            <Mapbox.PointAnnotation id="tee" coordinate={toCoord(tee)}>
+            <Mapbox.PointAnnotation id="tee" coordinate={toCoord(tee)} onSelected={tapThrough} onDeselected={tapThrough}>
               <TeeBadge />
             </Mapbox.PointAnnotation>
           )}
@@ -773,6 +798,8 @@ export function HoleMap({
               ref={flagRef}
               anchor={FLAG_ANCHOR}
               draggable={isPinMode}
+              onSelected={tapThrough}
+              onDeselected={tapThrough}
               onDragStart={() => haptic('grab')}
               onDragEnd={(e: unknown) => {
                 if (!isPinMode) return
@@ -800,6 +827,8 @@ export function HoleMap({
               id="aim"
               coordinate={aimCoordMemo}
               draggable={isAimPhase}
+              onSelected={tapThrough}
+              onDeselected={tapThrough}
               onDragStart={(e) => {
                 haptic('grab')
                 const p = loupeLive ? dragPoint(e) : null
