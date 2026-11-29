@@ -4,8 +4,10 @@ import { test, expect, type Page } from '@playwright/test'
 // shape and start line recorded on most but not all of them.
 
 async function open7i(page: Page) {
+  // /patterns opens the Patterns side of Insights (#1535).
   await page.goto('/patterns')
-  await expect(page.getByRole('heading', { level: 1, name: 'Shot patterns' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Patterns' })).toHaveAttribute('aria-selected', 'true')
   const clubs = page.getByRole('radiogroup', { name: 'Club' })
   // Pick another club first so choosing the 7-iron is a real change.
   const driver = clubs.getByRole('radio', { name: /^driver,/i })
@@ -113,6 +115,8 @@ test.describe('Shot patterns (signed in)', () => {
     await driver.click()
     await expect(page.locator('svg.pat-chart [data-shot]').first()).toBeAttached()
     await page.getByRole('radio', { name: /^Latest \d+$/ }).click()
+    // The hit test below reads viewport points, so the chart must be on screen.
+    await page.locator('svg.pat-chart').scrollIntoViewIfNeeded()
     // An older dot (pencil) that no latest dot covers: the hit test at its
     // centre lands outside every latest dot.
     const at = await page.locator('svg.pat-chart').evaluate((svg) => {

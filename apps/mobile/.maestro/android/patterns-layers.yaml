@@ -5,6 +5,8 @@ appId: app.opengolf.oga
 name: Android Shot patterns — tabs, colour legend and filters
 ---
 - runFlow: subflows/home.yaml
+# Shot patterns is the Patterns side of the Insights tab (#1535).
+- tapOn: "Insights.*"
 - tapOn: "Patterns"
 - extendedWaitUntil:
     visible: "Around the aim"

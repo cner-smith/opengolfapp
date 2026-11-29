@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
 import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound } from '@oga/core'
@@ -12,6 +13,7 @@ import { syncPendingShots } from '../../lib/sync'
 import { pendingCount } from '../../lib/db'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
+import { PressableTouch } from '../../components/ui/PressableTouch'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Entrance } from '../../components/ui/Entrance'
 import { ResumeRoundBanner } from '../../components/home/ResumeRoundBanner'
@@ -222,7 +224,20 @@ export default function Home() {
           router.push('/(app)/round/new?mode=live')
         }}
       />
-      <AppBar title="Home" />
+      <AppBar
+        title="Home"
+        right={
+          // Profile left the tab bar for Play (#1535); this is its way in.
+          <PressableTouch
+            onPress={() => router.push('/(app)/profile')}
+            accessibilityRole="button"
+            accessibilityLabel="Profile"
+            style={{ width: 44, height: 44, marginVertical: -12, marginRight: -10, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <MaterialCommunityIcons name="account-circle-outline" color="#F2EEE5" size={26} />
+          </PressableTouch>
+        }
+      />
       <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
         <Entrance index={0}>
         <Text

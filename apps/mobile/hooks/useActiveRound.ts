@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { useCallback, useEffect, useState } from 'react'
+import { useFocusEffect, usePathname } from 'expo-router'
 import { resumeHoleNumber } from '@oga/core'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
@@ -45,76 +45,98 @@ export async function fetchResumeHole(roundId: string, holeCount: number | null)
 // past rounds (scored, but no completed_at) out of the banner.
 // The current hole is resumeHoleNumber's pick — the hole the player was
 // actually on, mid-hole included (#902) — so resuming jumps back to where
-// they left off, not hole 1.
-//
+// they left off, not hole 1. `undefined` = the load was cancelled.
+async function loadActiveRound(
+  userId: string,
+  offline: boolean,
+  live: () => boolean,
+): Promise<ActiveRound | null | undefined> {
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10)
+  const cacheKey = offlineKeys.activeRound(userId)
+  // Offline (#993): show the last banner this device saw, under the
+  // same one-day window as the query.
+  const cachedRound = async () => {
+    const cached = await readCache<CachedActiveRound>(cacheKey)
+    return cached && cached.playedAt >= oneDayAgo ? cached : null
+  }
+  // Signed in from the stored session (#1005): the query would first
+  // wait out auth-js's failed refresh, so skip it.
+  if (offline) return cachedRound()
+  const { data, error, status } = await supabase
+    .from('rounds')
+    .select('id, played_at, course_id, hole_count, courses(name)')
+    .eq('user_id', userId)
+    .is('completed_at', null)
+    .is('total_score', null)
+    .gte('played_at', oneDayAgo)
+    .order('played_at', { ascending: false })
+    .limit(1)
+  if (!live()) return undefined
+  if (error && isNetworkFailure(error, status)) return cachedRound()
+  if (error || !data?.[0]) {
+    // No active round: drop every cached round of this user.
+    if (!error) void dropRoundCaches(userId, () => true)
+    return null
+  }
+  const round = data[0] as {
+    id: string
+    played_at: string
+    course_id: string
+    hole_count: number | null
+    courses?: { name: string | null } | null
+  }
+  const next = await fetchResumeHole(round.id, round.hole_count)
+  if (!live()) return undefined
+  const found: CachedActiveRound = {
+    id: round.id,
+    courseName: round.courses?.name ?? 'Round',
+    currentHole: next,
+    playedAt: round.played_at,
+  }
+  // Sequential: the drop reads the banner entry back.
+  void writeCache(cacheKey, found).then(() =>
+    dropRoundCaches(userId, (roundId) => roundId !== round.id),
+  )
+  return found
+}
+
+// Runs the load and keeps the latest answer; the returned cleanup cancels it.
+function startLoad(
+  userId: string | undefined,
+  offline: boolean,
+  set: (round: ActiveRound | null) => void,
+): (() => void) | undefined {
+  if (!userId) return
+  let active = true
+  void loadActiveRound(userId, offline, () => active).then((round) => {
+    if (active && round !== undefined) set(round)
+  })
+  return () => {
+    active = false
+  }
+}
+
 // Re-runs every time the host screen gains focus. Without that,
 // deleting the active round from the hole/end-round screens left a
 // stale banner on home until the app reloaded.
 export function useActiveRound(): ActiveRound | null {
   const { user, offline } = useAuth()
   const [activeRound, setActiveRound] = useState<ActiveRound | null>(null)
-
   useFocusEffect(
-    useCallback(() => {
-      if (!user) return
-      let active = true
-      ;(async () => {
-        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
-          .toISOString()
-          .slice(0, 10)
-        const cacheKey = offlineKeys.activeRound(user.id)
-        // Offline (#993): show the last banner this device saw, under the
-        // same one-day window as the query.
-        const showCached = async () => {
-          const cached = await readCache<CachedActiveRound>(cacheKey)
-          if (active) setActiveRound(cached && cached.playedAt >= oneDayAgo ? cached : null)
-        }
-        // Signed in from the stored session (#1005): the query would first
-        // wait out auth-js's failed refresh, so skip it.
-        if (offline) return showCached()
-        const { data, error, status } = await supabase
-          .from('rounds')
-          .select('id, played_at, course_id, hole_count, courses(name)')
-          .eq('user_id', user.id)
-          .is('completed_at', null)
-          .is('total_score', null)
-          .gte('played_at', oneDayAgo)
-          .order('played_at', { ascending: false })
-          .limit(1)
-        if (!active) return
-        if (error && isNetworkFailure(error, status)) return showCached()
-        if (error || !data?.[0]) {
-          setActiveRound(null)
-          // No active round: drop every cached round of this user.
-          if (!error) void dropRoundCaches(user.id, () => true)
-          return
-        }
-        const round = data[0] as {
-          id: string
-          played_at: string
-          course_id: string
-          hole_count: number | null
-          courses?: { name: string | null } | null
-        }
-        const next = await fetchResumeHole(round.id, round.hole_count)
-        if (!active) return
-        const found: CachedActiveRound = {
-          id: round.id,
-          courseName: round.courses?.name ?? 'Round',
-          currentHole: next,
-          playedAt: round.played_at,
-        }
-        setActiveRound(found)
-        // Sequential: the drop reads the banner entry back.
-        void writeCache(cacheKey, found).then(() =>
-          dropRoundCaches(user.id, (roundId) => roundId !== round.id),
-        )
-      })()
-      return () => {
-        active = false
-      }
-    }, [user?.id, offline]),
+    useCallback(() => startLoad(user?.id, offline, setActiveRound), [user?.id, offline]),
   )
+  return activeRound
+}
 
+// For the tab bar's Play button (#1535), which sits outside every screen and
+// so never gains focus: re-runs on each route change instead, so leaving a
+// live round (or ending one) updates Play / Resume.
+export function useActiveRoundOnRoute(): ActiveRound | null {
+  const { user, offline } = useAuth()
+  const pathname = usePathname()
+  const [activeRound, setActiveRound] = useState<ActiveRound | null>(null)
+  useEffect(() => startLoad(user?.id, offline, setActiveRound), [user?.id, offline, pathname])
   return activeRound
 }

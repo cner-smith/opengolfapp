@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Tabs, Redirect } from 'expo-router'
+import { Tabs, Redirect, router } from 'expo-router'
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
 import { P } from '../../components/paper/tokens'
@@ -16,6 +26,8 @@ import { UnitsProvider } from '../../contexts/UnitsContext'
 import { isNetworkFailure, logReadError, offlineKeys, readCache, writeCache } from '../../lib/offlineCache'
 import { TYPE } from '../../lib/typography'
 import { BackOnlineToast } from '../../components/round/BackOnline'
+import { useActiveRoundOnRoute } from '../../hooks/useActiveRound'
+import { haptic } from '../../lib/haptics'
 
 const ICON_SIZE = 18
 // Transient profile fetch can hang on flaky networks. After this
@@ -211,24 +223,24 @@ export default function AppLayout() {
         }}
       />
       <Tabs.Screen
-        name="stats"
+        name="rounds"
         options={{
-          title: 'Stats',
+          title: 'Rounds',
           tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="chart-line" color={color} size={ICON_SIZE} />
+            <MaterialCommunityIcons name="format-list-bulleted" color={color} size={ICON_SIZE} />
           ),
         }}
       />
       <Tabs.Screen
-        name="patterns"
+        name="play"
+        options={{ title: 'Play', tabBarButton: (props) => <PlayTabButton {...props} /> }}
+      />
+      <Tabs.Screen
+        name="insights"
         options={{
-          title: 'Patterns',
+          title: 'Insights',
           tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons
-              name="target-variant"
-              color={color}
-              size={ICON_SIZE}
-            />
+            <MaterialCommunityIcons name="chart-line" color={color} size={ICON_SIZE} />
           ),
         }}
       />
@@ -241,19 +253,11 @@ export default function AppLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons
-              name="account-circle-outline"
-              color={color}
-              size={ICON_SIZE}
-            />
-          ),
-        }}
-      />
+      {/* Opened from Home's header icon (#1535); Stats and Shot patterns
+          now live under Insights and redirect there. */}
+      <Tabs.Screen name="profile" options={{ href: null }} />
+      <Tabs.Screen name="stats" options={{ href: null }} />
+      <Tabs.Screen name="patterns" options={{ href: null }} />
       {/* Learn is a nested stack (learn/_layout.tsx owns index + [article]),
           so it collapses to a single hidden tab route. This is what makes
           "← Back" from an article pop to the list instead of the Home tab. */}
@@ -261,7 +265,6 @@ export default function AppLayout() {
       {/* Drill library is pushed from the Practice tab, not its own tab. */}
       <Tabs.Screen name="drills" options={{ href: null }} />
       <Tabs.Screen name="bag" options={{ href: null }} />
-      <Tabs.Screen name="rounds" options={{ href: null }} />
       <Tabs.Screen name="round/new" options={{ href: null }} />
       {/* Live round is full-bleed — hide the tab bar entirely while it's
           focused (not just the tab button) to reclaim the bottom strip. */}
@@ -296,3 +299,136 @@ function PencilTabButton(props: BottomTabBarButtonProps) {
   )
 }
 const UNDERLINE = marksPath([{ m: pencilUnderline(), at: 0 }], 1e9)
+
+// The raised centre button (#1535): starts a live round, or resumes the open
+// one (label Resume). It never shows a screen, so it never reads as selected.
+// Press: the disc springs down onto its ink ledge (a paper key, no shadow).
+// Resume: the amber edge breathes like Home's resume banner. Reduce motion
+// keeps the press as a dim and the edge still.
+const DISC = 56
+const LEDGE = 3
+function PlayTabButton(props: BottomTabBarButtonProps) {
+  const { style } = props
+  const active = useActiveRoundOnRoute()
+  const reduceMotion = useReducedMotion()
+  const press = useSharedValue(0)
+  const breath = useSharedValue(1)
+
+  useEffect(() => {
+    if (!active || reduceMotion) {
+      breath.value = 1
+      return
+    }
+    breath.value = withRepeat(
+      withSequence(withTiming(0.4, { duration: 1500 }), withTiming(1, { duration: 1500 })),
+      -1,
+      false,
+    )
+    return () => cancelAnimation(breath)
+  }, [active, reduceMotion, breath])
+
+  const discStyle = useAnimatedStyle(() =>
+    reduceMotion
+      ? { opacity: 1 - press.value * 0.2 }
+      : { transform: [{ translateY: press.value * (LEDGE - 1) }, { scale: 1 - press.value * 0.05 }] },
+  )
+  const edgeStyle = useAnimatedStyle(() => ({ opacity: breath.value }))
+
+  const onPress = () =>
+    active
+      ? router.push({
+          pathname: '/(app)/round/[id]',
+          params: { id: active.id, hole: String(active.currentHole), mode: 'live' },
+        })
+      : router.push('/(app)/round/new?mode=live')
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => {
+        haptic('press')
+        press.value = withSpring(1, { damping: 18, stiffness: 420 })
+      }}
+      onPressOut={() => {
+        press.value = withSpring(0, { damping: 12, stiffness: 300 })
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={
+        active ? `Resume round at ${active.courseName}, hole ${active.currentHole}` : 'Play a round'
+      }
+      style={[style, { alignItems: 'center' }]}
+    >
+      <View style={{ marginTop: -38, width: DISC + 8, height: DISC + 8 + LEDGE }}>
+        {/* Cream collar that cuts the disc out of the bar's top rule. */}
+        <View
+          style={{
+            position: 'absolute',
+            width: DISC + 8,
+            height: DISC + 8,
+            borderRadius: (DISC + 8) / 2,
+            backgroundColor: '#FBF8F1',
+            borderWidth: 1,
+            borderColor: P.ink,
+          }}
+        />
+        <View
+          style={{
+            position: 'absolute',
+            left: 4,
+            top: 4 + LEDGE,
+            width: DISC,
+            height: DISC,
+            borderRadius: DISC / 2,
+            backgroundColor: P.forestEdge,
+          }}
+        />
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              left: 4,
+              top: 4,
+              width: DISC,
+              height: DISC,
+              borderRadius: DISC / 2,
+              backgroundColor: P.forest,
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            discStyle,
+          ]}
+        >
+          {active && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                {
+                  position: 'absolute',
+                  top: -1,
+                  left: -1,
+                  right: -1,
+                  bottom: -1,
+                  borderRadius: DISC / 2 + 1,
+                  borderWidth: 3,
+                  borderColor: P.warn,
+                },
+                edgeStyle,
+              ]}
+            />
+          )}
+          <MaterialCommunityIcons name={active ? 'play' : 'golf'} color="#F2EEE5" size={26} />
+        </Animated.View>
+      </View>
+      <Text
+        style={{
+          fontFamily: FONT.body,
+          fontSize: 11,
+          color: active ? P.warn : P.forest,
+          marginTop: -4,
+        }}
+      >
+        {active ? 'Resume' : 'Play'}
+      </Text>
+    </Pressable>
+  )
+}
