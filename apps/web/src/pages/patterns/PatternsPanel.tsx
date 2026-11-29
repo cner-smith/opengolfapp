@@ -68,7 +68,8 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'tee', label: 'From the tee' },
 ]
 
-export function ShotPatternsPage() {
+// The Patterns side of Insights (#1535); the Insights page draws the header.
+export function PatternsPanel() {
   const { unit, toDisplay } = useUnits()
   const [club, setClub] = useState<Club>('7i')
   // The player's bag (DEFAULT_BAG while it loads / if empty), catalog order,
@@ -215,8 +216,7 @@ export function ShotPatternsPage() {
   if (ladder.isLoading || hasAimed === false) {
     return (
       <div>
-        <PageHeader />
-        <p className="text-caddie-ink-dim" style={{ fontSize: 15, marginTop: -12, marginBottom: 22, maxWidth: 560 }}>
+        <p className="text-caddie-ink-dim" style={{ fontSize: 15, marginBottom: 22, maxWidth: 560 }}>
           {ladder.isLoading ? 'Loading…' : 'No shots with an aim yet. Here’s what one club’s pattern looks like once you have some.'}
         </p>
         {!ladder.isLoading && <PatternsEmpty />}
@@ -243,13 +243,12 @@ export function ShotPatternsPage() {
     const rounds = new Set((putts.data ?? []).map((p) => p.roundId)).size
     return (
       <div>
-        <PageHeader />
         {headline && (
-          <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '-10px 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
+          <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '0 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
             {headline}
           </p>
         )}
-        <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: headline ? 0 : '-10px 0 0' }}>
+        <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: 0 }}>
           {putts.isLoading
             ? 'Loading…'
             : putts.isError
@@ -364,13 +363,12 @@ export function ShotPatternsPage() {
 
   return (
     <div>
-      <PageHeader />
       {finding && (
-        <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '-10px 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
+        <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '0 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
           {finding}
         </p>
       )}
-      <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: finding ? 0 : '-10px 0 0' }}>
+      <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: 0 }}>
         {clubShots > 0 && points.length > 0
           ? `${points.length} shot${points.length === 1 ? '' : 's'} with your ${noun}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from the aim you set: ${readQuality(points.length)}.`
           : 'Where each club finishes, measured from the aim you set before the shot.'}
@@ -617,14 +615,6 @@ function chartSummary(a: {
   if (a.hiddenWords.length) parts.push(`Hidden: ${a.hiddenWords.join('; ')}.`)
   parts.push('Use the arrow keys on a shot to step through them, short to long.')
   return parts.join(' ')
-}
-
-function PageHeader() {
-  return (
-    <h1 className="font-serif text-caddie-ink" style={{ fontSize: 28, fontWeight: 500, lineHeight: 1.15, marginBottom: 18 }}>
-      Shot patterns
-    </h1>
-  )
 }
 
 // Two views of one hero chart, set like a printed tab: the active one inked

@@ -1,8 +1,9 @@
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { formatHandicapIndex, HANDICAP_PROVENANCE_LABEL } from '@oga/core'
 import { supabase } from '../../lib/supabase'
 import { useProfile } from '../../hooks/useProfile'
 import { useHandicapMeta } from '../../hooks/useHandicapMeta'
+import { useActiveRound } from '../../pages/dashboard/ResumeRound'
 
 interface NavLinkDef {
   to: string
@@ -13,8 +14,7 @@ interface NavLinkDef {
 const links: NavLinkDef[] = [
   { to: '/dashboard', label: 'Home', section: 'menu' },
   { to: '/rounds', label: 'Rounds', section: 'menu' },
-  { to: '/stats', label: 'Stats', section: 'menu' },
-  { to: '/patterns', label: 'Shot patterns', section: 'menu' },
+  { to: '/insights', label: 'Insights', section: 'menu' },
   { to: '/practice', label: 'Practice', section: 'menu' },
   // Planner hidden from nav until the redesign lands (on-map HUD + notes,
   // to match live-round). The /plan route still exists for dev/preview.
@@ -34,6 +34,26 @@ const links: NavLinkDef[] = [
 // Groups are told apart by a gap and a rule, not a caps label (DESIGN.md Kicker).
 // Hover is text only; active carries the band plus a cream rule on its left
 // edge, so a hovered row never reads as a second active one (SHL-12).
+// Play leads the menu (#1535): starts a live round, or resumes the open one.
+// Pressing sinks it onto its ledge (.key); Resume's amber edge breathes like
+// Home's resume banner.
+function SidebarPlay({ roomy }: { roomy?: boolean }) {
+  const active = useActiveRound().data ?? null
+  return (
+    <div style={{ padding: '16px 16px 0' }}>
+      <Link
+        to={active ? `/rounds/${active.id}?view=map` : '/rounds/new?mode=live'}
+        aria-label={active ? `Resume round at ${active.courseName}, hole ${active.currentHole}` : undefined}
+        className="key key-primary shell-play-key w-full"
+        style={{ minHeight: roomy ? 48 : 44, fontSize: 15, fontWeight: 600 }}
+      >
+        {active && <span className="shell-play-key-edge" aria-hidden="true" />}
+        {active ? `Resume · hole ${active.currentHole}` : 'Play a round'}
+      </Link>
+    </div>
+  )
+}
+
 function SidebarSection({
   label,
   links,
@@ -45,28 +65,40 @@ function SidebarSection({
   first?: boolean
   roomy?: boolean
 }) {
+  const { pathname } = useLocation()
   return (
     <div role="group" aria-label={label} style={{ paddingBlock: first ? '14px 10px' : '0 10px' }}>
       {!first && <div className="border-t border-white/10" style={{ margin: '0 22px 10px' }} />}
-      {links.map((l) => (
-        <NavLink
-          key={l.to}
-          to={l.to}
-          // /settings would otherwise highlight when /settings/bag is active
-          // because NavLink uses prefix matching by default.
-          end={l.to === '/dashboard' || l.to === '/settings'}
-          className="shell-nav-link flex items-center"
-          style={{
-            fontSize: roomy ? 15 : 14,
-            minHeight: roomy ? 44 : 36,
-            padding: '0 14px',
-            margin: '1px 8px',
-            borderRadius: 2,
-          }}
-        >
-          {l.label}
-        </NavLink>
-      ))}
+      {links.map((l) => {
+        const style = {
+          fontSize: roomy ? 15 : 14,
+          minHeight: roomy ? 44 : 36,
+          padding: '0 14px',
+          margin: '1px 8px',
+          borderRadius: 2,
+        }
+        // Starting a round belongs to Play, so Rounds stays unlit there.
+        if (l.to === '/rounds' && pathname.startsWith('/rounds/new')) {
+          return (
+            <Link key={l.to} to={l.to} className="shell-nav-link flex items-center" style={style}>
+              {l.label}
+            </Link>
+          )
+        }
+        return (
+          <NavLink
+            key={l.to}
+            to={l.to}
+            // /settings would otherwise highlight when /settings/bag is active
+            // because NavLink uses prefix matching by default.
+            end={l.to === '/dashboard' || l.to === '/settings'}
+            className="shell-nav-link flex items-center"
+            style={style}
+          >
+            {l.label}
+          </NavLink>
+        )
+      })}
     </div>
   )
 }
@@ -131,6 +163,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       </div>
 
       <nav className="flex flex-1 flex-col overflow-y-auto">
+        <SidebarPlay roomy={inDrawer} />
         <SidebarSection first roomy={inDrawer} label="Menu" links={links.filter((l) => l.section === 'menu')} />
         <SidebarSection roomy={inDrawer} label="Resources" links={links.filter((l) => l.section === 'resources')} />
         {import.meta.env.DEV && (

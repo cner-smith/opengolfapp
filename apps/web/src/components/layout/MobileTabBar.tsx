@@ -1,23 +1,24 @@
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { marksPath, pencilUnderline } from '@oga/core'
+import { useActiveRound } from '../../pages/dashboard/ResumeRound'
 import './shell.css'
 import {
   mdiHomeOutline,
+  mdiFormatListBulleted,
+  mdiGolf,
+  mdiPlay,
   mdiChartLine,
-  mdiTargetVariant,
   mdiGolfTee,
-  mdiAccountCircleOutline,
 } from '@mdi/js'
 
 // Phase 1 of the mobile-web redesign: on phone viewports the desktop sidebar is
-// replaced by this fixed bottom tab bar, mirroring the native app's five tabs.
-// Icons are the SAME Material Community Icons the native app renders via
-// @expo/vector-icons (home-outline / chart-line / target-variant / golf-tee /
-// account-circle-outline) — pulled here as SVG path data from @mdi/js so the
-// two platforms draw identical glyphs with no drift. Secondary routes (Rounds,
-// Learn, My Bag, Settings) stay reachable via the top-bar menu until Phase 2
-// folds them into the Home + Profile pages. Hidden on lg+ (desktop keeps the
-// sidebar).
+// replaced by this fixed bottom tab bar, mirroring the native app's bar
+// (#1535): Home · Rounds · Play · Insights · Practice. Icons are the SAME
+// Material Community Icons the native app renders via @expo/vector-icons
+// (home-outline / format-list-bulleted / golf / play / chart-line / golf-tee)
+// — pulled here as SVG path data from @mdi/js so the two platforms draw
+// identical glyphs with no drift. Learn, My bag and Profile stay in the
+// top-bar menu. Hidden on lg+ (desktop keeps the sidebar).
 
 function MdiIcon({ path }: { path: string }) {
   return (
@@ -46,15 +47,21 @@ export function PencilUnderline({ width = 34, height = 8 }: { width?: number | s
   )
 }
 
-const tabs: { to: string; label: string; icon: string; end?: boolean }[] = [
+type Tab = { to: string; label: string; icon: string; end?: boolean }
+const LEFT: Tab[] = [
   { to: '/dashboard', label: 'Home', icon: mdiHomeOutline, end: true },
-  { to: '/stats', label: 'Stats', icon: mdiChartLine },
-  { to: '/patterns', label: 'Patterns', icon: mdiTargetVariant },
-  { to: '/practice', label: 'Practice', icon: mdiGolfTee },
-  // Profile maps to Settings (the native "Profile" tab is the account/settings
-  // area). No `end`, so /settings/bag also keeps Profile lit.
-  { to: '/settings', label: 'Profile', icon: mdiAccountCircleOutline },
+  { to: '/rounds', label: 'Rounds', icon: mdiFormatListBulleted },
 ]
+const RIGHT: Tab[] = [
+  { to: '/insights', label: 'Insights', icon: mdiChartLine },
+  { to: '/practice', label: 'Practice', icon: mdiGolfTee },
+]
+
+// Starting a round belongs to Play, not Rounds, and Play is never lit (the
+// app's bar lights nothing there either).
+function isRoundsTabPath(pathname: string): boolean {
+  return pathname.startsWith('/rounds') && !pathname.startsWith('/rounds/new')
+}
 
 export function MobileTabBar() {
   return (
@@ -73,35 +80,66 @@ export function MobileTabBar() {
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
     >
-      {tabs.map(({ to, label, icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          aria-label={label}
-          className={({ isActive }) =>
-            [
-              'flex flex-1 flex-col items-center justify-center transition-colors',
-              isActive ? 'text-caddie-ink' : 'text-caddie-ink-mute hover:text-caddie-ink-dim',
-            ].join(' ')
-          }
-          style={{ gap: 3, paddingTop: 8, paddingBottom: 10, minHeight: 58, position: 'relative' }}
-        >
-          {({ isActive }) => (
-            <>
-              <MdiIcon path={icon} />
-              <span style={{ fontSize: 11, fontWeight: isActive ? 600 : 500 }}>
-                {label}
-              </span>
-              {isActive && (
-                <span style={{ position: 'absolute', bottom: 3, lineHeight: 0 }}>
-                  <PencilUnderline />
-                </span>
-              )}
-            </>
-          )}
-        </NavLink>
-      ))}
+      {LEFT.map((t) => <TabLink key={t.to} tab={t} />)}
+      <PlayTab />
+      {RIGHT.map((t) => <TabLink key={t.to} tab={t} />)}
     </nav>
+  )
+}
+
+function TabLink({ tab: { to, label, icon, end } }: { tab: Tab }) {
+  const { pathname } = useLocation()
+  const lit = (isActive: boolean) => (to === '/rounds' ? isRoundsTabPath(pathname) : isActive)
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      aria-label={label}
+      className={({ isActive }) =>
+        [
+          'flex flex-1 flex-col items-center justify-center transition-colors',
+          lit(isActive) ? 'text-caddie-ink' : 'text-caddie-ink-mute hover:text-caddie-ink-dim',
+        ].join(' ')
+      }
+      style={{ gap: 3, paddingTop: 8, paddingBottom: 10, minHeight: 58, position: 'relative' }}
+    >
+      {({ isActive }) => (
+        <>
+          <MdiIcon path={icon} />
+          <span style={{ fontSize: 11, fontWeight: lit(isActive) ? 600 : 500 }}>{label}</span>
+          {lit(isActive) && (
+            <span style={{ position: 'absolute', bottom: 3, lineHeight: 0 }}>
+              <PencilUnderline />
+            </span>
+          )}
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+// The raised centre key (#1535): starts a live round, or resumes the open one
+// (label Resume). Press sinks the disc onto its ink ledge; Resume's amber edge
+// breathes like Home's resume banner (shell.css).
+function PlayTab() {
+  const active = useActiveRound().data ?? null
+  return (
+    <Link
+      to={active ? `/rounds/${active.id}?view=map` : '/rounds/new?mode=live'}
+      aria-label={active ? `Resume round at ${active.courseName}, hole ${active.currentHole}` : 'Play a round'}
+      className="shell-play flex flex-1 flex-col items-center"
+      style={{ paddingBottom: 10, minHeight: 58 }}
+    >
+      <span className="shell-play-collar">
+        <span className="shell-play-ledge" />
+        <span className="shell-play-disc">
+          {active && <span className="shell-play-edge" />}
+          <MdiIcon path={active ? mdiPlay : mdiGolf} />
+        </span>
+      </span>
+      <span style={{ fontSize: 11, fontWeight: 600, color: active ? '#A66A1F' : '#1F3D2C' }}>
+        {active ? 'Resume' : 'Play'}
+      </span>
+    </Link>
   )
 }

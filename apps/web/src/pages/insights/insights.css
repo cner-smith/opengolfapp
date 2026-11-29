@@ -1,0 +1,45 @@
+/* Insights (#1535): the Scoring | Patterns switch. The side being shown fades
+   in and slides from the side its switch half sits on; reduce motion keeps
+   the fade and drops the slide. Scoring's own header controls fade out on
+   Patterns but keep their room, so nothing below them jumps. */
+
+.insights-switch {
+  max-width: 420px;
+}
+
+.insights-side-control {
+  transition: opacity 180ms ease-out, visibility 0s;
+}
+.insights-side-control[data-shown='false'] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease-out, visibility 0s linear 180ms;
+}
+
+.insights-pane[data-animate='true'] {
+  animation: insights-fade 220ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+@keyframes insights-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .insights-pane[data-animate='true'] {
+    animation-name: insights-in;
+    animation-duration: 260ms;
+  }
+  .insights-pane[data-from='left'] {
+    --insights-from: -14px;
+  }
+  .insights-pane[data-from='right'] {
+    --insights-from: 14px;
+  }
+  @keyframes insights-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--insights-from, 0));
+    }
+  }
+}
