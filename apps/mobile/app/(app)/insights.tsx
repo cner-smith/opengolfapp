@@ -61,6 +61,8 @@ export default function Insights() {
     return () => {
       active = false
     }
+    // Runs per link, not per switch: `view` only guards the first load, and a
+    // switch must not re-read the stored side over the player's pick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linked])
 
