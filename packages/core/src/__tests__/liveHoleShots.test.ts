@@ -24,7 +24,6 @@ const queued = (id: string | undefined, at: { lat: number; lng: number } | null,
     id,
     hole_score_id: HS,
     user_id: 'u1',
-    shot_number: 0,
     start_lat: at?.lat ?? null,
     start_lng: at?.lng ?? null,
     ...extra,
@@ -210,6 +209,25 @@ describe('liveHoleShots: shots added after another one', () => {
     // The review re-queues a purged shot as a new row, so it can sit behind the add in the queue.
     const r = liveHoleShots(HS, server(row('s1', TEE)), [queued('x', DROP), queued('q2', FAIRWAY), queued('q3', GREEN)], [{ id: 'x', after: 'q2' }])
     expect(ids(r)).toEqual(['s1', 'q2', 'x', 'q3'])
+  })
+
+  it('a shot is numbered as stored, not by its place: a gap left by a shot set apart stays', () => {
+    // s2 was refused by the server and set apart on the phone: the server has 1 and 3.
+    // An add after s3 must go in as 4 (insert_shot: after's stored number + 1), not 3.
+    const r = liveHoleShots(HS, server(row('s1', TEE, { shot_number: 1 }), row('s3', FAIRWAY, { shot_number: 3 })), [])
+    expect(r.shots.map((s) => s.number)).toEqual([1, 3])
+  })
+
+  it('a server row behind a queued add is numbered as the phone has it: one up per add ahead of it', () => {
+    // Server: s1=1, s3=3 (gap). x added after s1 on the phone as 2, so the phone moved s3 to 4;
+    // the server still says 3 until insert_shot runs.
+    const r = liveHoleShots(
+      HS,
+      server(row('s1', TEE, { shot_number: 1 }), row('s3', GREEN, { shot_number: 3 })),
+      [queued('x', DROP, { shot_number: 2 })],
+      [{ id: 'x', after: 's1' }],
+    )
+    expect(r.shots.map((s) => [s.id, s.number])).toEqual([['s1', 1], ['x', 2], ['s3', 4]])
   })
 
   it('an add whose shot is gone from the list stays where the queue put it', () => {

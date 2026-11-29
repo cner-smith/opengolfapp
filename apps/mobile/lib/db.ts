@@ -356,11 +356,13 @@ export async function allShotsForHoleScore(holeScoreId: string): Promise<Pending
 // delete path for a shot that never reached the server (the synced case goes
 // through the delete_shot RPC + refetch instead). This is the simple,
 // non-tombstone local removal — offline delete of a SYNCED shot is Phase 1.5.
-// A queued add goes with its insert, and the shots after it move back down.
+// A queued add goes with its insert. The shots after it move back down, a
+// queued add or not: the server never had it, and the shots after it are
+// queued too (the plain pass uploads in order; delete_shot found none of
+// them, as on a hole held by a queued add), so they'd leave a gap.
 export async function deletePendingShotById(clientId: string): Promise<void> {
   const db = await getDb()
-  const queuedAdd = await db.getFirstAsync(`SELECT 1 FROM pending_shot_inserts WHERE client_id = ?`, clientId)
-  if (queuedAdd) await shiftLocalShotsAfter(clientId, -1)
+  await shiftLocalShotsAfter(clientId, -1)
   await db.runAsync(`DELETE FROM pending_shot_inserts WHERE client_id = ?`, clientId)
   await db.runAsync(
     `delete from pending_shots where json_extract(payload, '$.id') = ?`,

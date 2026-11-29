@@ -97,6 +97,8 @@ export interface LiveShotRow {
   start_lng: number | null
   ob: boolean | null
   putt_result: string | null
+  /** Its stored number. Optional: a row without one is numbered by its place. */
+  shot_number?: number | null
   /** Optional: offline caches written before it was read lack it. */
   putt_distance_ft?: number | null
   /** Optional: offline caches written before #1483 lack them. */
@@ -107,7 +109,8 @@ export interface LiveShotRow {
 /** A shot on the live hole: where it was played from and what the round stored for it. */
 export interface LiveHoleShot {
   id: string
-  /** Its number on the phone: its place among every stored row of the hole, 1-based. */
+  /** Its number on the phone, as stored (insert_shot numbers an added shot off it):
+   *  a queued row's own, a server row's plus the queued adds ahead of it. */
   number: number
   start: LatLng
   ob: boolean
@@ -154,6 +157,7 @@ export function liveHoleShots(
   inserts: readonly QueuedInsert[] = [],
 ): LiveHoleShots {
   const rows: LiveShotRow[] = remote?.holeScoreId === holeScoreId ? [...remote.rows] : []
+  const remoteCount = rows.length
   for (const raw of queued) {
     const p = parseQueued(raw)
     if (p?.hole_score_id !== holeScoreId) continue
@@ -165,11 +169,13 @@ export function liveHoleShots(
       start_lng: p.start_lng ?? null,
       ob: p.ob ?? null,
       putt_result: p.putt_result ?? null,
+      shot_number: p.shot_number ?? null,
       putt_distance_ft: p.putt_distance_ft ?? null,
       aim_lat: p.aim_lat ?? null,
       aim_lng: p.aim_lng ?? null,
     })
   }
+  const fromServer = new Set(rows.slice(0, remoteCount))
   for (const ins of inserts) {
     const at = rows.findIndex((r) => r.id === ins.id)
     const after = rows.findIndex((r) => r.id === ins.after)
@@ -177,11 +183,21 @@ export function liveHoleShots(
     const [moved] = rows.splice(at, 1)
     rows.splice(after < at ? after + 1 : after, 0, moved!)
   }
+  // A server row's number is the server's, which an add not yet replayed hasn't moved
+  // up: the phone's is one more per such add ahead of it.
+  const addIds = new Set(inserts.map((i) => i.id))
+  let addsAhead = 0
+  const numbers = rows.map((r, i) => {
+    const server = fromServer.has(r)
+    const n = r.shot_number == null ? i + 1 : server ? r.shot_number + addsAhead : r.shot_number
+    if (!server && addIds.has(r.id)) addsAhead += 1
+    return n
+  })
   const shots = rows.flatMap((r, i): LiveHoleShot[] =>
     r.id && r.start_lat != null && r.start_lng != null
       ? [{
           id: r.id,
-          number: i + 1,
+          number: numbers[i]!,
           start: { lat: r.start_lat, lng: r.start_lng },
           ob: r.ob === true,
           captured: {
