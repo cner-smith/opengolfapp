@@ -25,6 +25,7 @@ import { AimTag, RemainingTag } from './markers/DistanceTags'
 import { DispersionLayers, RING_MIN_SHOTS } from './markers/DispersionLayers'
 import { AimCrosshair, AimOverlay, AimReticle } from './markers/AimOverlay'
 import { dragPoint, Magnifier, type MagnifierHandle } from './Magnifier'
+import { HoldBall, useHoldToMark, type HoldBallHandle } from './HoldToMark'
 import { AimPath } from './markers/AimPath'
 import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
 import { headingUpTheHole, useHoleCamera } from './hooks/useHoleCamera'
@@ -499,9 +500,11 @@ export function HoleMap({
     }
   }, [showAim, aim?.lat, aim?.lng, effectivePin?.lat, effectivePin?.lng])
 
-  // The live aim drag's magnifier (#1356); the past round's drags come later.
+  // The live aim drag's magnifier (#1356), also under a live hold-to-mark; the past round's drags come later.
   const loupe = useRef<MagnifierHandle>(null)
-  const loupeLive = isAimPhase && !pastCrumbs
+  const holdLive = isPlaceBallPhase && tapToPlaceBall && !pastCrumbs
+  const loupeLive = (isAimPhase && !pastCrumbs) || holdLive
+  const holdBall = useRef<HoldBallHandle>(null)
 
   // Wall-clock gate for the aim-drag throttle (see AIM_DRAG_THROTTLE_MS).
   const lastAimDragRef = useRef(0)
@@ -635,14 +638,18 @@ export function HoleMap({
     if (isAimPhase && tapToSetAim) onSetAim(c)
   }
 
+  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, onPlace: applyTap })
+  const mapGestures = useMemo(() => Gesture.Race(longPress, hold), [longPress, hold])
+
   return (
-    <GestureDetector gesture={longPress}>
+    <GestureDetector gesture={mapGestures}>
       <View
         style={{ flex: 1, position: 'relative' }}
         onTouchStart={(e) => {
           // Over a GL marker the touch target is the MapView, which fills this view.
           lastTouchRef.current = [e.nativeEvent.locationX, e.nativeEvent.locationY]
-          if (loupeLive && aim) loupe.current?.warm(aim)
+          const warmAt = isAimPhase ? aim : ball ?? center
+          if (loupeLive && warmAt) loupe.current?.warm(warmAt)
         }}
         onLayout={(e) =>
           setMapSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
@@ -962,6 +969,7 @@ export function HoleMap({
           lefty={lefty}
           ornamentsTop={ornamentsTop}
         />
+        <HoldBall ref={holdBall} />
       </View>
     </GestureDetector>
   )
