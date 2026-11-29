@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveHoleShots, type LiveShotRow } from '../live-ball'
+import { liveHoleShots, rewindInsertNumbers, type LiveShotRow } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -75,6 +75,7 @@ describe('liveHoleShots: one list of the live hole shots', () => {
     const r = liveHoleShots(HS, server(row('s1', TEE), row('s2', FAIRWAY)), [queued('q3', DROP)])
     expect(r.shots[2]).toEqual({
       id: 'q3',
+      number: 3,
       start: DROP,
       ob: false,
       captured: { club: null, lie_type: null, putt_result: null, putt_distance_ft: null },
@@ -155,5 +156,106 @@ describe('liveHoleShots: saved aims (#1483)', () => {
       [queued('q4', DROP, { aim_lat: GREEN.lat, aim_lng: GREEN.lng })],
     )
     expect(r.shots.map((s) => s.aim)).toEqual([FAIRWAY, null, null, GREEN])
+  })
+})
+
+// Add a shot offline (2026-11-28): the inserted shot is queued with the shot it goes after,
+// and shows there until the server's insert_shot has run.
+describe('liveHoleShots: shots added after another one', () => {
+  it('an added shot shows right after the shot it was added after, and the numbers follow the list', () => {
+    // Server: s1, s2, s3. Added after s1 while offline: x.
+    const r = liveHoleShots(
+      HS,
+      server(row('s1', TEE), row('s2', FAIRWAY), row('s3', GREEN)),
+      [queued('x', DROP)],
+      [{ id: 'x', after: 's1' }],
+    )
+    expect(ids(r)).toEqual(['s1', 'x', 's2', 's3'])
+    expect(r.shots.map((s) => s.number)).toEqual([1, 2, 3, 4])
+    expect(r.count).toBe(4)
+  })
+
+  it('added after a queued shot; two adds after the same shot put the newer one first', () => {
+    // Insert after A twice: the second insert lands directly after A, ahead of the first.
+    const r = liveHoleShots(
+      HS,
+      server(row('s1', TEE)),
+      [queued('q2', FAIRWAY), queued('q3', GREEN), queued('x', DROP), queued('y', DROP)],
+      [{ id: 'x', after: 'q2' }, { id: 'y', after: 'q2' }],
+    )
+    expect(ids(r)).toEqual(['s1', 'q2', 'y', 'x', 'q3'])
+  })
+
+  it('an add after an added shot follows it', () => {
+    const r = liveHoleShots(
+      HS,
+      server(row('s1', TEE), row('s2', GREEN)),
+      [queued('x', FAIRWAY), queued('y', DROP)],
+      [{ id: 'x', after: 's1' }, { id: 'y', after: 'x' }],
+    )
+    expect(ids(r)).toEqual(['s1', 'x', 'y', 's2'])
+  })
+
+  it('the latest shot is the last in the list, not the last queued: an add before a made putt keeps the hole holed', () => {
+    const r = liveHoleShots(
+      HS,
+      server(row('s1', TEE), row('s2', GREEN, { lie_type: 'green', putt_result: 'made' })),
+      [queued('x', FAIRWAY)],
+      [{ id: 'x', after: 's1' }],
+    )
+    expect(r).toMatchObject({ lastHoled: true, lastPutt: true })
+  })
+
+  it('an add queued ahead of the shot it goes after (that shot re-queued later) still follows it', () => {
+    // The review re-queues a purged shot as a new row, so it can sit behind the add in the queue.
+    const r = liveHoleShots(HS, server(row('s1', TEE)), [queued('x', DROP), queued('q2', FAIRWAY), queued('q3', GREEN)], [{ id: 'x', after: 'q2' }])
+    expect(ids(r)).toEqual(['s1', 'q2', 'x', 'q3'])
+  })
+
+  it('an add whose shot is gone from the list stays where the queue put it', () => {
+    const r = liveHoleShots(HS, server(row('s1', TEE)), [queued('x', DROP)], [{ id: 'x', after: 'gone' }])
+    expect(ids(r)).toEqual(['s1', 'x'])
+  })
+})
+
+// The sync rewinds a hole to before its queued adds, uploads its rows there, then replays
+// each add through insert_shot, which moves the later shots up one on the server.
+describe('rewindInsertNumbers: the hole as the server has it before the queued adds', () => {
+  it('shots after an add move down one; shots before it keep their number; the add itself has none', () => {
+    // Phone: s1=1, x=2 (added), s2=3, s3=4. Server before the add: s1=1, s2=2, s3=3.
+    const m = rewindInsertNumbers(
+      [{ id: 's1', shotNumber: 1 }, { id: 'x', shotNumber: 2 }, { id: 's2', shotNumber: 3 }, { id: 's3', shotNumber: 4 }],
+      ['x'],
+    )
+    expect([...m.entries()]).toEqual([['s1', 1], ['s2', 2], ['s3', 3]])
+  })
+
+  it('two adds: each shot moves down by the adds before it', () => {
+    // Phone: s1=1, x=2, s2=3, y=4, s3=5.
+    const m = rewindInsertNumbers(
+      [{ id: 's3', shotNumber: 5 }, { id: 'y', shotNumber: 4 }, { id: 's2', shotNumber: 3 }, { id: 'x', shotNumber: 2 }, { id: 's1', shotNumber: 1 }],
+      ['x', 'y'],
+    )
+    expect(m.get('s1')).toBe(1)
+    expect(m.get('s2')).toBe(2)
+    expect(m.get('s3')).toBe(3)
+    expect(m.has('x') || m.has('y')).toBe(false)
+  })
+
+  it('replaying the adds in order on the rewound hole gives back the phone numbers', () => {
+    // Phone after: add x after s1, then y after s2 → s1, x, s2, y, s3.
+    const phone = [
+      { id: 's1', shotNumber: 1 }, { id: 'x', shotNumber: 2 }, { id: 's2', shotNumber: 3 },
+      { id: 'y', shotNumber: 4 }, { id: 's3', shotNumber: 5 },
+    ]
+    const ops = [{ id: 'x', after: 's1' }, { id: 'y', after: 's2' }]
+    const server = new Map(rewindInsertNumbers(phone, ops.map((o) => o.id)))
+    // insert_shot: later shots move up one, the new one takes after + 1.
+    for (const op of ops) {
+      const at = server.get(op.after)!
+      for (const [id, n] of server) if (n > at) server.set(id, n + 1)
+      server.set(op.id, at + 1)
+    }
+    expect(Object.fromEntries(server)).toEqual(Object.fromEntries(phone.map((p) => [p.id, p.shotNumber])))
   })
 })

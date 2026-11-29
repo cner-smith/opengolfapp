@@ -56,6 +56,21 @@ function getDb(): Promise<SQLite.SQLiteDatabase> {
           patch TEXT NOT NULL
         );
       `)
+      // "Add a shot" made on the phone (offline or not) that the server's
+      // insert_shot hasn't run for yet. The added shot itself is an ordinary
+      // pending_shots row (payload.id = client_id); this row says it goes
+      // after after_id. While a hole has one, sync holds that hole's shots and
+      // hole-score patches and replays it through the RPC (sync.ts
+      // replayShotInserts). Deleted once the RPC ran.
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS pending_shot_inserts (
+          client_id TEXT PRIMARY KEY,
+          after_id TEXT NOT NULL,
+          hole_score_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+      `)
       // On-device diagnostic log (#1105), exported from Profile.
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS diag_log (
@@ -95,12 +110,15 @@ export async function insertPendingShot(payload: ShotPayload): Promise<number> {
 // another account's leftover rows fail RLS (42501, treated as transient) on
 // every pass — sent in the same chunk, they'd block this user's shots forever.
 // They stay queued until their owner signs back in.
+// A hole with a queued add is left out: its rows carry the phone's numbers,
+// which only match the server once insert_shot has run (sync.ts).
 export async function listPendingShots(userId: string): Promise<PendingShot[]> {
   const db = await getDb()
   return db.getAllAsync<PendingShot>(
     `SELECT * FROM pending_shots
      WHERE status = 'pending'
        AND json_extract(payload, '$.user_id') = ?
+       AND json_extract(payload, '$.hole_score_id') NOT IN (SELECT hole_score_id FROM pending_shot_inserts)
      ORDER BY created_at ASC`,
     userId,
   )
@@ -318,8 +336,12 @@ export async function allShotsForHoleScore(holeScoreId: string): Promise<Pending
 // delete path for a shot that never reached the server (the synced case goes
 // through the delete_shot RPC + refetch instead). This is the simple,
 // non-tombstone local removal — offline delete of a SYNCED shot is Phase 1.5.
+// A queued add goes with its insert, and the shots after it move back down.
 export async function deletePendingShotById(clientId: string): Promise<void> {
   const db = await getDb()
+  const queuedAdd = await db.getFirstAsync(`SELECT 1 FROM pending_shot_inserts WHERE client_id = ?`, clientId)
+  if (queuedAdd) await shiftLocalShotsAfter(clientId, -1)
+  await db.runAsync(`DELETE FROM pending_shot_inserts WHERE client_id = ?`, clientId)
   await db.runAsync(
     `delete from pending_shots where json_extract(payload, '$.id') = ?`,
     [clientId],
@@ -392,6 +414,91 @@ export async function upsertReviewedShot(payload: ShotPayload): Promise<void> {
       Date.now(),
     )
   }
+}
+
+// "Add a shot" saved on the phone first (2026-11-28), so it works without
+// signal. One transaction, so an app kill leaves all of it or none: the hole's
+// shots from the new number up move up one (pending and synced copies, as
+// insert_shot will on the server), the added shot is queued, and so is its
+// insert. `payload.shot_number` is its number on the phone.
+export async function queueInsertedShot(payload: ShotPayload & { id: string }, afterId: string): Promise<number> {
+  const db = await getDb()
+  let localId = 0
+  // Not the exclusive form: its own connection makes any other write meanwhile
+  // (a sync marking a row synced, a diag line) fail with "database is locked".
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `UPDATE pending_shots
+       SET payload = json_set(payload, '$.shot_number', json_extract(payload, '$.shot_number') + 1)
+       WHERE json_extract(payload, '$.hole_score_id') = ?
+         AND json_extract(payload, '$.shot_number') >= ?
+         AND status IN ('pending', 'synced')`,
+      payload.hole_score_id,
+      payload.shot_number,
+    )
+    const r = await db.runAsync(
+      `INSERT INTO pending_shots (status, payload, created_at) VALUES ('pending', ?, ?)`,
+      JSON.stringify(payload),
+      Date.now(),
+    )
+    localId = r.lastInsertRowId
+    await db.runAsync(
+      `INSERT INTO pending_shot_inserts (client_id, after_id, hole_score_id, user_id, created_at) VALUES (?, ?, ?, ?, ?)`,
+      payload.id,
+      afterId,
+      payload.hole_score_id,
+      payload.user_id,
+      Date.now(),
+    )
+  })
+  return localId
+}
+
+export interface PendingShotInsert {
+  client_id: string
+  after_id: string
+  hole_score_id: string
+}
+
+// Oldest first: the order they were made in is the order they replay in.
+export async function listShotInserts(userId: string): Promise<PendingShotInsert[]> {
+  const db = await getDb()
+  return db.getAllAsync<PendingShotInsert>(
+    `SELECT client_id, after_id, hole_score_id FROM pending_shot_inserts WHERE user_id = ? ORDER BY rowid ASC`,
+    userId,
+  )
+}
+
+export async function shotInsertsForHoleScore(holeScoreId: string): Promise<PendingShotInsert[]> {
+  const db = await getDb()
+  return db.getAllAsync<PendingShotInsert>(
+    `SELECT client_id, after_id, hole_score_id FROM pending_shot_inserts WHERE hole_score_id = ? ORDER BY rowid ASC`,
+    holeScoreId,
+  )
+}
+
+// The payload of a shot added on the phone whose insert hasn't run yet, else null.
+export async function queuedAddPayload(clientId: string): Promise<ShotPayload | null> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ payload: string }>(
+    `SELECT payload FROM pending_shots
+     WHERE json_extract(payload, '$.id') = ?
+       AND status IN ('pending', 'synced')
+       AND EXISTS (SELECT 1 FROM pending_shot_inserts WHERE client_id = ?)`,
+    clientId,
+    clientId,
+  )
+  if (!row) return null
+  try {
+    return JSON.parse(row.payload) as ShotPayload
+  } catch {
+    return null
+  }
+}
+
+export async function deleteShotInsert(clientId: string): Promise<void> {
+  const db = await getDb()
+  await db.runAsync(`DELETE FROM pending_shot_inserts WHERE client_id = ?`, clientId)
 }
 
 export type HoleScorePatch = Database['public']['Tables']['hole_scores']['Update']

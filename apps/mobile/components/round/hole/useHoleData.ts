@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { inferHoleCount, liveHoleShots, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type ResolvedHole } from '@oga/core'
+import { inferHoleCount, liveHoleShots, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
 import { getHoleTeesForCourse } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
   logDiag,
   allShotsForHoleScore,
   listHoleScorePatches,
+  shotInsertsForHoleScore,
   type PendingShot,
   type ShotPayload,
 } from '../../../lib/db'
@@ -50,6 +51,8 @@ export interface UseHoleDataResult {
   courseCenter: LatLng | null
   pendingForHole: PendingShot[]
   setPendingForHole: React.Dispatch<React.SetStateAction<PendingShot[]>>
+  /** The hole's added shots still waiting for the server's insert_shot (oldest first). */
+  setInsertsForHole: React.Dispatch<React.SetStateAction<QueuedInsert[]>>
   /** The hole's shots with a start, server rows then queued ones: start, id,
    *  OB flag and stored club/lie/putt result in one record per shot. The OB
    *  flag comes from the stored rows, so a mid-hole reload must not offer to
@@ -144,6 +147,7 @@ export function useHoleData(
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [pendingForHole, setPendingForHole] = useState<PendingShot[]>([])
+  const [insertsForHole, setInsertsForHole] = useState<QueuedInsert[]>([])
   // The shots the last load of a hole treated as remote (server rows, or the
   // offline cache's), tagged with their hole score: on a hole switch the
   // caller sees the new hole before this resets. Set = the hole's shots have
@@ -405,6 +409,7 @@ export function useHoleData(
       // flight instead.
       setRemote(null)
       setPendingForHole([])
+      setInsertsForHole([])
     }
     if (!currentHoleScore) {
       settleRefresh(Infinity)
@@ -457,6 +462,11 @@ export function useHoleData(
         // The SQLite read gets one retry: a transient rejection must not leave
         // the neutral reset committed as a confident local=0 the save path
         // could collide on (same class as the remote arm of #712).
+        // The queued adds are read just before the queue, so the queue read
+        // stays the last await. An add's shot and its insert are written in one
+        // transaction, and Add refetches after.
+        const inserts = await shotInsertsForHoleScore(currentHoleScore.id).catch(() => null)
+        if (myNonce !== fetchNonceRef.current) return
         let local = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
         if (myNonce !== fetchNonceRef.current) return
         if (local === null) {
@@ -527,6 +537,8 @@ export function useHoleData(
         })
         setRemote({ holeScoreId: currentHoleScore.id, rows: shots })
         setPendingForHole(dedupedLocal)
+        // A failed read keeps the last known adds rather than dropping them.
+        if (inserts) setInsertsForHole(inserts.map((i) => ({ id: i.client_id, after: i.after_id })))
         logDiag('refetch', { remote: shots.length, local: dedupedLocal.length, ms: Date.now() - fetchT0 })
       } catch (err) {
         logDiag('refetch_failed', { msg: err })
@@ -577,8 +589,8 @@ export function useHoleData(
   // hole score (#839). The current ball is not in it: HoleMap appends it as
   // the line's final segment so the ball can move while the breadcrumb stays.
   const holeShots = useMemo(
-    () => liveHoleShots(currentHoleScore?.id ?? null, remote, pendingForHole.map((p) => p.payload)),
-    [currentHoleScore?.id, remote, pendingForHole],
+    () => liveHoleShots(currentHoleScore?.id ?? null, remote, pendingForHole.map((p) => p.payload), insertsForHole),
+    [currentHoleScore?.id, remote, pendingForHole, insertsForHole],
   )
 
   // Live tee anchor: the player's first shot's start IS the tee. Falls back to
@@ -615,6 +627,7 @@ export function useHoleData(
     courseCenter,
     pendingForHole,
     setPendingForHole,
+    setInsertsForHole,
     shots: holeShots.shots,
     shotCount: holeShots.count,
     puttCount: holeShots.putts,

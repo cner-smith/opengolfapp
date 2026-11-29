@@ -1,16 +1,21 @@
 import { AppState } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import NetInfo from '@react-native-community/netinfo'
+import { rewindInsertNumbers } from '@oga/core'
 import {
+  allShotsForHoleScore,
   deleteHoleScorePatches,
+  deleteShotInsert,
   listHoleScorePatches,
   listPendingShots,
+  listShotInserts,
   logDiag,
   markShotBroken,
   markShotSynced,
   updatePendingShotPayload,
   type HoleScorePatch,
   type PendingShot,
+  type PendingShotInsert,
   type ShotPayload,
 } from './db'
 import { isNetworkTimeout, supabase } from './supabase'
@@ -130,8 +135,14 @@ async function runSync(): Promise<SyncResult> {
   const { data: auth, error: authErr } = await supabase.auth.getSession()
   const userId = auth.session?.user.id
   if (!userId) return { synced, failed, timedOut: isNetworkTimeout(authErr) }
-  const pending = await listPendingShots(userId)
   const t0 = Date.now()
+  // Queued adds first: the holes they're on are left out of the plain pass
+  // below until insert_shot has run for them.
+  if ((await replayShotInserts(userId)).timedOut) {
+    logDiag('sync_end', { synced, failed, ms: Date.now() - t0, timedOut: true })
+    return { synced, failed, timedOut: true }
+  }
+  const pending = await listPendingShots(userId)
   logDiag('sync_start', { pending: pending.length })
   for (let i = 0; i < pending.length; i += CHUNK_SIZE) {
     const chunk = pending.slice(i, i + CHUNK_SIZE)
@@ -223,7 +234,8 @@ async function runSync(): Promise<SyncResult> {
     }
   }
   let timedOut = false
-  await drainHoleScorePatches(userId).catch((err) => {
+  const held = new Set((await listShotInserts(userId)).map((i) => i.hole_score_id))
+  await drainHoleScorePatches(userId, held).catch((err) => {
     timedOut = isNetworkTimeout(err)
     // eslint-disable-next-line no-console
     console.warn('[sync/hole-scores] drain failed, leaving queued:', err)
@@ -233,13 +245,135 @@ async function runSync(): Promise<SyncResult> {
   return { synced, failed, timedOut }
 }
 
+// "Add a shot" saved on the phone (2026-11-28): queueInsertedShot gave the
+// added shot its phone number and moved the hole's later local shots up one,
+// so the hole's queued rows only match the server once insert_shot (0061) has
+// run. Per hole, oldest add first:
+//   1. Drop adds whose shot the server already has: insert_shot committed but
+//      the app died before the local delete. (insert_shot is idempotent on
+//      p_id too, so a replay could never add the shot twice.)
+//   2. Rewind: upload the hole's pending rows (not the added shots) with the
+//      numbers they have on the server before the adds (core
+//      rewindInsertNumbers), in one request, so each add's shot-it-goes-after
+//      is on the server, and set the score to the queued score minus the adds
+//      left. insert_shot raises it by one per add, and 0065 refuses a score
+//      below the hole's rows.
+//   3. insert_shot for each add: the later shots move up one, the shot lands
+//      at after + 1. The server's numbers are now the phone's; the plain pass
+//      then uploads the hole's rows (the added shots' full payloads included)
+//      onto the same numbers, and the hole's patches drain.
+// Anything but a timeout holds the hole for the next trigger, never
+// quarantines: the hole's shots are all good, they just can't land yet.
+async function replayShotInserts(userId: string): Promise<{ timedOut: boolean }> {
+  const inserts = await listShotInserts(userId)
+  if (inserts.length === 0) return { timedOut: false }
+  const { data: landed, error } = await supabase
+    .from('shots')
+    .select('id')
+    .in('id', inserts.map((i) => i.client_id))
+  if (isNetworkTimeout(error)) return { timedOut: true }
+  if (error) {
+    logDiag('insert_replay_held', { step: 'check', msg: error })
+    return { timedOut: false }
+  }
+  const landedIds = new Set((landed ?? []).map((r) => r.id))
+  const byHole = new Map<string, PendingShotInsert[]>()
+  for (const ins of inserts) {
+    if (landedIds.has(ins.client_id)) {
+      await deleteShotInsert(ins.client_id)
+      continue
+    }
+    byHole.set(ins.hole_score_id, [...(byHole.get(ins.hole_score_id) ?? []), ins])
+  }
+  for (const [holeScoreId, adds] of byHole) {
+    if ((await replayHoleInserts(holeScoreId, adds)) === 'timeout') return { timedOut: true }
+  }
+  return { timedOut: false }
+}
+
+async function replayHoleInserts(
+  holeScoreId: string,
+  queuedAdds: PendingShotInsert[],
+): Promise<'ok' | 'held' | 'timeout'> {
+  const local = (await allShotsForHoleScore(holeScoreId)).flatMap((row) => {
+    try {
+      const p = JSON.parse(row.payload) as ShotPayload
+      return p.id ? [{ row, p: p as ShotPayload & { id: string } }] : []
+    } catch {
+      return []
+    }
+  })
+  const byId = new Map(local.map((l) => [l.p.id, l.p]))
+  const adds: PendingShotInsert[] = []
+  for (const add of queuedAdds) {
+    // Its shot is gone from the phone (deleted): nothing to insert.
+    if (byId.has(add.client_id)) adds.push(add)
+    else await deleteShotInsert(add.client_id)
+  }
+  if (adds.length === 0) return 'ok'
+  const held = (step: string, msg: unknown) => {
+    logDiag('insert_replay_held', { step, msg })
+    return 'held' as const
+  }
+  const addIds = new Set(adds.map((a) => a.client_id))
+  const rewound = rewindInsertNumbers(
+    local.map((l) => ({ id: l.p.id, shotNumber: l.p.shot_number })),
+    [...addIds],
+  )
+  const before = local
+    .filter((l) => l.row.status === 'pending' && !addIds.has(l.p.id))
+    .map((l) => ({ ...l.p, shot_number: rewound.get(l.p.id) ?? l.p.shot_number }))
+  if (before.length > 0) {
+    const { error } = await insertChunk(before)
+    if (isNetworkTimeout(error)) return 'timeout'
+    if (error) return held('rewind', error)
+  }
+  let score: number | null | undefined
+  for (const row of await listHoleScorePatches()) {
+    if (row.hole_score_id !== holeScoreId) continue
+    try {
+      const patch = JSON.parse(row.patch) as HoleScorePatch
+      if (patch.score !== undefined) score = patch.score
+    } catch {
+      // corrupt patch: the drain logs it
+    }
+  }
+  if (score != null) {
+    const { error } = await supabase
+      .from('hole_scores')
+      .update({ score: score - adds.length })
+      .eq('id', holeScoreId)
+    if (isNetworkTimeout(error)) return 'timeout'
+    if (error) return held('score', error)
+  }
+  for (const add of adds) {
+    const p = byId.get(add.client_id)!
+    if (p.start_lat == null || p.start_lng == null) return held('rpc', 'no start')
+    const { error } = await supabase.rpc('insert_shot', {
+      p_id: add.client_id,
+      p_after_shot_id: add.after_id,
+      p_start_lat: p.start_lat,
+      p_start_lng: p.start_lng,
+      p_distance_to_target: p.distance_to_target ?? null,
+    })
+    if (isNetworkTimeout(error)) return 'timeout'
+    if (error) return held('rpc', error)
+    await deleteShotInsert(add.client_id)
+  }
+  logDiag('insert_replayed', { adds: adds.length, rewound: before.length })
+  return 'ok'
+}
+
 // Live-round hole_scores writes (#226). Runs inside the shot run's lock, so
 // completeRound — which awaits syncPendingShots before reading — sees every
 // patch that can land. A patch still queued once its round is completed is
 // dropped, never sent: completeRound re-derived that round's totals/SG from
 // the server state, and a mid-round score landing afterwards would overwrite
 // the finalized hole with a stale value.
-async function drainHoleScorePatches(userId: string): Promise<void> {
+// A hole in `held` still has a queued add: its patch carries the score with
+// that shot in, and insert_shot adds the stroke too, so it waits until the add
+// has run (replayShotInserts).
+async function drainHoleScorePatches(userId: string, held: ReadonlySet<string>): Promise<void> {
   const rows = await listHoleScorePatches()
   if (rows.length === 0) return
   const byHole = new Map<string, { roundId: string; patch: HoleScorePatch; through: number }>()
@@ -273,7 +407,7 @@ async function drainHoleScorePatches(userId: string): Promise<void> {
     // since deleted): keep the patch. Sending it would hit RLS and 0 rows,
     // which the branch below can't tell apart from "row gone" — dropping it
     // would lose that account's score.
-    if (!mine.has(roundId)) continue
+    if (!mine.has(roundId) || held.has(holeScoreId)) continue
     if (completed.has(roundId) || Object.keys(patch).length === 0) {
       await deleteHoleScorePatches(holeScoreId, through)
       continue
