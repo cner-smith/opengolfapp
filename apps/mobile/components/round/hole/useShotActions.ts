@@ -7,6 +7,7 @@ import {
   combinedBreakDirection,
   combinedPuttResult,
   isPuttShot,
+  PUTTING_RADIUS_YARDS,
   type CaptureMode,
   type ReviewedRowWithId,
 } from '@oga/core'
@@ -23,7 +24,7 @@ import {
 import { syncPendingShots } from '../../../lib/sync'
 import { distanceYards } from '../../../lib/maps'
 import type { LatLng } from '../HoleMap'
-import { PUTTING_RADIUS_YARDS, type ActiveDialog, type PuttingValue, type ShotLoggerValue } from './types'
+import { type ActiveDialog, type PuttingValue, type ShotLoggerValue } from './types'
 import type { UseHoleDataResult } from './useHoleData'
 import type { UseHoleStateResult } from './useHoleState'
 import { writeHoleSummary } from './saveHoleSummary'

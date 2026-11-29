@@ -85,6 +85,22 @@ export function markSpot(state: LiveBallState): LatLng | null {
   return awaitingNewSpot(state) ? null : (state.gps ?? state.ball)
 }
 
+/** Within this of the pin a Mark is a putt (30 yd, the SG around-green line). */
+export const PUTTING_RADIUS_YARDS = 30
+
+/** Near the pin GPS is off by the whole putt, so the player taps the ball instead
+ *  (owner, 2026-11-28): the ball follows GPS within the putting radius, on any shot
+ *  but the hole's first. */
+export function tapToMarkNearPin({ shotsThisHole, ballSource, ball, pin }: {
+  shotsThisHole: number
+  ballSource: BallSource
+  ball: LatLng | null
+  pin: LatLng | null
+}): boolean {
+  return shotsThisHole > 0 && ballSource === 'gps' && ball != null && pin != null &&
+    haversineYards(ball.lat, ball.lng, pin.lat, pin.lng) <= PUTTING_RADIUS_YARDS
+}
+
 // ---------------------------------------------------------------------------
 // The live hole's shots: the server's rows and the phone's queue as one list.
 
