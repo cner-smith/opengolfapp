@@ -19,6 +19,9 @@ export const offlineKeys = {
     `oga.holeShots.${userId}.${roundId}.${holeScoreId}`,
   /** The last course's green_maps rows (#1381): outlines + bytea grids, ~50 KB. */
   greenMaps: (userId: string) => `oga.greenMaps.${userId}`,
+  /** Home's last recent-rounds read, shown when a cold start has no signal. */
+  homeRounds: (userId: string) => `oga.homeRounds.${userId}`,
+  homeProfile: (userId: string) => `oga.homeProfile.${userId}`,
 }
 
 // postgrest-js resolves a failed fetch in-band as status 0 with message
