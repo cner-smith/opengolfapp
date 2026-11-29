@@ -412,11 +412,16 @@ export default function LiveRoundSession({
   const tapToMark = !isPastMode && tapToMarkNearPin({
     shotsThisHole: totalShotsThisHole, ballSource: finalState.ballSource, ball: finalState.ball, pin: markPin,
   })
-  // Arriving there, close in on the player once, as the GPS key does; a later
-  // pinch stays the player's.
+  // Arriving there, close in on the player once per shot, as the GPS key does;
+  // a later pinch stays the player's. Keyed so GPS jitter across the 30 yd
+  // line doesn't recentre again.
+  const tapRecentredRef = useRef<string | null>(null)
   useEffect(() => {
-    if (tapToMark) recenterRef.current?.()
-  }, [tapToMark])
+    const key = `${holeNumber}:${totalShotsThisHole}`
+    if (!tapToMark || tapRecentredRef.current === key) return
+    tapRecentredRef.current = key
+    recenterRef.current?.()
+  }, [tapToMark, holeNumber, totalShotsThisHole])
   // The Pattern key draws the wheel club's shots around the aim.
   const pattern = useMemo(() => {
     const d = dotsVisible && wheelClub ? byClub.get(wheelClub) : undefined
