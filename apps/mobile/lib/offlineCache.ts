@@ -34,10 +34,10 @@ export function isNetworkFailure(err: unknown, status?: number): boolean {
 // No signal is normal on course: a dropped read warns, so dev LogBox doesn't
 // cover the screen; anything else is a real error.
 export function logReadError(tag: string, err: { message: string }, status?: number): void {
-  // eslint-disable-next-line no-console
+  /* eslint-disable no-console -- dev diagnostic; mobile has no logger or toast primitive */
   if (isNetworkFailure(err, status)) console.warn(tag, err.message)
-  // eslint-disable-next-line no-console
   else console.error(tag, err.message)
+  /* eslint-enable no-console */
 }
 
 export async function readCache<T>(key: string): Promise<T | null> {

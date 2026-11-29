@@ -198,7 +198,9 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
         // The server never had the shot, so it won't re-tally: queue the score
         // one lower, or the earlier queued score (with this stroke) drains.
         if (currentHoleScore) {
-          const nextScore = Math.max(0, currentHoleScore.score - 1)
+          // An OB row also carries its rowless penalty stroke: two, as delete_shot (0054).
+          const strokes = shotObs[shots.findIndex((s) => s.id === shotId)] ? 2 : 1
+          const nextScore = Math.max(0, currentHoleScore.score - strokes)
           setHoleScores((prev) => prev.map((hs) => (hs.id === currentHoleScore.id ? { ...hs, score: nextScore } : hs)))
           await enqueueHoleScorePatch(currentHoleScore, { score: nextScore })
           syncPendingShots().catch(() => undefined)
