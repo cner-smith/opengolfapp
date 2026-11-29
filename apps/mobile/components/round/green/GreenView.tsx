@@ -661,7 +661,7 @@ function FixWhen({ holeNumber, bottom, onFix }: { holeNumber: number; bottom: nu
       <Pressable accessibilityLabel="Cancel" style={{ flex: 1, backgroundColor: P.scrim }} onPress={() => onFix(null)} />
       <View style={{ backgroundColor: P.raised, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 22, paddingBottom: bottom + 24, gap: 12 }}>
         <Text style={[TYPE.serif, { fontSize: 24, color: P.ink }]}>Fix hole {holeNumber}'s green</Text>
-        <Text style={[TYPE.body, { fontSize: 15, color: P.inkDim }]}>Your round keeps going. It waits on the round's page until you do it.</Text>
+        <Text style={[TYPE.body, { fontSize: 15, color: P.inkDim }]}>Your round keeps going. It waits on this phone's round page until you do it.</Text>
         <View style={{ flexDirection: 'row' }}>
           <Primary label="After the round" sub="1 tap now" onPress={() => onFix('later')} />
         </View>

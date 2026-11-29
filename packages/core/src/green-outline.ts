@@ -154,5 +154,6 @@ export function lidarCredit(gridSource: string | null): string | null {
   if (!gridSource) return null
   if (gridSource.startsWith('3dep')) return 'USGS 3DEP lidar'
   if (gridSource.startsWith('dogami')) return 'Oregon Department of Geology and Mineral Industries lidar'
+  if (gridSource.startsWith('elvis')) return 'Lidar via Geoscience Australia ELVIS (CC BY 4.0)'
   return 'Lidar'
 }

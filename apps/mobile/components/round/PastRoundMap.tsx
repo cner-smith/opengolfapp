@@ -883,7 +883,7 @@ export function PastRoundMap({
             </CoachTarget>
           </View>
         )}
-        {green.hasGreens && <View style={{ position: 'absolute', left: MARGIN, bottom: keyBottom }}>{green.key}</View>}
+        {green.hasGreens && <View style={{ position: 'absolute', left: MARGIN, bottom: keyBottom }}><CoachTarget id="past.green">{green.key}</CoachTarget></View>}
       </View>
 
       <PastControls

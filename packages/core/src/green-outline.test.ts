@@ -172,6 +172,7 @@ describe('lidarCredit', () => {
     expect(lidarCredit(null)).toBeNull()
     expect(lidarCredit('3dep:AL_11County_2_B23')).toBe('USGS 3DEP lidar')
     expect(lidarCredit('dogami:OLC_DESCHUTES_2011_BARE_EARTH_OGIC_HARN')).toBe('Oregon Department of Geology and Mineral Industries lidar')
+    expect(lidarCredit('elvis:Sydney2020')).toBe('Lidar via Geoscience Australia ELVIS (CC BY 4.0)')
     expect(lidarCredit('other:x')).toBe('Lidar')
   })
 })

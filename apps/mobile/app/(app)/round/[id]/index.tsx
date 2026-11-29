@@ -736,7 +736,7 @@ function RoundScreen() {
           focus={focus}
           drills={focus ? selectNudgeDrills(nudgeDrills, nudgeFacilities) : []}
           onCommit={persistHoleScore}
-          banner={user && <GreenFixCard userId={user.id} roundId={round.id} />}
+          banner={user && <CoachTarget id="past.fix"><GreenFixCard userId={user.id} roundId={round.id} /></CoachTarget>}
           onOpenShots={(h) => {
             setShotsForHole(h)
             // The empty sheet points to the Map tab — open it on this hole (#918).

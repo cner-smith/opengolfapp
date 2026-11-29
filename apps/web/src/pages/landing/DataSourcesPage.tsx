@@ -56,6 +56,12 @@ export function DataSourcesPage() {
             <ExtLink href="https://www.oregon.gov/dogami/lidar/Pages/index.aspx">oregon.gov/dogami/lidar</ExtLink>.
             Public domain.
           </P>
+          <P>
+            <strong>Australian state and territory lidar surveys</strong>, delivered through Geoscience
+            Australia&rsquo;s ELVIS (Elevation and Depth &ndash; Foundation Spatial Data) service.{' '}
+            <ExtLink href="https://elevation.fsdf.org.au/">elevation.fsdf.org.au</ExtLink>. Licensed under{' '}
+            <ExtLink href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</ExtLink>.
+          </P>
 
           <Hr />
 
@@ -63,7 +69,7 @@ export function DataSourcesPage() {
           <P>
             We trace each green&rsquo;s edge from <strong>USDA National Agriculture Imagery Program (NAIP)</strong>{' '}
             aerial photos (public domain), using OpenStreetMap&rsquo;s green shapes as a starting hint. Players can
-            redraw an outline that looks off.
+            redraw an outline that looks off. In Australia the outline is OpenStreetMap&rsquo;s green shape.
           </P>
           <P>
             Because the outlines build on OpenStreetMap data, the green outline layer is published under the{' '}
