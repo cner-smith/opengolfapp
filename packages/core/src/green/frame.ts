@@ -122,6 +122,11 @@ export function outlineCoverage(g: GreenGrid, lng0: number, lat0: number, ring: 
   for (const { c, r } of cr) {
     c0 = Math.min(c0, c); c1 = Math.max(c1, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r)
   }
+  // The area bound above trusts a ring that doesn't cross itself; a stored
+  // bow-tie has area near 0 and a box km across. A real outline sits on its
+  // grid, so a box far past it is refused before the per-cell count.
+  // ponytail: 4x the grid's cells; a hair-thin spike far off the grid trips it too.
+  if ((c1 - c0 + 1) * (r1 - r0 + 1) > 4 * g.width * g.height) return 0
   let n = 0
   let surveyed = 0
   for (let r = Math.ceil(r0); r <= Math.floor(r1); r++)

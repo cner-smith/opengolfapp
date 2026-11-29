@@ -170,6 +170,14 @@ describe('outlineCoverage on outlines bigger than the survey', () => {
     expect(performance.now() - t).toBeLessThan(50)
   })
 
+  it('answers at once for a self-crossing outline 2 km across', () => {
+    // A bow-tie: its signed area is 0, so the area bound lets it through.
+    const ring = [geo(-1000, 1000), geo(1000, -1000), geo(1000, 1000), geo(-1000, -1000)]
+    const t = performance.now()
+    expect(outlineCoverage(all(20, 20), LNG0, LAT0, ring)).toBe(0)
+    expect(performance.now() - t).toBeLessThan(50)
+  })
+
   it('still counts a big outline the survey fills', () => {
     // 200 × 200 cells (100 m square), the outline on every cell.
     expect(outlineCoverage(all(200, 200), LNG0, LAT0, cells(0, 199, 0, 199))).toBe(1)
