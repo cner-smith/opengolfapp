@@ -124,12 +124,17 @@ export async function listPendingShots(userId: string): Promise<PendingShot[]> {
   )
 }
 
-export async function markShotSynced(localId: number, remoteId: string): Promise<void> {
+// Only if the row still holds the payload that was sent: an edit made while
+// the upload was in flight (the review's unhole, a move, an add renumbering
+// the hole) rewrote it, and marking that synced would leave the edit unsent.
+// It stays pending and the next pass sends it.
+export async function markShotSynced(localId: number, remoteId: string, sentPayload: string): Promise<void> {
   const db = await getDb()
   await db.runAsync(
-    `UPDATE pending_shots SET status = 'synced', remote_id = ? WHERE local_id = ?`,
+    `UPDATE pending_shots SET status = 'synced', remote_id = ? WHERE local_id = ? AND payload = ?`,
     remoteId,
     localId,
+    sentPayload,
   )
 }
 
@@ -221,11 +226,17 @@ export async function setPendingShotEnd(
     }
     payload.end_lat = lat
     payload.end_lng = lng
-    await db.runAsync(
-      `UPDATE pending_shots SET payload = ? WHERE local_id = ?`,
+    // Still pending: a sync that marked it synced since the read above sent
+    // the old payload, so the caller must patch the server row instead.
+    const r = await db.runAsync(
+      `UPDATE pending_shots SET payload = ? WHERE local_id = ? AND status = 'pending'`,
       JSON.stringify(payload),
       localId,
     )
+    if (r.changes === 0) {
+      const now = await db.getFirstAsync<PendingShot>(`SELECT * FROM pending_shots WHERE local_id = ?`, localId)
+      return now?.status === 'synced' ? { status: 'synced', remote_id: now.remote_id } : null
+    }
   }
   return { status: row.status, remote_id: row.remote_id }
 }

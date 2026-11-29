@@ -70,6 +70,7 @@ function isPermanentError(error: { code?: string } | null | undefined): boolean 
 async function syncRowsIndividually(
   rows: PendingShot[],
   payloads: ShotPayload[],
+  sent: string[],
 ): Promise<{ synced: number; failed: number; timedOut?: boolean }> {
   let synced = 0
   let failed = 0
@@ -86,7 +87,7 @@ async function syncRowsIndividually(
       return { synced, failed, timedOut: true }
     }
     if (!error && data && data.length === 1) {
-      await markShotSynced(row.local_id, payload.id)
+      await markShotSynced(row.local_id, payload.id, sent[j]!)
       synced += 1
     } else if (isPermanentError(error)) {
       // eslint-disable-next-line no-console
@@ -152,6 +153,9 @@ async function runSync(): Promise<SyncResult> {
     // onto the wrong remote id (#652).
     const validRows: PendingShot[] = []
     const payloads: ShotPayload[] = []
+    // The stored JSON each payload was read from: a row is marked synced only
+    // if it still holds it after the upload.
+    const sent: string[] = []
     for (const row of chunk) {
       let payload: ShotPayload
       try {
@@ -169,15 +173,18 @@ async function runSync(): Promise<SyncResult> {
         failed += 1
         continue
       }
+      let stored = row.payload
       if (!payload.id) {
         // Rows queued before insertPendingShot started generating
         // client ids (#652): assign one and persist it so every future
         // retry re-sends the same PK instead of minting a fresh id.
         payload.id = uuid.v4()
-        await updatePendingShotPayload(row.local_id, JSON.stringify(payload))
+        stored = JSON.stringify(payload)
+        await updatePendingShotPayload(row.local_id, stored)
       }
       validRows.push(row)
       payloads.push(payload)
+      sent.push(stored)
     }
     if (payloads.length === 0) continue
     let { data, error } = await insertChunk(payloads)
@@ -204,7 +211,7 @@ async function runSync(): Promise<SyncResult> {
       }
     }
     if (error && isPermanentError(error)) {
-      const perRow = await syncRowsIndividually(validRows, payloads)
+      const perRow = await syncRowsIndividually(validRows, payloads, sent)
       synced += perRow.synced
       failed += perRow.failed
       if (perRow.timedOut) {
@@ -226,7 +233,7 @@ async function runSync(): Promise<SyncResult> {
       const row = validRows[j]
       const payload = payloads[j]
       if (row && payload?.id && returnedIds.has(payload.id)) {
-        await markShotSynced(row.local_id, payload.id)
+        await markShotSynced(row.local_id, payload.id, sent[j]!)
         synced += 1
       } else {
         failed += 1
