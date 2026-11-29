@@ -359,7 +359,7 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
       }
       style={[style, { alignItems: 'center' }]}
     >
-      <View style={{ marginTop: -24, width: DISC + 8, height: DISC + 8 + LEDGE }}>
+      <View style={{ marginTop: -38, width: DISC + 8, height: DISC + 8 + LEDGE }}>
         {/* Cream collar that cuts the disc out of the bar's top rule. */}
         <View
           style={{
@@ -425,7 +425,7 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
           fontFamily: FONT.body,
           fontSize: 11,
           color: active ? P.warn : P.forest,
-          marginTop: -2,
+          marginTop: -4,
         }}
       >
         {active ? 'Resume' : 'Play'}
