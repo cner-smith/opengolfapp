@@ -13,7 +13,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { ErrorBoundary } from '../../components/errors/ErrorBoundary'
 import { UnitsProvider } from '../../contexts/UnitsContext'
-import { isNetworkFailure, offlineKeys, readCache, writeCache } from '../../lib/offlineCache'
+import { isNetworkFailure, logReadError, offlineKeys, readCache, writeCache } from '../../lib/offlineCache'
 import { TYPE } from '../../lib/typography'
 import { BackOnlineToast } from '../../components/round/BackOnline'
 
@@ -72,8 +72,7 @@ export default function AppLayout() {
         if (!active) return
         clearTimeout(timeoutId)
         if (error) {
-          // eslint-disable-next-line no-console
-          console.error('[(app)/_layout]', error.message)
+          logReadError('[(app)/_layout]', error, status)
           if (isNetworkFailure(error, status)) fallBack()
           else setProfileState('error')
           return

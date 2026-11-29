@@ -193,10 +193,22 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
       // If the RPC found nothing on the server (false), the shot never synced —
       // drop its local pending row so it actually disappears. Otherwise mirror
       // the RPC's delete + renumber onto the local queue copies.
-      if (deleted === false) await deletePendingShotById(shotId)
-      else await removeLocalShotAndRenumber(shotId)
+      if (deleted === false) {
+        await deletePendingShotById(shotId)
+        // The server never had the shot, so it won't re-tally: queue the score
+        // one lower, or the earlier queued score (with this stroke) drains.
+        if (currentHoleScore) {
+          // An OB row also carries its rowless penalty stroke: two, as delete_shot (0054).
+          const strokes = shotObs[shots.findIndex((s) => s.id === shotId)] ? 2 : 1
+          const nextScore = Math.max(0, currentHoleScore.score - strokes)
+          setHoleScores((prev) => prev.map((hs) => (hs.id === currentHoleScore.id ? { ...hs, score: nextScore } : hs)))
+          await enqueueHoleScorePatch(currentHoleScore, { score: nextScore })
+          syncPendingShots().catch(() => undefined)
+        }
+      } else await removeLocalShotAndRenumber(shotId)
       data.refreshShots()
-      await refreshHoleScore()
+      // Only the server's delete_shot changed its row; the read would undo the queued score above.
+      if (deleted !== false) await refreshHoleScore()
       return true
     } catch (e) {
       if (__DEV__) console.warn('[hole/deleteShot]', (e as Error)?.message)

@@ -5,6 +5,7 @@ import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound } from '@
 import { deleteRound, getProfile, getRecentRounds } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
+import { logReadError } from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { useActiveRound } from '../../hooks/useActiveRound'
 import { syncPendingShots } from '../../lib/sync'
@@ -112,8 +113,7 @@ export default function Home() {
       getProfile(supabase, user.id).then(({ data, error }) => {
         if (!active) return
         if (error) {
-          // eslint-disable-next-line no-console
-          console.error('[home/getProfile]', error.message)
+          logReadError('[home/getProfile]', error)
           return
         }
         if (data) {
@@ -125,8 +125,7 @@ export default function Home() {
       getRecentRounds(supabase, user.id, 40).then(({ data, error }) => {
         if (!active) return
         if (error) {
-          // eslint-disable-next-line no-console
-          console.error('[home/getRecentRounds]', error.message)
+          logReadError('[home/getRecentRounds]', error)
           // Deliberately leave roundsLoading=true here — a fetch error means we
           // don't actually know the round count, so keep the intro-tour gate
           // suppressed (fail closed) rather than risk a false zero-data trigger.
