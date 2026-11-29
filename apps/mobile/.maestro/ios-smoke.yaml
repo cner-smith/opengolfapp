@@ -67,16 +67,19 @@ name: iOS smoke — sign in, tabs, live round
 - takeScreenshot: 03-home
 - scroll
 - takeScreenshot: 04-home-scrolled
-- tapOn: "Stats.*"
+- tapOn: "Insights.*"
+- tapOn: "Scoring"
 - extendedWaitUntil:
     notVisible: "Loading.*"
     timeout: 30000
 - takeScreenshot: 05-stats
-- tapOn: "Patterns.*"
+- tapOn: "Patterns"
 - takeScreenshot: 06-patterns
 - tapOn: "Practice.*"
 - takeScreenshot: 07-practice
-- tapOn: "Profile.*"
+- tapOn: "Home.*"
+# Profile opens from the person icon in Home's header (#1535).
+- tapOn: "Profile"
 - takeScreenshot: 08-profile
 - tapOn: "Home.*"
 # Home kept its scroll from step 04: swipe back to the top so the resume card isn't under the header.
