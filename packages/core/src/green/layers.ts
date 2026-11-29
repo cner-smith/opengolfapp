@@ -1,7 +1,9 @@
 import type { GeoPoint } from '../shot-dispersion-geo'
-import type { GreenGrid } from './codec'
+import { decodeGreenGrid, greenGridCells, type GreenGrid } from './codec'
+import { greenContours, type GreenContours } from './contours'
 import { clipGreenGrid, MIN_OUTLINE_COVERAGE, outlineCoverage } from './frame'
-import { greenPlaneTilt, type PlaneTilt } from './slope'
+import { greenShape, type GreenShape } from './shape'
+import { greenHachures, greenPlaneTilt, greenSlopeField, type Hachure, type PlaneTilt, type SlopeField } from './slope'
 
 export interface GreenLayers {
   /** The slope or height picture. */
@@ -91,4 +93,53 @@ export function playerOutlineSurvey(
   const tilt = greenPlaneTilt(grid)
   if (playerOutlineHideReason(gridFlagged, gridFlagReason, tilt?.tiltPct ?? null)) return { hidden: 'suspect' }
   return { grid, tilt }
+}
+
+/** Padded grids (#1501): ~18.5k cells at p95, 43k the biggest on OK. A bigger grid shows as no survey. */
+export const MAX_GREEN_GRID_CELLS = 65_000
+
+/**
+ * Whether a green's height grid is worth reading. Our hide rules judged our
+ * outline (`gridFlagged`); a player's own outline (`mine`) is judged when its
+ * grid is read (greenSurvey).
+ */
+export function greenGridWanted(gridSource: string | null, gridFlagged: boolean, mine: boolean): boolean {
+  return gridSource != null && (mine || !gridFlagged)
+}
+
+export interface GreenSurveyRead {
+  /** The grid cut to the outline shown. */
+  grid: GreenGrid
+  field: SlopeField
+  tilt: PlaneTilt | null
+  shape: GreenShape | null
+  hachures: Hachure[]
+  contours: GreenContours
+}
+
+/**
+ * A green's height grid (`bytes`, cell (0,0)'s centre at lng0/lat0) worked
+ * into what both apps draw, cut to `ring`, the outline shown: padded grids run
+ * past the green (#1502). `judge` is green_maps' grid flag when `ring` is the
+ * player's own outline (#1504), judged afresh; null for ours, which the loader
+ * judged. Hidden `too_large`: the header claims over MAX_GREEN_GRID_CELLS
+ * (refused before decoding allocates); else as playerOutlineSurvey. Throws on
+ * bytes that won't decode.
+ */
+export function greenSurvey(
+  bytes: Uint8Array,
+  lng0: number,
+  lat0: number,
+  ring: GeoPoint[],
+  judge: { flagged: boolean; reason: string | null } | null,
+): GreenSurveyRead | { hidden: 'too_large' | 'not_reached' | 'suspect' } {
+  const cells = greenGridCells(bytes)
+  if (cells == null || cells > MAX_GREEN_GRID_CELLS) return { hidden: 'too_large' }
+  const full = decodeGreenGrid(bytes)
+  const cut = judge ? playerOutlineSurvey(full, lng0, lat0, ring, judge.flagged, judge.reason) : null
+  if (cut && 'hidden' in cut) return cut
+  const grid = cut ? cut.grid : clipGreenGrid(full, lng0, lat0, ring)
+  const tilt = cut ? cut.tilt : greenPlaneTilt(grid)
+  const field = greenSlopeField(grid)
+  return { grid, field, tilt, shape: greenShape(grid), hachures: greenHachures(grid, field), contours: greenContours(grid) }
 }

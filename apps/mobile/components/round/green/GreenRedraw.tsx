@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Mapbox from '@rnmapbox/maps'
 import Svg, { Circle, Line, Polygon, Rect } from 'react-native-svg'
-import { decodePolyline, lidarCredit, MIN_OUTLINE_POINTS as MIN_POINTS, outlineCrossesItself, type GeoPoint } from '@oga/core'
+import { decodeOutline, fitRing, lidarCredit, redrawStatus, type GeoPoint, type RedrawStatus } from '@oga/core'
 import { getGreenOutlines } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
 import { haptic } from '../../../lib/haptics'
@@ -24,6 +24,14 @@ const YOURS = '#FFD666'
 const FIRST = '#B5521F'
 
 const coord = (p: GeoPoint): [number, number] => [p.lng, p.lat]
+
+const HINT: Record<RedrawStatus['hint'], string> = {
+  crosses: 'It crosses itself · drag a point to fix it',
+  too_big: 'Bigger than a green · drag a point in',
+  closed: 'Closed · Save when happy',
+  close: 'Tap the first point to close',
+  start: 'Tap around the edge',
+}
 
 function pointOf(e: unknown): GeoPoint | null {
   const c = (e as { geometry?: { coordinates?: unknown } } | null)?.geometry?.coordinates
@@ -101,8 +109,8 @@ function Redraw({
     setPts((cur) => [...cur, p])
   }
   const n = pts.length
-  const crosses = n >= MIN_POINTS && outlineCrossesItself(pts)
-  const hint = crosses ? 'It crosses itself · drag a point to fix it' : closed ? 'Closed · Save when happy' : n >= 3 ? 'Tap the first point to close' : 'Tap around the edge'
+  const status = redrawStatus(pts, closed)
+  const hint = HINT[status.hint]
   const save = async () => {
     setSaving(true)
     const err = await onSave(pts)
@@ -184,7 +192,7 @@ function Redraw({
               setClosed(false)
             }}
           />
-          <Primary label={saving ? 'Saving…' : n < MIN_POINTS ? `Save (${MIN_POINTS - n} more)` : 'Save'} disabled={n < MIN_POINTS || crosses || saving} onPress={() => void save()} />
+          <Primary label={saving ? 'Saving…' : status.more ? `Save (${status.more} more)` : 'Save'} disabled={!status.canSave || saving} onPress={() => void save()} />
         </View>
       </View>
     </View>
@@ -195,12 +203,7 @@ function Redraw({
 function Saved({ ring, pin, survey, onDone }: { ring: GeoPoint[]; pin: GeoPoint | null; survey: string | null; onDone: () => void }) {
   const insets = useSafeAreaInsets()
   const S = 300
-  const kx = Math.cos((ring[0]!.lat * Math.PI) / 180)
-  const xs = ring.map((p) => p.lng * kx)
-  const ys = ring.map((p) => -p.lat)
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-  const s = (0.85 * S) / Math.max(x1 - x0, y1 - y0, 1e-9)
-  const at = (p: GeoPoint) => [S / 2 + (p.lng * kx - (x0 + x1) / 2) * s, S / 2 + (-p.lat - (y0 + y1) / 2) * s] as const
+  const at = fitRing(ring, S, 0.85)
   const flag = pin ? at(pin) : null
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: P.raised, zIndex: 40, paddingTop: insets.top + 24, paddingHorizontal: 24, paddingBottom: insets.bottom + 16, gap: 12 }}>
@@ -266,13 +269,8 @@ export function GreenFixCard({ userId, roundId }: { userId: string; roundId: str
     setError(null)
     const { data } = await getGreenOutlines(supabase, [item.holeId])
     const row = data?.[0]
-    let ours: GeoPoint[] = []
-    try {
-      ours = row ? decodePolyline(row.outline) : []
-    } catch {
-      /* shown as below */
-    }
-    if (!row || ours.length < 4) return setError('Opening the green needs signal.')
+    const ours = decodeOutline(row?.outline)
+    if (!row || !ours) return setError('Opening the green needs signal.')
     setOpen({ item, ours, survey: lidarCredit(row.grid_source) })
   }
   // The list updates once the redraw closes, so its "Yours now" screen stays up.

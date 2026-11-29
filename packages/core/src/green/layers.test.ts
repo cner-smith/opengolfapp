@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { GreenGrid } from './codec'
+import { encodeGreenGrid, type GreenGrid } from './codec'
 import { MIN_OUTLINE_COVERAGE } from './frame'
-import { greenLayersVisible, heatMapHideReason, playerOutlineHideReason, playerOutlineSurvey } from './layers'
+import { greenGridWanted, greenLayersVisible, greenSurvey, heatMapHideReason, playerOutlineHideReason, playerOutlineSurvey } from './layers'
 
 // The fixed marks: the outline, the pin and the margin bars always show;
 // the rails show only while the flag is held.
@@ -156,5 +156,58 @@ describe('playerOutlineSurvey', () => {
 
   it('keeps a survey flagged for another reason hidden', () => {
     expect(playerOutlineSurvey(grid(10), LNG0, LAT0, inside, true, 'lidar predates the green')).toEqual({ hidden: 'suspect' })
+  })
+})
+
+describe('greenGridWanted', () => {
+  it('reads a grid unless there is none or our flag hides it; a player outline is judged later', () => {
+    expect(greenGridWanted('3dep', false, false)).toBe(true)
+    expect(greenGridWanted(null, false, true)).toBe(false)
+    expect(greenGridWanted('3dep', true, false)).toBe(false)
+    expect(greenGridWanted('3dep', true, true)).toBe(true)
+  })
+})
+
+describe('greenSurvey', () => {
+  // As playerOutlineSurvey's grid, encoded: 20×20 cells, all surveyed, falling 10 mm per cell eastward (2%).
+  const LAT0 = 35.6, LNG0 = -97.6, M = 111_320, KX = M * Math.cos((LAT0 * Math.PI) / 180)
+  const geo = (east: number, south: number) => ({ lat: LAT0 - south / M, lng: LNG0 + east / KX })
+  const bytes = encodeGreenGrid({
+    width: 20, height: 20, stepMm: 2, zMinMm: 0,
+    mask: new Uint8Array(400).fill(1),
+    heightsMm: Float64Array.from({ length: 400 }, (_, j) => 1000 - (j % 20) * 10),
+  })
+  const inside = [geo(0.75, 0.75), geo(8.25, 0.75), geo(8.25, 8.25), geo(0.75, 8.25)]
+  // Half of this square lies east of the grid.
+  const half = [geo(4.75, 0.75), geo(14.25, 0.75), geo(14.25, 8.25), geo(4.75, 8.25)]
+
+  it('cuts our outline and works the cut grid into tilt, marks and contours', () => {
+    const r = greenSurvey(bytes, LNG0, LAT0, inside, null)
+    if ('hidden' in r) throw new Error(`hidden: ${r.hidden}`)
+    // Cell centres 1.0 … 8.0 m each way: 15 × 15.
+    expect(r.grid.mask.reduce((a, b) => a + b, 0)).toBe(15 * 15)
+    expect(r.tilt?.tiltPct).toBeCloseTo(2, 1)
+    expect(r.field.slopePct.length).toBe(400)
+    expect(r.hachures.length).toBeGreaterThan(0)
+  })
+
+  it('never judges our outline: the survey short of it is still drawn', () => {
+    const r = greenSurvey(bytes, LNG0, LAT0, half, null)
+    if ('hidden' in r) throw new Error(`hidden: ${r.hidden}`)
+    // Columns 10–19 (5.0 … 9.5 m) of rows 2–16: the part on the grid.
+    expect(r.grid.mask.reduce((a, b) => a + b, 0)).toBe(10 * 15)
+  })
+
+  it('judges a player outline afresh', () => {
+    expect(greenSurvey(bytes, LNG0, LAT0, half, { flagged: false, reason: null })).toEqual({ hidden: 'not_reached' })
+    expect(greenSurvey(bytes, LNG0, LAT0, inside, { flagged: true, reason: 'lidar predates the green' })).toEqual({ hidden: 'suspect' })
+    expect('grid' in greenSurvey(bytes, LNG0, LAT0, inside, { flagged: false, reason: null })).toBe(true)
+  })
+
+  it('refuses a header over 65,000 cells before decoding', () => {
+    // 256 × 256 = 65,536 cells, and no body: decoding would throw.
+    const big = Uint8Array.from([1, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0])
+    expect(greenSurvey(big, LNG0, LAT0, inside, null)).toEqual({ hidden: 'too_large' })
+    expect(greenSurvey(big.slice(0, 5), LNG0, LAT0, inside, null)).toEqual({ hidden: 'too_large' })
   })
 })
