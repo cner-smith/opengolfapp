@@ -31,6 +31,15 @@ export function isNetworkFailure(err: unknown, status?: number): boolean {
   return typeof message === 'string' && /Network request (failed|timed out)|^AbortError/.test(message)
 }
 
+// No signal is normal on course: a dropped read warns, so dev LogBox doesn't
+// cover the screen; anything else is a real error.
+export function logReadError(tag: string, err: { message: string }, status?: number): void {
+  // eslint-disable-next-line no-console
+  if (isNetworkFailure(err, status)) console.warn(tag, err.message)
+  // eslint-disable-next-line no-console
+  else console.error(tag, err.message)
+}
+
 export async function readCache<T>(key: string): Promise<T | null> {
   try {
     const raw = await AsyncStorage.getItem(key)

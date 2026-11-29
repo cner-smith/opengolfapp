@@ -13,7 +13,7 @@ import {
 } from '@oga/core'
 import { getShotsForUser } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
-import { isNetworkFailure } from '../../../lib/offlineCache'
+import { logReadError } from '../../../lib/offlineCache'
 
 // One club's shot pattern from the player's own history. Every club with a
 // shot appears; `dispersion` is null below MIN_SAMPLES_FOR_STATS (the wheel's
@@ -105,12 +105,7 @@ export function useClubDispersion(
     setLoading(true)
     getShotsForUser(supabase, userId).then(({ data, error }) => {
       if (!active) return
-      // No signal is expected on course: warn, so LogBox doesn't cover the round.
-      if (error && isNetworkFailure(error)) console.warn('[useClubDispersion/getShotsForUser]', error.message)
-      else if (error) {
-        // eslint-disable-next-line no-console -- dev diagnostic; mobile has no logger/toast primitive
-        console.error('[useClubDispersion/getShotsForUser]', error.message)
-      }
+      if (error) logReadError('[useClubDispersion/getShotsForUser]', error)
       setError(!!error)
       setRows((data as ShotRow[] | null) ?? [])
       setLoading(false)
