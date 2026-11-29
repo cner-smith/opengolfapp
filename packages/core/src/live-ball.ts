@@ -85,6 +85,22 @@ export function markSpot(state: LiveBallState): LatLng | null {
   return awaitingNewSpot(state) ? null : (state.gps ?? state.ball)
 }
 
+/** Within this of the pin a Mark is a putt (30 yd, the SG around-green line). */
+export const PUTTING_RADIUS_YARDS = 30
+
+/** Near the pin GPS is off by the whole putt, so the player taps the ball instead
+ *  (owner, 2026-11-28): the ball follows GPS within the putting radius, on any shot
+ *  but the hole's first. */
+export function tapToMarkNearPin({ shotsThisHole, ballSource, ball, pin }: {
+  shotsThisHole: number
+  ballSource: BallSource
+  ball: LatLng | null
+  pin: LatLng | null
+}): boolean {
+  return shotsThisHole > 0 && ballSource === 'gps' && ball != null && pin != null &&
+    haversineYards(ball.lat, ball.lng, pin.lat, pin.lng) <= PUTTING_RADIUS_YARDS
+}
+
 // ---------------------------------------------------------------------------
 // The live hole's shots: the server's rows and the phone's queue as one list.
 
@@ -97,6 +113,8 @@ export interface LiveShotRow {
   start_lng: number | null
   ob: boolean | null
   putt_result: string | null
+  /** Its stored number. Optional: a row without one is numbered by its place. */
+  shot_number?: number | null
   /** Optional: offline caches written before it was read lack it. */
   putt_distance_ft?: number | null
   /** Optional: offline caches written before #1483 lack them. */
@@ -107,7 +125,8 @@ export interface LiveShotRow {
 /** A shot on the live hole: where it was played from and what the round stored for it. */
 export interface LiveHoleShot {
   id: string
-  /** Its number on the phone: its place among every stored row of the hole, 1-based. */
+  /** Its number on the phone, as stored (insert_shot numbers an added shot off it):
+   *  a queued row's own, a server row's plus the queued adds ahead of it. */
   number: number
   start: LatLng
   ob: boolean
@@ -154,6 +173,7 @@ export function liveHoleShots(
   inserts: readonly QueuedInsert[] = [],
 ): LiveHoleShots {
   const rows: LiveShotRow[] = remote?.holeScoreId === holeScoreId ? [...remote.rows] : []
+  const remoteCount = rows.length
   for (const raw of queued) {
     const p = parseQueued(raw)
     if (p?.hole_score_id !== holeScoreId) continue
@@ -165,11 +185,13 @@ export function liveHoleShots(
       start_lng: p.start_lng ?? null,
       ob: p.ob ?? null,
       putt_result: p.putt_result ?? null,
+      shot_number: p.shot_number ?? null,
       putt_distance_ft: p.putt_distance_ft ?? null,
       aim_lat: p.aim_lat ?? null,
       aim_lng: p.aim_lng ?? null,
     })
   }
+  const fromServer = new Set(rows.slice(0, remoteCount))
   for (const ins of inserts) {
     const at = rows.findIndex((r) => r.id === ins.id)
     const after = rows.findIndex((r) => r.id === ins.after)
@@ -177,11 +199,21 @@ export function liveHoleShots(
     const [moved] = rows.splice(at, 1)
     rows.splice(after < at ? after + 1 : after, 0, moved!)
   }
+  // A server row's number is the server's, which an add not yet replayed hasn't moved
+  // up: the phone's is one more per such add ahead of it.
+  const addIds = new Set(inserts.map((i) => i.id))
+  let addsAhead = 0
+  const numbers = rows.map((r, i) => {
+    const server = fromServer.has(r)
+    const n = r.shot_number == null ? i + 1 : server ? r.shot_number + addsAhead : r.shot_number
+    if (!server && addIds.has(r.id)) addsAhead += 1
+    return n
+  })
   const shots = rows.flatMap((r, i): LiveHoleShot[] =>
     r.id && r.start_lat != null && r.start_lng != null
       ? [{
           id: r.id,
-          number: i + 1,
+          number: numbers[i]!,
           start: { lat: r.start_lat, lng: r.start_lng },
           ob: r.ob === true,
           captured: {
@@ -202,6 +234,23 @@ export function liveHoleShots(
     lastHoled: last?.putt_result === 'made',
     lastPutt: !!last && isPuttShot(last.lie_type),
   }
+}
+
+/**
+ * A still-queued local edit of a shot the server already has (the review's Made → Missed,
+ * an unhole) is newer than the server row: its putt result wins. `localPending` are the
+ * hole's queued payloads (parsed). Only putt_result: the one field edited on the phone
+ * while the server row stands; widen if another local-only edit appears.
+ */
+export function overlayLocalEdits<T extends { id: string; putt_result: string | null }>(
+  remote: readonly T[],
+  localPending: ReadonlyArray<{ id?: string | null; putt_result?: string | null }>,
+): T[] {
+  const edited = new Map(localPending.flatMap((p) => (p.id ? [[p.id, p] as const] : [])))
+  return remote.map((s) => {
+    const q = edited.get(s.id)
+    return q ? { ...s, putt_result: q.putt_result ?? null } : s
+  })
 }
 
 type QueuedPayload = Partial<LiveShotRow> & { hole_score_id?: string; id?: string }
@@ -235,4 +284,77 @@ export function rewindInsertNumbers(
     out.set(r.id, r.shotNumber - addNumbers.filter((n) => n < r.shotNumber).length)
   }
   return out
+}
+
+/** A shot of the hole as the phone's queue holds it (its numbers are the phone's). */
+export interface ReplayShot {
+  id: string
+  shotNumber: number
+  /** Queued: the server doesn't have it as the phone does. */
+  pending: boolean
+  startLat: number | null
+  startLng: number | null
+  distanceToTarget: number | null
+}
+
+/** One insert_shot call. */
+export interface ReplayCall {
+  id: string
+  afterId: string
+  startLat: number
+  startLng: number
+  distanceToTarget: number | null
+}
+
+export interface InsertReplayPlan {
+  /** Adds to forget: the server has their shot (insert_shot ran, the app died
+   *  before the local delete), or their shot is gone from the phone (deleted). */
+  drop: string[]
+  /** Adds that can never replay: their shot has no start to insert. */
+  unplayable: string[]
+  /** The hole's queued rows (not the adds) with their numbers on the server before the
+   *  adds, uploaded first so each add's shot-it-goes-after is on the server. */
+  rewind: Array<{ id: string; shotNumber: number }>
+  /** The hole score to write before the calls: the queued score minus the strokes the
+   *  calls add (insert_shot adds one each). Null: no score queued or no call to make. */
+  score: number | null
+  /** insert_shot calls, oldest add first. */
+  calls: ReplayCall[]
+}
+
+/**
+ * How the sync replays one hole's queued adds (oldest first). `shots` is every local
+ * row of the hole, `onServer` the add ids the server already has, `queuedScore` the
+ * latest score queued for the hole (null if none). Replaying `calls` after `rewind`
+ * and `score` leaves the server with the phone's numbers and the queued score.
+ */
+export function planInsertReplay(
+  shots: readonly ReplayShot[],
+  adds: readonly QueuedInsert[],
+  onServer: ReadonlySet<string>,
+  queuedScore: number | null,
+): InsertReplayPlan {
+  const byId = new Map(shots.map((s) => [s.id, s]))
+  const drop: string[] = []
+  const unplayable: string[] = []
+  const calls: ReplayCall[] = []
+  for (const add of adds) {
+    const s = byId.get(add.id)
+    if (onServer.has(add.id) || !s) drop.push(add.id)
+    else if (s.startLat == null || s.startLng == null) unplayable.push(add.id)
+    else calls.push({ id: add.id, afterId: add.after, startLat: s.startLat, startLng: s.startLng, distanceToTarget: s.distanceToTarget })
+  }
+  const left = [...unplayable, ...calls.map((c) => c.id)]
+  const leftIds = new Set(left)
+  const rewound = rewindInsertNumbers(shots, left)
+  const rewind = shots
+    .filter((s) => s.pending && !leftIds.has(s.id))
+    .map((s) => ({ id: s.id, shotNumber: rewound.get(s.id) ?? s.shotNumber }))
+  return {
+    drop,
+    unplayable,
+    rewind: left.length > 0 ? rewind : [],
+    score: queuedScore != null && calls.length > 0 ? queuedScore - calls.length : null,
+    calls,
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveHoleShots, rewindInsertNumbers, type LiveShotRow } from '../live-ball'
+import { liveHoleShots, overlayLocalEdits, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -24,7 +24,6 @@ const queued = (id: string | undefined, at: { lat: number; lng: number } | null,
     id,
     hole_score_id: HS,
     user_id: 'u1',
-    shot_number: 0,
     start_lat: at?.lat ?? null,
     start_lng: at?.lng ?? null,
     ...extra,
@@ -212,6 +211,25 @@ describe('liveHoleShots: shots added after another one', () => {
     expect(ids(r)).toEqual(['s1', 'q2', 'x', 'q3'])
   })
 
+  it('a shot is numbered as stored, not by its place: a gap left by a shot set apart stays', () => {
+    // s2 was refused by the server and set apart on the phone: the server has 1 and 3.
+    // An add after s3 must go in as 4 (insert_shot: after's stored number + 1), not 3.
+    const r = liveHoleShots(HS, server(row('s1', TEE, { shot_number: 1 }), row('s3', FAIRWAY, { shot_number: 3 })), [])
+    expect(r.shots.map((s) => s.number)).toEqual([1, 3])
+  })
+
+  it('a server row behind a queued add is numbered as the phone has it: one up per add ahead of it', () => {
+    // Server: s1=1, s3=3 (gap). x added after s1 on the phone as 2, so the phone moved s3 to 4;
+    // the server still says 3 until insert_shot runs.
+    const r = liveHoleShots(
+      HS,
+      server(row('s1', TEE, { shot_number: 1 }), row('s3', GREEN, { shot_number: 3 })),
+      [queued('x', DROP, { shot_number: 2 })],
+      [{ id: 'x', after: 's1' }],
+    )
+    expect(r.shots.map((s) => [s.id, s.number])).toEqual([['s1', 1], ['x', 2], ['s3', 4]])
+  })
+
   it('an add whose shot is gone from the list stays where the queue put it', () => {
     const r = liveHoleShots(HS, server(row('s1', TEE)), [queued('x', DROP)], [{ id: 'x', after: 'gone' }])
     expect(ids(r)).toEqual(['s1', 'x'])
@@ -257,5 +275,100 @@ describe('rewindInsertNumbers: the hole as the server has it before the queued a
       server.set(op.id, at + 1)
     }
     expect(Object.fromEntries(server)).toEqual(Object.fromEntries(phone.map((p) => [p.id, p.shotNumber])))
+  })
+})
+
+describe('planInsertReplay: how the sync replays a hole\'s queued adds', () => {
+  const shot = (id: string, shotNumber: number, pending: boolean, at: { lat: number; lng: number } | null = FAIRWAY): ReplayShot => ({
+    id,
+    shotNumber,
+    pending,
+    startLat: at?.lat ?? null,
+    startLng: at?.lng ?? null,
+    distanceToTarget: 120,
+  })
+
+  it('one add: the later queued shots go up at their old numbers, the score drops by the add, then insert_shot', () => {
+    // Phone: s1=1 (synced), x=2 (added after s1), s2=3, s3=4 (queued). Queued score 4.
+    // Server before the add: s1=1, s2=2, s3=3, so the score written first is 4 − 1 = 3
+    // (0065: not below the 3 rows), and insert_shot takes it back to 4.
+    const plan = planInsertReplay(
+      [shot('s1', 1, false, TEE), shot('x', 2, true, DROP), shot('s2', 3, true), shot('s3', 4, true, GREEN)],
+      [{ id: 'x', after: 's1' }],
+      new Set(),
+      4,
+    )
+    expect(plan).toEqual({
+      drop: [],
+      unplayable: [],
+      rewind: [{ id: 's2', shotNumber: 2 }, { id: 's3', shotNumber: 3 }],
+      score: 3,
+      calls: [{ id: 'x', afterId: 's1', startLat: DROP.lat, startLng: DROP.lng, distanceToTarget: 120 }],
+    })
+  })
+
+  it('an add the server already has is dropped; with none left there is nothing to rewind or score', () => {
+    const plan = planInsertReplay(
+      [shot('s1', 1, false), shot('x', 2, true), shot('s2', 3, true)],
+      [{ id: 'x', after: 's1' }],
+      new Set(['x']),
+      3,
+    )
+    expect(plan).toEqual({ drop: ['x'], unplayable: [], rewind: [], score: null, calls: [] })
+  })
+
+  it('one of two adds already ran: only the other one rewinds the hole', () => {
+    // Phone: s1=1, x=2 (on the server already), s2=3, y=4 (added after s2), s3=5. Server
+    // now: s1=1, x=2, s2=3, s3=4. Only y is left: s2 stays 3, s3 goes up at 4, x (queued
+    // for its full payload) at 2. Queued score 5 → 4 before y's call.
+    const plan = planInsertReplay(
+      [shot('s1', 1, false), shot('x', 2, true), shot('s2', 3, true), shot('y', 4, true), shot('s3', 5, true)],
+      [{ id: 'x', after: 's1' }, { id: 'y', after: 's2' }],
+      new Set(['x']),
+      5,
+    )
+    expect(plan.drop).toEqual(['x'])
+    expect(plan.rewind).toEqual([{ id: 'x', shotNumber: 2 }, { id: 's2', shotNumber: 3 }, { id: 's3', shotNumber: 4 }])
+    expect(plan.score).toBe(4)
+    expect(plan.calls.map((c) => [c.id, c.afterId])).toEqual([['y', 's2']])
+  })
+
+  it('an add whose shot was deleted on the phone is dropped', () => {
+    const plan = planInsertReplay([shot('s1', 1, false)], [{ id: 'gone', after: 's1' }], new Set(), 1)
+    expect(plan).toEqual({ drop: ['gone'], unplayable: [], rewind: [], score: null, calls: [] })
+  })
+
+  it('an add with no start can never be inserted: it is set apart, the rest of the hole still rewinds', () => {
+    // Phone: s1=1, x=2 (no start), s2=3. x is not on the server, so s2 goes up at 2.
+    // No call is left, so no score write: the queued score drains as usual.
+    const plan = planInsertReplay(
+      [shot('s1', 1, false), shot('x', 2, true, null), shot('s2', 3, true)],
+      [{ id: 'x', after: 's1' }],
+      new Set(),
+      3,
+    )
+    expect(plan).toEqual({ drop: [], unplayable: ['x'], rewind: [{ id: 's2', shotNumber: 2 }], score: null, calls: [] })
+  })
+
+  it('no queued score: the calls run without a score write', () => {
+    const plan = planInsertReplay([shot('s1', 1, false), shot('x', 2, true)], [{ id: 'x', after: 's1' }], new Set(), null)
+    expect(plan.score).toBeNull()
+    expect(plan.calls).toHaveLength(1)
+  })
+})
+
+describe('overlayLocalEdits: a queued edit outranks the server row', () => {
+  it('an unholed putt reads as not made while its edit is still queued; other shots keep the server value', () => {
+    const remote = [row('s1', TEE), row('p2', GREEN, { putt_result: 'made' }), row('p3', GREEN, { putt_result: 'made' })]
+    const out = overlayLocalEdits(remote, [{ id: 'p2', putt_result: null }, { id: 'elsewhere', putt_result: 'made' }])
+    expect(out.map((s) => s.putt_result)).toEqual([null, null, 'made'])
+    // Everything else on the row stays the server's.
+    expect(out[1]).toEqual({ ...remote[1], putt_result: null })
+  })
+
+  it('a queued edit without a putt result clears it; nothing queued leaves the rows as they are', () => {
+    const remote = [row('p1', GREEN, { putt_result: 'made' })]
+    expect(overlayLocalEdits(remote, [{ id: 'p1' }])[0]!.putt_result).toBeNull()
+    expect(overlayLocalEdits(remote, [])).toEqual(remote)
   })
 })

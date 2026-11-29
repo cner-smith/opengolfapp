@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -121,5 +121,29 @@ describe('liveBall: where Mark puts the next shot', () => {
     const s = run([fix(TEE), { type: 'placed', at: DRAGGED }, { type: 'marked', at: DRAGGED }, fix(FAIRWAY)])
     expect(s.source).toBe('hand')
     expect(markSpot(s)).toEqual(DRAGGED)
+  })
+})
+
+describe('tapToMarkNearPin: near the pin the player taps the ball', () => {
+  const PIN = { lat: 43.8481, lng: -87.7311 }
+  // Due north of the pin: 1° of latitude is 6,371,000 m × π/180 = 111,194.93 m.
+  // 25 m = 0.00022483° = 27.3 yd (inside 30 yd); 30 m = 0.00026980° = 32.8 yd (outside).
+  const IN = { lat: PIN.lat + 25 / 111194.93, lng: PIN.lng }
+  const OUT = { lat: PIN.lat + 30 / 111194.93, lng: PIN.lng }
+  const base = { shotsThisHole: 2, ballSource: 'gps' as const, ball: IN, pin: PIN }
+
+  it('a GPS ball within 30 yd of the pin, past the first shot: tap', () => {
+    expect(tapToMarkNearPin(base)).toBe(true)
+  })
+  it('beyond 30 yd: Mark at GPS', () => {
+    expect(tapToMarkNearPin({ ...base, ball: OUT })).toBe(false)
+  })
+  it('the hole\'s first shot (a par-3 tee near the pin): Mark at GPS', () => {
+    expect(tapToMarkNearPin({ ...base, shotsThisHole: 0 })).toBe(false)
+  })
+  it('a ball the player placed, or no ball or pin yet: no tap', () => {
+    expect(tapToMarkNearPin({ ...base, ballSource: 'hand' })).toBe(false)
+    expect(tapToMarkNearPin({ ...base, ball: null })).toBe(false)
+    expect(tapToMarkNearPin({ ...base, pin: null })).toBe(false)
   })
 })

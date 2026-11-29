@@ -45,11 +45,6 @@ export type ActiveDialog =
 export const FALLBACK_CENTER = { lat: 40.0, lng: -75.0 } as const
 export const PIN_PROMPT_RADIUS_YARDS = 80
 
-// Distance threshold where the workflow asks about putting.
-// 30 yards lines up with the SG "around-green" boundary; once a player
-// is inside that radius they're on or chipping near the green.
-export const PUTTING_RADIUS_YARDS = 30
-
 export const KICKER: import('react-native').TextStyle = {
   fontSize: 10,
   fontWeight: '600',

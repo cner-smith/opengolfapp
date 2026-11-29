@@ -17,6 +17,7 @@ import {
   shotLegReadout,
   summarizeShotStep,
   holeTeeBox,
+  PUTTING_RADIUS_YARDS,
   type DistanceUnit,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
@@ -26,7 +27,6 @@ import { MARGIN, P } from '../paper/tokens'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { HoleMap, type LatLng } from './HoleMap'
 import type { HoleMapPhase, PastCrumbs, PlateSide } from './HoleMap.types'
-import { PUTTING_RADIUS_YARDS } from './hole/types'
 import { ModeRocker, PastControls } from './past/PastFooter'
 import { CoachTarget } from '../help/CoachMarks'
 import { PastHoleBlock, type HoleResult } from './past/PastHoleBlock'

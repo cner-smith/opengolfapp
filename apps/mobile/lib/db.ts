@@ -124,12 +124,17 @@ export async function listPendingShots(userId: string): Promise<PendingShot[]> {
   )
 }
 
-export async function markShotSynced(localId: number, remoteId: string): Promise<void> {
+// Only if the row still holds the payload that was sent: an edit made while
+// the upload was in flight (the review's unhole, a move, an add renumbering
+// the hole) rewrote it, and marking that synced would leave the edit unsent.
+// It stays pending and the next pass sends it.
+export async function markShotSynced(localId: number, remoteId: string, sentPayload: string): Promise<void> {
   const db = await getDb()
   await db.runAsync(
-    `UPDATE pending_shots SET status = 'synced', remote_id = ? WHERE local_id = ?`,
+    `UPDATE pending_shots SET status = 'synced', remote_id = ? WHERE local_id = ? AND payload = ?`,
     remoteId,
     localId,
+    sentPayload,
   )
 }
 
@@ -221,11 +226,17 @@ export async function setPendingShotEnd(
     }
     payload.end_lat = lat
     payload.end_lng = lng
-    await db.runAsync(
-      `UPDATE pending_shots SET payload = ? WHERE local_id = ?`,
+    // Still pending: a sync that marked it synced since the read above sent
+    // the old payload, so the caller must patch the server row instead.
+    const r = await db.runAsync(
+      `UPDATE pending_shots SET payload = ? WHERE local_id = ? AND status = 'pending'`,
       JSON.stringify(payload),
       localId,
     )
+    if (r.changes === 0) {
+      const now = await db.getFirstAsync<PendingShot>(`SELECT * FROM pending_shots WHERE local_id = ?`, localId)
+      return now?.status === 'synced' ? { status: 'synced', remote_id: now.remote_id } : null
+    }
   }
   return { status: row.status, remote_id: row.remote_id }
 }
@@ -239,13 +250,27 @@ export async function setPendingShotEnd(
  * LOCAL payload first (`allShotsForHoleScore`, which includes synced rows)
  * and only falls back to the remote row. A server-only write would therefore
  * be overwritten by the stale local `ob: false` at the very next end-of-hole
- * save. Status is deliberately left untouched: the server already has the
- * value, so there is nothing to re-sync — flipping back to 'pending' would
- * queue a pointless re-upsert.
+ * save.
  */
 export async function setPendingShotOb(
   clientId: string,
   ob: boolean,
+): Promise<void> {
+  // Clearing restores shot_result to null rather than to whatever ball-flight
+  // result was there before — SHOT_RESULTS is single-select, so 'ob' had
+  // already replaced any prior value and there is nothing to restore it from.
+  await mirrorLocalShot(clientId, { ob, shot_result: ob ? 'ob' : null })
+}
+
+// Copies a write the server already took onto the shot's local row (pending
+// or synced), so a later re-queue of the full payload (the review's save, an
+// unhole) can't send the old values back. Status is left alone: the server
+// has the values, so there is nothing to re-sync — flipping back to 'pending'
+// would queue a pointless re-upsert. Fields are merged in, never the payload
+// cut down: the upload's upsert writes a missing column as null.
+export async function mirrorLocalShot(
+  clientId: string,
+  fields: Partial<ShotPayload>,
 ): Promise<void> {
   const db = await getDb()
   const row = await db.getFirstAsync<{ local_id: number; payload: string }>(
@@ -268,14 +293,9 @@ export async function setPendingShotOb(
     await markShotBroken(row.local_id)
     return
   }
-  payload.ob = ob
-  // Clearing restores shot_result to null rather than to whatever ball-flight
-  // result was there before — SHOT_RESULTS is single-select, so 'ob' had
-  // already replaced any prior value and there is nothing to restore it from.
-  payload.shot_result = ob ? 'ob' : null
   await db.runAsync(
     `UPDATE pending_shots SET payload = ? WHERE local_id = ?`,
-    JSON.stringify(payload),
+    JSON.stringify({ ...payload, ...fields }),
     row.local_id,
   )
 }
@@ -336,11 +356,13 @@ export async function allShotsForHoleScore(holeScoreId: string): Promise<Pending
 // delete path for a shot that never reached the server (the synced case goes
 // through the delete_shot RPC + refetch instead). This is the simple,
 // non-tombstone local removal — offline delete of a SYNCED shot is Phase 1.5.
-// A queued add goes with its insert, and the shots after it move back down.
+// A queued add goes with its insert. The shots after it move back down, a
+// queued add or not: the server never had it, and the shots after it are
+// queued too (the plain pass uploads in order; delete_shot found none of
+// them, as on a hole held by a queued add), so they'd leave a gap.
 export async function deletePendingShotById(clientId: string): Promise<void> {
   const db = await getDb()
-  const queuedAdd = await db.getFirstAsync(`SELECT 1 FROM pending_shot_inserts WHERE client_id = ?`, clientId)
-  if (queuedAdd) await shiftLocalShotsAfter(clientId, -1)
+  await shiftLocalShotsAfter(clientId, -1)
   await db.runAsync(`DELETE FROM pending_shot_inserts WHERE client_id = ?`, clientId)
   await db.runAsync(
     `delete from pending_shots where json_extract(payload, '$.id') = ?`,
@@ -477,15 +499,13 @@ export async function shotInsertsForHoleScore(holeScoreId: string): Promise<Pend
   )
 }
 
-// The payload of a shot added on the phone whose insert hasn't run yet, else null.
-export async function queuedAddPayload(clientId: string): Promise<ShotPayload | null> {
+// A shot's local payload (pending or synced) by its client id, else null.
+export async function localPayloadById(clientId: string): Promise<ShotPayload | null> {
   const db = await getDb()
   const row = await db.getFirstAsync<{ payload: string }>(
     `SELECT payload FROM pending_shots
      WHERE json_extract(payload, '$.id') = ?
-       AND status IN ('pending', 'synced')
-       AND EXISTS (SELECT 1 FROM pending_shot_inserts WHERE client_id = ?)`,
-    clientId,
+       AND status IN ('pending', 'synced')`,
     clientId,
   )
   if (!row) return null
@@ -494,6 +514,13 @@ export async function queuedAddPayload(clientId: string): Promise<ShotPayload | 
   } catch {
     return null
   }
+}
+
+// The payload of a shot added on the phone whose insert hasn't run yet, else null.
+export async function queuedAddPayload(clientId: string): Promise<ShotPayload | null> {
+  const db = await getDb()
+  const queued = await db.getFirstAsync(`SELECT 1 FROM pending_shot_inserts WHERE client_id = ?`, clientId)
+  return queued ? localPayloadById(clientId) : null
 }
 
 export async function deleteShotInsert(clientId: string): Promise<void> {
