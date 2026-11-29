@@ -13,7 +13,8 @@ test.describe('Insights (signed in)', () => {
   test('the switch changes side, keeps it in the URL, and hides Scoring-only controls', async ({ page }) => {
     await page.goto('/insights?view=scoring')
     // A CSS locator: once hidden, the rocker leaves the accessibility tree.
-    const lastFive = page.locator('[role="radio"]', { hasText: /^Last 5$/ })
+    // The header copy (a phone shows its own copy inside the Scoring side).
+    const lastFive = page.locator('[role="radio"]', { hasText: /^Last 5$/ }).first()
     await expect(lastFive).toBeVisible()
     await page.getByRole('tab', { name: 'Patterns' }).click()
     await expect(page).toHaveURL(/view=patterns/)
