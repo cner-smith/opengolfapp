@@ -12,6 +12,7 @@ import {
   logDiag,
   markShotBroken,
   markShotSynced,
+  shiftLocalShotsAfter,
   updatePendingShotPayload,
   type HoleScorePatch,
   type PendingShot,
@@ -241,8 +242,7 @@ async function runSync(): Promise<SyncResult> {
     }
   }
   let timedOut = false
-  const held = new Set((await listShotInserts(userId)).map((i) => i.hole_score_id))
-  await drainHoleScorePatches(userId, held).catch((err) => {
+  await drainHoleScorePatches(userId).catch((err) => {
     timedOut = isNetworkTimeout(err)
     // eslint-disable-next-line no-console
     console.warn('[sync/hole-scores] drain failed, leaving queued:', err)
@@ -270,8 +270,9 @@ async function runSync(): Promise<SyncResult> {
 //      at after + 1. The server's numbers are now the phone's; the plain pass
 //      then uploads the hole's rows (the added shots' full payloads included)
 //      onto the same numbers, and the hole's patches drain.
-// Anything but a timeout holds the hole for the next trigger, never
-// quarantines: the hole's shots are all good, they just can't land yet.
+// A network or server hiccup holds the hole for the next trigger. A refusal no
+// retry can fix (the shot an add goes after isn't on the server, a constraint
+// error) sets just that add apart and lets the rest of the hole sync.
 async function replayShotInserts(userId: string): Promise<{ timedOut: boolean }> {
   const inserts = await listShotInserts(userId)
   if (inserts.length === 0) return { timedOut: false }
@@ -307,6 +308,7 @@ async function replayHoleInserts(
     }
   })
   const byId = new Map(local.map((l) => [l.p.id, l.p]))
+  const score = await queuedScore(holeScoreId)
   const plan = planInsertReplay(
     local.map((l) => ({
       id: l.p.id,
@@ -318,7 +320,7 @@ async function replayHoleInserts(
     })),
     queuedAdds.map((a) => ({ id: a.client_id, after: a.after_id })),
     onServer,
-    await queuedScore(holeScoreId),
+    score.score,
   )
   for (const id of plan.drop) await deleteShotInsert(id)
   if (plan.calls.length === 0 && plan.unplayable.length === 0) return 'ok'
@@ -326,16 +328,35 @@ async function replayHoleInserts(
     logDiag('insert_replay_held', { step, msg })
     return 'held' as const
   }
-  if (plan.unplayable.length > 0) return held('rpc', 'no start')
+  const localIdOf = new Map(local.map((l) => [l.p.id, l.row.local_id]))
+  for (const id of plan.unplayable) await quarantineAdd(id, localIdOf.get(id), 'no start')
   if (plan.rewind.length > 0) {
-    const { error } = await insertChunk(plan.rewind.map((r) => ({ ...byId.get(r.id)!, shot_number: r.shotNumber })))
+    const rows = plan.rewind.map((r) => ({ ...byId.get(r.id)!, shot_number: r.shotNumber }))
+    const { error } = await insertChunk(rows)
     if (isNetworkTimeout(error)) return 'timeout'
-    if (error) return held('rewind', error)
+    if (error && !isPermanentError(error)) return held('rewind', error)
+    if (error) {
+      // One row the server will never take (a number another device holds, a
+      // value out of range): set just that one apart, as the plain pass does.
+      for (const row of rows) {
+        const { error: rowErr } = await insertChunk([row])
+        if (isNetworkTimeout(rowErr)) return 'timeout'
+        if (rowErr && !isPermanentError(rowErr)) return held('rewind', rowErr)
+        if (rowErr) {
+          const localId = localIdOf.get(row.id!)
+          if (localId != null) await markShotBroken(localId)
+          logDiag('sync_quarantine', { localId: localId ?? null, code: rowErr.code ?? null, step: 'rewind' })
+        }
+      }
+    }
   }
-  if (plan.score != null) {
+  if (plan.score != null && !(await roundCompleted(score.roundId))) {
     const { error } = await supabase.from('hole_scores').update({ score: plan.score }).eq('id', holeScoreId)
     if (isNetworkTimeout(error)) return 'timeout'
-    if (error) return held('score', error)
+    if (error && !isPermanentError(error)) return held('score', error)
+    // Refused for good (0065: below the rows the server has): the calls still
+    // add their strokes, and the drain sends the queued score after.
+    if (error) logDiag('insert_replay_score_refused', { code: error.code ?? null })
   }
   for (const call of plan.calls) {
     const { error } = await supabase.rpc('insert_shot', {
@@ -346,18 +367,21 @@ async function replayHoleInserts(
       p_distance_to_target: call.distanceToTarget,
     })
     if (isNetworkTimeout(error)) return 'timeout'
-    if (error) return held('rpc', error)
-    await deleteShotInsert(call.id)
+    if (error && !isPermanentReplayError(error)) return held('rpc', error)
+    if (error) await quarantineAdd(call.id, localIdOf.get(call.id), error)
+    else await deleteShotInsert(call.id)
   }
   logDiag('insert_replayed', { adds: plan.calls.length, rewound: plan.rewind.length })
   return 'ok'
 }
 
-// The latest score queued for the hole, or null.
-async function queuedScore(holeScoreId: string): Promise<number | null> {
+// The latest score queued for the hole (null if none), and its round.
+async function queuedScore(holeScoreId: string): Promise<{ score: number | null; roundId: string | null }> {
   let score: number | null = null
+  let roundId: string | null = null
   for (const row of await listHoleScorePatches()) {
     if (row.hole_score_id !== holeScoreId) continue
+    roundId = row.round_id
     try {
       const patch = JSON.parse(row.patch) as HoleScorePatch
       if (patch.score !== undefined) score = patch.score
@@ -365,7 +389,35 @@ async function queuedScore(holeScoreId: string): Promise<number | null> {
       // corrupt patch: the drain logs it
     }
   }
-  return score
+  return { score, roundId }
+}
+
+// The drain's guard (drainHoleScorePatches): a finished round's scores are
+// final, never written over by a queued one. Unknown (read failed) counts as
+// finished: the drain sends the score later anyway.
+async function roundCompleted(roundId: string | null): Promise<boolean> {
+  if (!roundId) return true
+  const { data, error } = await supabase.from('rounds').select('completed_at').eq('id', roundId).maybeSingle()
+  return !!error || !data || data.completed_at != null
+}
+
+// insert_shot refusals no retry can fix: the shot it goes after isn't on the
+// server (deleted elsewhere, or set apart on the phone) or isn't this user's.
+// "not authenticated" is a session hiccup and stays transient.
+function isPermanentReplayError(error: { code?: string; message?: string }): boolean {
+  return isPermanentError(error) ||
+    (error.code === 'P0001' && /shot not found|forbidden/.test(error.message ?? ''))
+}
+
+// An add that can never replay: set its shot apart (kept on the phone as a
+// broken row, like any shot the server refuses), move the hole's later local
+// shots back down, and let the hole's other shots and score sync. The score
+// keeps the stroke the player counted.
+async function quarantineAdd(id: string, localId: number | undefined, reason: unknown): Promise<void> {
+  await shiftLocalShotsAfter(id, -1)
+  if (localId != null) await markShotBroken(localId)
+  await deleteShotInsert(id)
+  logDiag('insert_quarantine', { localId: localId ?? null, msg: reason })
 }
 
 // Live-round hole_scores writes (#226). Runs inside the shot run's lock, so
@@ -377,9 +429,14 @@ async function queuedScore(holeScoreId: string): Promise<number | null> {
 // A hole in `held` still has a queued add: its patch carries the score with
 // that shot in, and insert_shot adds the stroke too, so it waits until the add
 // has run (replayShotInserts).
-async function drainHoleScorePatches(userId: string, held: ReadonlySet<string>): Promise<void> {
+async function drainHoleScorePatches(userId: string): Promise<void> {
   const rows = await listHoleScorePatches()
   if (rows.length === 0) return
+  // Read after the patches: an add writes its insert before its score patch,
+  // so a patch read here that carries an add's stroke always finds its insert.
+  // Read before them, an add in between had its score+1 sent here and its
+  // stroke added again by insert_shot.
+  const held = new Set((await listShotInserts(userId)).map((i) => i.hole_score_id))
   const byHole = new Map<string, { roundId: string; patch: HoleScorePatch; through: number }>()
   for (const row of rows) {
     let patch: HoleScorePatch
