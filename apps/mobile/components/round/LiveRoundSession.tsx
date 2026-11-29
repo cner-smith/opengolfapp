@@ -941,6 +941,7 @@ export default function LiveRoundSession({
         onEditOnMap={handleEditHoleOnMap}
         shotIds={shotIds}
         onDeleteShot={actions.deleteShot}
+        onUnhole={isPastMode || finalState.isRevisitingPlayedHole ? undefined : actions.unholeLastPutt}
       />
 
       {menuOpen && (
