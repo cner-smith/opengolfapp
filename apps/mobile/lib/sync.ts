@@ -1,7 +1,7 @@
 import { AppState } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import NetInfo from '@react-native-community/netinfo'
-import { rewindInsertNumbers } from '@oga/core'
+import { planInsertReplay } from '@oga/core'
 import {
   allShotsForHoleScore,
   deleteHoleScorePatches,
@@ -256,6 +256,7 @@ async function runSync(): Promise<SyncResult> {
 // added shot its phone number and moved the hole's later local shots up one,
 // so the hole's queued rows only match the server once insert_shot (0061) has
 // run. Per hole, oldest add first:
+// core planInsertReplay plans it; this runs the steps.
 //   1. Drop adds whose shot the server already has: insert_shot committed but
 //      the app died before the local delete. (insert_shot is idempotent on
 //      p_id too, so a replay could never add the shot twice.)
@@ -283,17 +284,11 @@ async function replayShotInserts(userId: string): Promise<{ timedOut: boolean }>
     logDiag('insert_replay_held', { step: 'check', msg: error })
     return { timedOut: false }
   }
-  const landedIds = new Set((landed ?? []).map((r) => r.id))
+  const onServer = new Set((landed ?? []).map((r) => r.id))
   const byHole = new Map<string, PendingShotInsert[]>()
-  for (const ins of inserts) {
-    if (landedIds.has(ins.client_id)) {
-      await deleteShotInsert(ins.client_id)
-      continue
-    }
-    byHole.set(ins.hole_score_id, [...(byHole.get(ins.hole_score_id) ?? []), ins])
-  }
+  for (const ins of inserts) byHole.set(ins.hole_score_id, [...(byHole.get(ins.hole_score_id) ?? []), ins])
   for (const [holeScoreId, adds] of byHole) {
-    if ((await replayHoleInserts(holeScoreId, adds)) === 'timeout') return { timedOut: true }
+    if ((await replayHoleInserts(holeScoreId, adds, onServer)) === 'timeout') return { timedOut: true }
   }
   return { timedOut: false }
 }
@@ -301,6 +296,7 @@ async function replayShotInserts(userId: string): Promise<{ timedOut: boolean }>
 async function replayHoleInserts(
   holeScoreId: string,
   queuedAdds: PendingShotInsert[],
+  onServer: ReadonlySet<string>,
 ): Promise<'ok' | 'held' | 'timeout'> {
   const local = (await allShotsForHoleScore(holeScoreId)).flatMap((row) => {
     try {
@@ -311,31 +307,55 @@ async function replayHoleInserts(
     }
   })
   const byId = new Map(local.map((l) => [l.p.id, l.p]))
-  const adds: PendingShotInsert[] = []
-  for (const add of queuedAdds) {
-    // Its shot is gone from the phone (deleted): nothing to insert.
-    if (byId.has(add.client_id)) adds.push(add)
-    else await deleteShotInsert(add.client_id)
-  }
-  if (adds.length === 0) return 'ok'
+  const plan = planInsertReplay(
+    local.map((l) => ({
+      id: l.p.id,
+      shotNumber: l.p.shot_number,
+      pending: l.row.status === 'pending',
+      startLat: l.p.start_lat ?? null,
+      startLng: l.p.start_lng ?? null,
+      distanceToTarget: l.p.distance_to_target ?? null,
+    })),
+    queuedAdds.map((a) => ({ id: a.client_id, after: a.after_id })),
+    onServer,
+    await queuedScore(holeScoreId),
+  )
+  for (const id of plan.drop) await deleteShotInsert(id)
+  if (plan.calls.length === 0 && plan.unplayable.length === 0) return 'ok'
   const held = (step: string, msg: unknown) => {
     logDiag('insert_replay_held', { step, msg })
     return 'held' as const
   }
-  const addIds = new Set(adds.map((a) => a.client_id))
-  const rewound = rewindInsertNumbers(
-    local.map((l) => ({ id: l.p.id, shotNumber: l.p.shot_number })),
-    [...addIds],
-  )
-  const before = local
-    .filter((l) => l.row.status === 'pending' && !addIds.has(l.p.id))
-    .map((l) => ({ ...l.p, shot_number: rewound.get(l.p.id) ?? l.p.shot_number }))
-  if (before.length > 0) {
-    const { error } = await insertChunk(before)
+  if (plan.unplayable.length > 0) return held('rpc', 'no start')
+  if (plan.rewind.length > 0) {
+    const { error } = await insertChunk(plan.rewind.map((r) => ({ ...byId.get(r.id)!, shot_number: r.shotNumber })))
     if (isNetworkTimeout(error)) return 'timeout'
     if (error) return held('rewind', error)
   }
-  let score: number | null | undefined
+  if (plan.score != null) {
+    const { error } = await supabase.from('hole_scores').update({ score: plan.score }).eq('id', holeScoreId)
+    if (isNetworkTimeout(error)) return 'timeout'
+    if (error) return held('score', error)
+  }
+  for (const call of plan.calls) {
+    const { error } = await supabase.rpc('insert_shot', {
+      p_id: call.id,
+      p_after_shot_id: call.afterId,
+      p_start_lat: call.startLat,
+      p_start_lng: call.startLng,
+      p_distance_to_target: call.distanceToTarget,
+    })
+    if (isNetworkTimeout(error)) return 'timeout'
+    if (error) return held('rpc', error)
+    await deleteShotInsert(call.id)
+  }
+  logDiag('insert_replayed', { adds: plan.calls.length, rewound: plan.rewind.length })
+  return 'ok'
+}
+
+// The latest score queued for the hole, or null.
+async function queuedScore(holeScoreId: string): Promise<number | null> {
+  let score: number | null = null
   for (const row of await listHoleScorePatches()) {
     if (row.hole_score_id !== holeScoreId) continue
     try {
@@ -345,30 +365,7 @@ async function replayHoleInserts(
       // corrupt patch: the drain logs it
     }
   }
-  if (score != null) {
-    const { error } = await supabase
-      .from('hole_scores')
-      .update({ score: score - adds.length })
-      .eq('id', holeScoreId)
-    if (isNetworkTimeout(error)) return 'timeout'
-    if (error) return held('score', error)
-  }
-  for (const add of adds) {
-    const p = byId.get(add.client_id)!
-    if (p.start_lat == null || p.start_lng == null) return held('rpc', 'no start')
-    const { error } = await supabase.rpc('insert_shot', {
-      p_id: add.client_id,
-      p_after_shot_id: add.after_id,
-      p_start_lat: p.start_lat,
-      p_start_lng: p.start_lng,
-      p_distance_to_target: p.distance_to_target ?? null,
-    })
-    if (isNetworkTimeout(error)) return 'timeout'
-    if (error) return held('rpc', error)
-    await deleteShotInsert(add.client_id)
-  }
-  logDiag('insert_replayed', { adds: adds.length, rewound: before.length })
-  return 'ok'
+  return score
 }
 
 // Live-round hole_scores writes (#226). Runs inside the shot run's lock, so

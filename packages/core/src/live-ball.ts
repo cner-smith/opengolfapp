@@ -236,3 +236,76 @@ export function rewindInsertNumbers(
   }
   return out
 }
+
+/** A shot of the hole as the phone's queue holds it (its numbers are the phone's). */
+export interface ReplayShot {
+  id: string
+  shotNumber: number
+  /** Queued: the server doesn't have it as the phone does. */
+  pending: boolean
+  startLat: number | null
+  startLng: number | null
+  distanceToTarget: number | null
+}
+
+/** One insert_shot call. */
+export interface ReplayCall {
+  id: string
+  afterId: string
+  startLat: number
+  startLng: number
+  distanceToTarget: number | null
+}
+
+export interface InsertReplayPlan {
+  /** Adds to forget: the server has their shot (insert_shot ran, the app died
+   *  before the local delete), or their shot is gone from the phone (deleted). */
+  drop: string[]
+  /** Adds that can never replay: their shot has no start to insert. */
+  unplayable: string[]
+  /** The hole's queued rows (not the adds) with their numbers on the server before the
+   *  adds, uploaded first so each add's shot-it-goes-after is on the server. */
+  rewind: Array<{ id: string; shotNumber: number }>
+  /** The hole score to write before the calls: the queued score minus the strokes the
+   *  calls add (insert_shot adds one each). Null: no score queued or no call to make. */
+  score: number | null
+  /** insert_shot calls, oldest add first. */
+  calls: ReplayCall[]
+}
+
+/**
+ * How the sync replays one hole's queued adds (oldest first). `shots` is every local
+ * row of the hole, `onServer` the add ids the server already has, `queuedScore` the
+ * latest score queued for the hole (null if none). Replaying `calls` after `rewind`
+ * and `score` leaves the server with the phone's numbers and the queued score.
+ */
+export function planInsertReplay(
+  shots: readonly ReplayShot[],
+  adds: readonly QueuedInsert[],
+  onServer: ReadonlySet<string>,
+  queuedScore: number | null,
+): InsertReplayPlan {
+  const byId = new Map(shots.map((s) => [s.id, s]))
+  const drop: string[] = []
+  const unplayable: string[] = []
+  const calls: ReplayCall[] = []
+  for (const add of adds) {
+    const s = byId.get(add.id)
+    if (onServer.has(add.id) || !s) drop.push(add.id)
+    else if (s.startLat == null || s.startLng == null) unplayable.push(add.id)
+    else calls.push({ id: add.id, afterId: add.after, startLat: s.startLat, startLng: s.startLng, distanceToTarget: s.distanceToTarget })
+  }
+  const left = [...unplayable, ...calls.map((c) => c.id)]
+  const leftIds = new Set(left)
+  const rewound = rewindInsertNumbers(shots, left)
+  const rewind = shots
+    .filter((s) => s.pending && !leftIds.has(s.id))
+    .map((s) => ({ id: s.id, shotNumber: rewound.get(s.id) ?? s.shotNumber }))
+  return {
+    drop,
+    unplayable,
+    rewind: left.length > 0 ? rewind : [],
+    score: queuedScore != null && calls.length > 0 ? queuedScore - calls.length : null,
+    calls,
+  }
+}
