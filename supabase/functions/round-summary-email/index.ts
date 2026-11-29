@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
       from: `OGA Reports <${FROM}>`,
       to: [email],
       subject: content.subject,
-      html: renderHtml(content),
+      html: renderHtml(content, `https://oga.golf/rounds/${round.id}`),
       headers: {
         'List-Unsubscribe': '<mailto:reports@oga.golf?subject=unsubscribe>',
       },
