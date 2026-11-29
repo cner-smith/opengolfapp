@@ -60,6 +60,14 @@ export function InsightsPage() {
   }
 
   const scoring = view === 'scoring'
+  const roundsWindow = (
+    <Rocker
+      value={n}
+      options={N_OPTIONS.map((v) => ({ value: v, label: `Last ${v}` }))}
+      onChange={setN}
+      label="Rounds to include"
+    />
+  )
   return (
     <div>
       <div
@@ -75,14 +83,11 @@ export function InsightsPage() {
           </div>
         </div>
         {/* Kept in place (hidden) on Patterns so the switch below doesn't
-            jump when the side changes. */}
-        <div className="insights-side-control sm:w-[240px]" data-shown={scoring}>
-          <Rocker
-            value={n}
-            options={N_OPTIONS.map((v) => ({ value: v, label: `Last ${v}` }))}
-            onChange={setN}
-            label="Rounds to include"
-          />
+            jump when the side changes. On a phone it would stack between the
+            title and the switch, so there it moves under the switch, into
+            the Scoring side. */}
+        <div className="insights-side-control hidden sm:block sm:w-[240px]" data-shown={scoring}>
+          {roundsWindow}
         </div>
       </div>
 
@@ -101,6 +106,9 @@ export function InsightsPage() {
       <div style={{ marginTop: 26 }}>
         {seen.scoring && (
           <div role="tabpanel" aria-label="Scoring" hidden={!scoring} className="insights-pane" data-from="left" data-animate={switched}>
+            <div className="sm:hidden" style={{ marginBottom: 18 }}>
+              {roundsWindow}
+            </div>
             <StatsPanel n={n} />
           </div>
         )}
