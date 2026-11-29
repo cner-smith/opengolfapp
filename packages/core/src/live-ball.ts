@@ -236,6 +236,23 @@ export function liveHoleShots(
   }
 }
 
+/**
+ * A still-queued local edit of a shot the server already has (the review's Made → Missed,
+ * an unhole) is newer than the server row: its putt result wins. `localPending` are the
+ * hole's queued payloads (parsed). Only putt_result: the one field edited on the phone
+ * while the server row stands; widen if another local-only edit appears.
+ */
+export function overlayLocalEdits<T extends { id: string; putt_result: string | null }>(
+  remote: readonly T[],
+  localPending: ReadonlyArray<{ id?: string | null; putt_result?: string | null }>,
+): T[] {
+  const edited = new Map(localPending.flatMap((p) => (p.id ? [[p.id, p] as const] : [])))
+  return remote.map((s) => {
+    const q = edited.get(s.id)
+    return q ? { ...s, putt_result: q.putt_result ?? null } : s
+  })
+}
+
 type QueuedPayload = Partial<LiveShotRow> & { hole_score_id?: string; id?: string }
 
 function parseQueued(raw: string): QueuedPayload | null {

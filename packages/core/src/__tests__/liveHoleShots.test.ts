@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveHoleShots, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
+import { liveHoleShots, overlayLocalEdits, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -354,5 +354,21 @@ describe('planInsertReplay: how the sync replays a hole\'s queued adds', () => {
     const plan = planInsertReplay([shot('s1', 1, false), shot('x', 2, true)], [{ id: 'x', after: 's1' }], new Set(), null)
     expect(plan.score).toBeNull()
     expect(plan.calls).toHaveLength(1)
+  })
+})
+
+describe('overlayLocalEdits: a queued edit outranks the server row', () => {
+  it('an unholed putt reads as not made while its edit is still queued; other shots keep the server value', () => {
+    const remote = [row('s1', TEE), row('p2', GREEN, { putt_result: 'made' }), row('p3', GREEN, { putt_result: 'made' })]
+    const out = overlayLocalEdits(remote, [{ id: 'p2', putt_result: null }, { id: 'elsewhere', putt_result: 'made' }])
+    expect(out.map((s) => s.putt_result)).toEqual([null, null, 'made'])
+    // Everything else on the row stays the server's.
+    expect(out[1]).toEqual({ ...remote[1], putt_result: null })
+  })
+
+  it('a queued edit without a putt result clears it; nothing queued leaves the rows as they are', () => {
+    const remote = [row('p1', GREEN, { putt_result: 'made' })]
+    expect(overlayLocalEdits(remote, [{ id: 'p1' }])[0]!.putt_result).toBeNull()
+    expect(overlayLocalEdits(remote, [])).toEqual(remote)
   })
 })
