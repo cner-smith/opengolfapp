@@ -21,8 +21,8 @@ const FIRST = '#B5521F'
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 const HINT: Record<RedrawStatus['hint'], string> = {
-  crosses: 'It crosses itself · drag a point to fix it',
-  too_big: 'Bigger than a green · drag a point in',
+  crosses: 'It crosses itself · drag a point',
+  too_big: 'Too big for a green · drag a point',
   closed: 'Closed · Save when happy',
   close: 'Click the first point to close',
   start: 'Click around the edge',

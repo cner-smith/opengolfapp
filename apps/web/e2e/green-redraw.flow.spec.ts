@@ -101,7 +101,7 @@ test.describe('Fix this green on the web (signed in, mutating)', () => {
     const save = redraw.getByRole('button', { name: /^Save/ })
     // A bow-tie: top-left, bottom-right, top-right, bottom-left.
     await click([[-60, -40], [60, 40], [60, -40], [-60, 40]])
-    await expect(redraw.getByText('It crosses itself · drag a point to fix it')).toBeVisible()
+    await expect(redraw.getByText('It crosses itself · drag a point')).toBeVisible()
     await expect(save).toBeDisabled()
     await page.keyboard.press('Enter')
     await expect(redraw.getByText('Yours now', { exact: false })).toHaveCount(0)
@@ -123,7 +123,7 @@ test.describe('Fix this green on the web (signed in, mutating)', () => {
     for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 400)
     await page.waitForTimeout(1500)
     await click([[-250, -200], [250, -200], [250, 200], [-250, 200]])
-    await expect(redraw.getByText('Bigger than a green · drag a point in')).toBeVisible()
+    await expect(redraw.getByText('Too big for a green · drag a point')).toBeVisible()
     await expect(save).toBeDisabled()
     await page.keyboard.press('Enter')
     await expect(redraw.getByText('Yours now', { exact: false })).toHaveCount(0)
