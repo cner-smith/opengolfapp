@@ -460,8 +460,9 @@ function bottomRow(p: LiveRoundDockProps): ReactNode[] {
     return [finish, <Primary key="add" label="Add a shot" onPress={p.onAddShot} disabled={p.saving} />].filter(Boolean)
   }
   // On GPS near the pin the GPS spot is the whole putt off: wait for a tap.
+  // A live key, not a pale disabled one (readable in sun): it closes in on you.
   if (p.tapToMark && !p.saving) {
-    return [finish, <Primary key="mark" label="Tap your ball on the map" onPress={() => {}} disabled pressHaptic={false} />].filter(Boolean)
+    return [finish, <Primary key="mark" label="Tap your ball on the map" onPress={p.onRecenter} pressHaptic={false} />].filter(Boolean)
   }
   const onGreen =
     p.totalShotsThisHole > 0 && (p.ball != null || p.hasGps) && !p.saving ? (
