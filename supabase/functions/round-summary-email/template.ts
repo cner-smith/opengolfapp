@@ -8,7 +8,9 @@ const BG = '#FBF8F1'
 
 // Inline-styled, table-based HTML — the email-safe standard. No external
 // stylesheet, no web fonts: renders consistently in Gmail / Outlook / Apple Mail.
-export function renderHtml(c: RoundSummaryContent): string {
+// `reportUrl` is this round's page on the web app (a signed-out tap signs in,
+// then lands there).
+export function renderHtml(c: RoundSummaryContent, reportUrl: string): string {
   const toParColor = c.hero.toPar < 0 ? ACCENT : c.hero.toPar > 0 ? NEG : INK
   const bars = c.bars
     .map((b) => {
@@ -39,7 +41,7 @@ export function renderHtml(c: RoundSummaryContent): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${bars}</table>
     </td></tr>
     <tr><td style="padding:18px 28px;border-top:1px solid ${LINE};font:12px/1.5 -apple-system,Segoe UI,sans-serif;color:#8A8B7E">
-      OGA is free and open source. <a href="https://oga.golf" style="color:${ACCENT};text-decoration:none">View the full report →</a><br>
+      OGA is free and open source. <a href="${reportUrl}" style="color:${ACCENT};text-decoration:none">View the full report →</a><br>
       Don't want these? Turn off round summaries in the app.
     </td></tr>
   </table>

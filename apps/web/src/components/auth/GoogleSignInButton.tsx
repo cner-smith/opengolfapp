@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { toUserMessage } from '../../lib/errors'
+import { rememberNextPath, safeNextPath } from '../../lib/nextPath'
 
 // "Continue with Google" — starts the OAuth redirect. The web client is
 // PKCE (lib/supabase.ts), so Supabase sends the browser to Google and,
@@ -13,6 +14,7 @@ export function GoogleSignInButton() {
 
   async function onClick() {
     setError(null)
+    rememberNextPath(safeNextPath(new URLSearchParams(window.location.search).get('next')))
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },

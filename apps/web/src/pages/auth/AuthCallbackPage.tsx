@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { toUserMessage } from '../../lib/errors'
+import { takeNextPath } from '../../lib/nextPath'
 
 // OAuth (Google/Apple) redirect target. The web client is PKCE
 // (lib/supabase.ts), so the provider redirect carries a `?code=` query
@@ -33,7 +34,7 @@ export function AuthCallbackPage() {
       }
       // Session is set; ProtectedShell mounts ProfileGuard, which routes
       // onboarding vs app from there.
-      navigate('/dashboard', { replace: true })
+      navigate(takeNextPath() ?? '/dashboard', { replace: true })
     })
   }, [navigate])
 

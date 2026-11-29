@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
 import { supabase } from '../../lib/supabase'
+import { safeNextPath } from '../../lib/nextPath'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton'
 import { AuthField, AuthSpread, AuthTitle, PasswordInput } from '../../components/auth/AuthSpread'
@@ -118,7 +119,7 @@ export function LoginPage() {
         },
         reduce ? 0 : 120,
       )
-    } else navigate('/dashboard')
+    } else navigate(safeNextPath(params.get('next')) ?? '/dashboard')
   }
 
   async function resend() {

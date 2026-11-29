@@ -1,9 +1,11 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
+import { loginPathFor } from '../../lib/nextPath'
 import { useAuth } from '../../hooks/useAuth'
 import { useProfile } from '../../hooks/useProfile'
 
 export function ProfileGuard({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth()
+  const location = useLocation()
   // Reads the same React Query cache the rest of the app does so we don't
   // issue a second profiles query on every protected route mount. Earlier
   // version called supabase.from('profiles').select(...) directly here.
@@ -16,7 +18,7 @@ export function ProfileGuard({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to={loginPathFor(location.pathname + location.search)} replace />
 
   // Soft error screen so a transient network blip doesn't redirect a
   // fully-onboarded user to /onboarding (which would clobber their
