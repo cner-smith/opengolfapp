@@ -323,7 +323,7 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
       }
       // The local copy too: a later re-queue of its full payload (an unhole,
       // the review's save) would otherwise send the old start back.
-      await mirrorLocalShot(shotId, updates).catch(() => undefined)
+      await mirrorLocalShot(shotId, updates).catch((e) => logDiag('move_mirror_failed', { msg: e }))
       logDiag('move_ok')
       // Awaited so a caller (Done → review, #1113) reads the moved start.
       await data.refreshShots()
