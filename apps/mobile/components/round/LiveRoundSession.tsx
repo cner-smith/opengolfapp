@@ -25,7 +25,7 @@ import { useClubWheel } from './hole/useClubWheel'
 import { useUserBag } from '../../hooks/useUserBag'
 import { useUnits } from '../../hooks/useUnits'
 import { getLeftHand } from '../../lib/leftHand'
-import { FALLBACK_CENTER, type ActiveDialog } from './hole/types'
+import { FALLBACK_CENTER, PUTTING_RADIUS_YARDS, type ActiveDialog } from './hole/types'
 import { useHoleData } from './hole/useHoleData'
 import { useHoleState } from './hole/useHoleState'
 import { useShotActions } from './hole/useShotActions'
@@ -404,6 +404,18 @@ export default function LiveRoundSession({
   const { wheelRows, autoClub, wheelClub, setClubOverride, wheelOpen, setWheelOpen } =
     useClubWheel({ bag, byClub, selectClub, ballToPinYards, holeNumber, totalShotsThisHole })
   autoClubYardsRef.current = wheelRows.find((r) => r.club === autoClub)?.typicalYards ?? null
+
+  // Near the pin GPS is off by the whole putt: the player taps the ball instead
+  // (owner, 2026-11-28). Same radius that makes a Mark a putt.
+  const markPin = data.roundPin ?? data.storedPin ?? null
+  const tapToMark =
+    !isPastMode && totalShotsThisHole > 0 && finalState.ballSource === 'gps' && finalState.ball != null &&
+    markPin != null && distanceYards(finalState.ball, markPin) <= PUTTING_RADIUS_YARDS
+  // Arriving there, close in on the player once, as the GPS key does; a later
+  // pinch stays the player's.
+  useEffect(() => {
+    if (tapToMark) recenterRef.current?.()
+  }, [tapToMark])
   // The Pattern key draws the wheel club's shots around the aim.
   const pattern = useMemo(() => {
     const d = dotsVisible && wheelClub ? byClub.get(wheelClub) : undefined
@@ -719,6 +731,7 @@ export default function LiveRoundSession({
           ballFromGps={
             !isPastMode && finalState.gpsPosition != null && finalState.ball != null && finalState.ballSource === 'gps'
           }
+          tapToMark={tapToMark}
           isRevisitingPlayedHole={finalState.isRevisitingPlayedHole}
           totalShotsThisHole={totalShotsThisHole}
           finishesRound={actions.finishesRound}
@@ -928,6 +941,7 @@ export default function LiveRoundSession({
         onEditOnMap={handleEditHoleOnMap}
         shotIds={shotIds}
         onDeleteShot={actions.deleteShot}
+        onUnhole={isPastMode || finalState.isRevisitingPlayedHole ? undefined : actions.unholeLastPutt}
       />
 
       {menuOpen && (

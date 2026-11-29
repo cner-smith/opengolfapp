@@ -12,8 +12,10 @@ import {
 } from '@oga/core'
 import { supabase, userMessage } from '../../../lib/supabase'
 import {
+  allShotsForHoleScore,
   enqueueHoleScorePatch,
   insertPendingShot,
+  upsertReviewedShot,
   logDiag,
   setPendingShotEnd,
   type ShotPayload,
@@ -89,6 +91,9 @@ export interface UseShotActionsResult extends UseShotEditsResult, UseRoundEndRes
   // Dismiss the summary back to the live map so the player can fix ball
   // positions (add / re-place a shot) before reopening the review.
   editHoleOnMap: () => void
+  /** "Made it" was a mis-tap: the putt becomes a miss and the hole goes back
+   *  to live play. Local only (works offline); false if the shot isn't local. */
+  unholeLastPutt: (shotId: string) => Promise<boolean>
 }
 
 export function useShotActions(input: UseShotActionsInput): UseShotActionsResult {
@@ -677,6 +682,31 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     setAppendEngaged(false)
   }
 
+  // Review sheet: the last putt's "Made it" switched off = the hole isn't done
+  // (owner, 2026-11-28). Rewrite the local payload (re-queued, syncs later) and
+  // go back to live capture for the next putt, as after a "Missed".
+  async function unholeLastPutt(shotId: string): Promise<boolean> {
+    if (!currentHoleScore) return false
+    const local = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
+    const row = local?.find((r) => r.payload.includes(shotId))
+    if (!row) return false
+    let payload: ShotPayload
+    try {
+      payload = JSON.parse(row.payload) as ShotPayload
+    } catch {
+      return false
+    }
+    if (payload.id !== shotId) return false
+    await upsertReviewedShot({ ...payload, putt_result: null })
+    logDiag('putt_unholed', { hole: holeNumber })
+    setRoundState('PLACE_BALL')
+    // Not awaited: offline the refetch waits out the 15 s timeout. The local
+    // edit outranks the server row in the refetch (useHoleData).
+    void data.refreshShots()
+    syncPendingShots().catch(() => undefined)
+    return true
+  }
+
   // End-of-hole save: writeHoleSummary attaches the reviewed metadata to the
   // shots logged live and writes the hole_scores tallies; then the hole advances.
   async function saveHoleSummary(
@@ -741,5 +771,6 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     finishesRound: nextUnfinished == null,
     saveHoleSummary,
     editHoleOnMap,
+    unholeLastPutt,
   }
 }

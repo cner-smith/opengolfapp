@@ -40,6 +40,8 @@ export interface LiveRoundDockProps {
   hasGps: boolean
   /** The ball is tracking the player's GPS (not dragged). */
   ballFromGps: boolean
+  /** Near the pin, still on GPS: the ball is marked by a tap on the map. */
+  tapToMark: boolean
   isRevisitingPlayedHole: boolean
   totalShotsThisHole: number
   /** Saving this hole ends the round rather than moving on (#940). */
@@ -414,6 +416,7 @@ function voiceLine(p: LiveRoundDockProps): ReactNode {
     return null
   }
   if (p.roundState === 'PLACE_BALL' && !p.isRevisitingPlayedHole) {
+    if (p.tapToMark) return <Voice>Tap where your ball is on the map.</Voice>
     return hitLine(p) ?? <Voice>Mark your ball, then drag to fine-tune.</Voice>
   }
   return null

@@ -506,6 +506,20 @@ export function useHoleData(
         // after the chunk upsert). Both payload.id (client-generated, set
         // before every insert) and the remote row's id are compared so a
         // mid-sync shot counts once, not twice (#714).
+        // A still-pending local edit of a shot the server already has (the
+        // review's Made → Missed, unholeLastPutt) is newer than the server row.
+        // ponytail: putt_result only, the one field edited locally; widen if
+        // another local-only edit appears.
+        const edited = new Map(
+          local.flatMap((p) => {
+            const q = p.status === 'pending' ? payloadOf(p) : null
+            return q?.id ? [[q.id, q] as const] : []
+          }),
+        )
+        shots = shots.map((s) => {
+          const q = edited.get(s.id)
+          return q ? { ...s, putt_result: q.putt_result ?? null } : s
+        })
         const remoteIds = new Set(shots.map((s) => s.id))
         const dedupedLocal = local.filter((p) => {
           const payload = payloadOf(p)
