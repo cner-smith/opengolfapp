@@ -13,7 +13,7 @@ import {
 } from '@oga/core'
 import { supabase, userMessage } from '../../../lib/supabase'
 import {
-  allShotsForHoleScore,
+  localPayloadById,
   enqueueHoleScorePatch,
   insertPendingShot,
   upsertReviewedShot,
@@ -688,16 +688,8 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   // go back to live capture for the next putt, as after a "Missed".
   async function unholeLastPutt(shotId: string): Promise<boolean> {
     if (!currentHoleScore) return false
-    const local = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
-    const row = local?.find((r) => r.payload.includes(shotId))
-    if (!row) return false
-    let payload: ShotPayload
-    try {
-      payload = JSON.parse(row.payload) as ShotPayload
-    } catch {
-      return false
-    }
-    if (payload.id !== shotId) return false
+    const payload = await localPayloadById(shotId).catch(() => null)
+    if (!payload) return false
     await upsertReviewedShot({ ...payload, putt_result: null })
     logDiag('putt_unholed', { hole: holeNumber })
     setRoundState('PLACE_BALL')

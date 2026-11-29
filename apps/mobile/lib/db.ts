@@ -499,15 +499,13 @@ export async function shotInsertsForHoleScore(holeScoreId: string): Promise<Pend
   )
 }
 
-// The payload of a shot added on the phone whose insert hasn't run yet, else null.
-export async function queuedAddPayload(clientId: string): Promise<ShotPayload | null> {
+// A shot's local payload (pending or synced) by its client id, else null.
+export async function localPayloadById(clientId: string): Promise<ShotPayload | null> {
   const db = await getDb()
   const row = await db.getFirstAsync<{ payload: string }>(
     `SELECT payload FROM pending_shots
      WHERE json_extract(payload, '$.id') = ?
-       AND status IN ('pending', 'synced')
-       AND EXISTS (SELECT 1 FROM pending_shot_inserts WHERE client_id = ?)`,
-    clientId,
+       AND status IN ('pending', 'synced')`,
     clientId,
   )
   if (!row) return null
@@ -516,6 +514,13 @@ export async function queuedAddPayload(clientId: string): Promise<ShotPayload | 
   } catch {
     return null
   }
+}
+
+// The payload of a shot added on the phone whose insert hasn't run yet, else null.
+export async function queuedAddPayload(clientId: string): Promise<ShotPayload | null> {
+  const db = await getDb()
+  const queued = await db.getFirstAsync(`SELECT 1 FROM pending_shot_inserts WHERE client_id = ?`, clientId)
+  return queued ? localPayloadById(clientId) : null
 }
 
 export async function deleteShotInsert(clientId: string): Promise<void> {
