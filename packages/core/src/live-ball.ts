@@ -107,6 +107,8 @@ export interface LiveShotRow {
 /** A shot on the live hole: where it was played from and what the round stored for it. */
 export interface LiveHoleShot {
   id: string
+  /** Its number on the phone: its place among every stored row of the hole, 1-based. */
+  number: number
   start: LatLng
   ob: boolean
   /** What the round stored for it, its saved putt length included (the map's readout and the review show it first). */
@@ -117,7 +119,7 @@ export interface LiveHoleShot {
 
 export interface LiveHoleShots {
   /** Shots with a start and an id: server rows (in shot_number order), then queued ones
-   *  (in queue order). The map, the stepper, the OB key and the review all index this
+   *  (in queue order), each added shot moved to right after the shot it was added after. The map, the stepper, the OB key and the review all index this
    *  one list, so a shot's start, id and OB flag can't drift apart (#839). */
   shots: LiveHoleShot[]
   /** Every stored row, with a start or not: the next shot is numbered `count + 1`. */
@@ -129,16 +131,27 @@ export interface LiveHoleShots {
   lastPutt: boolean
 }
 
+/** A shot added after another one that the server's insert_shot hasn't run for yet. */
+export interface QueuedInsert {
+  /** The added shot's id (its queued payload's id). */
+  id: string
+  /** The shot it was added after. */
+  after: string
+}
+
 /**
  * One list of the hole's shots, built from the server rows loaded for a hole score and
  * the phone's queued payloads (JSON, already without the ones the server returned).
  * Only rows of `holeScoreId` count: on a hole switch the screen renders the new hole
  * once before the old hole's shots are cleared, and they must not show under it.
+ * `inserts` (oldest first) moves each added shot to right after the shot it was added
+ * after, as insert_shot will put it on the server.
  */
 export function liveHoleShots(
   holeScoreId: string | null,
   remote: { holeScoreId: string; rows: readonly LiveShotRow[] } | null,
   queued: readonly string[],
+  inserts: readonly QueuedInsert[] = [],
 ): LiveHoleShots {
   const rows: LiveShotRow[] = remote?.holeScoreId === holeScoreId ? [...remote.rows] : []
   for (const raw of queued) {
@@ -157,10 +170,18 @@ export function liveHoleShots(
       aim_lng: p.aim_lng ?? null,
     })
   }
-  const shots = rows.flatMap((r): LiveHoleShot[] =>
+  for (const ins of inserts) {
+    const at = rows.findIndex((r) => r.id === ins.id)
+    const after = rows.findIndex((r) => r.id === ins.after)
+    if (at < 0 || after < 0) continue
+    const [moved] = rows.splice(at, 1)
+    rows.splice(after < at ? after + 1 : after, 0, moved!)
+  }
+  const shots = rows.flatMap((r, i): LiveHoleShot[] =>
     r.id && r.start_lat != null && r.start_lng != null
       ? [{
           id: r.id,
+          number: i + 1,
           start: { lat: r.start_lat, lng: r.start_lng },
           ob: r.ob === true,
           captured: {
@@ -192,4 +213,26 @@ function parseQueued(raw: string): QueuedPayload | null {
   } catch {
     return null
   }
+}
+
+/**
+ * The hole's shot numbers as the server has them before its queued adds: every other
+ * shot moves down one for each added shot numbered below it. `rows` are the phone's
+ * numbers (the adds included); the adds get no entry. Replaying the adds oldest first
+ * through insert_shot (later shots up one, the new one at after + 1) gives back the
+ * phone's numbers, so the sync can upload the hole's rows here first without colliding
+ * on unique(hole_score_id, shot_number).
+ */
+export function rewindInsertNumbers(
+  rows: ReadonlyArray<{ id: string; shotNumber: number }>,
+  insertIds: readonly string[],
+): Map<string, number> {
+  const adds = new Set(insertIds)
+  const addNumbers = rows.filter((r) => adds.has(r.id)).map((r) => r.shotNumber)
+  const out = new Map<string, number>()
+  for (const r of rows) {
+    if (adds.has(r.id)) continue
+    out.set(r.id, r.shotNumber - addNumbers.filter((n) => n < r.shotNumber).length)
+  }
+  return out
 }
