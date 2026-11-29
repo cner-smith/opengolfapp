@@ -250,13 +250,27 @@ export async function setPendingShotEnd(
  * LOCAL payload first (`allShotsForHoleScore`, which includes synced rows)
  * and only falls back to the remote row. A server-only write would therefore
  * be overwritten by the stale local `ob: false` at the very next end-of-hole
- * save. Status is deliberately left untouched: the server already has the
- * value, so there is nothing to re-sync — flipping back to 'pending' would
- * queue a pointless re-upsert.
+ * save.
  */
 export async function setPendingShotOb(
   clientId: string,
   ob: boolean,
+): Promise<void> {
+  // Clearing restores shot_result to null rather than to whatever ball-flight
+  // result was there before — SHOT_RESULTS is single-select, so 'ob' had
+  // already replaced any prior value and there is nothing to restore it from.
+  await mirrorLocalShot(clientId, { ob, shot_result: ob ? 'ob' : null })
+}
+
+// Copies a write the server already took onto the shot's local row (pending
+// or synced), so a later re-queue of the full payload (the review's save, an
+// unhole) can't send the old values back. Status is left alone: the server
+// has the values, so there is nothing to re-sync — flipping back to 'pending'
+// would queue a pointless re-upsert. Fields are merged in, never the payload
+// cut down: the upload's upsert writes a missing column as null.
+export async function mirrorLocalShot(
+  clientId: string,
+  fields: Partial<ShotPayload>,
 ): Promise<void> {
   const db = await getDb()
   const row = await db.getFirstAsync<{ local_id: number; payload: string }>(
@@ -279,14 +293,9 @@ export async function setPendingShotOb(
     await markShotBroken(row.local_id)
     return
   }
-  payload.ob = ob
-  // Clearing restores shot_result to null rather than to whatever ball-flight
-  // result was there before — SHOT_RESULTS is single-select, so 'ob' had
-  // already replaced any prior value and there is nothing to restore it from.
-  payload.shot_result = ob ? 'ob' : null
   await db.runAsync(
     `UPDATE pending_shots SET payload = ? WHERE local_id = ?`,
-    JSON.stringify(payload),
+    JSON.stringify({ ...payload, ...fields }),
     row.local_id,
   )
 }

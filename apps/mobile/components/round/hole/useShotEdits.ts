@@ -8,6 +8,7 @@ import {
   deletePendingShotById,
   enqueueHoleScorePatch,
   logDiag,
+  mirrorLocalShot,
   queueInsertedShot,
   queuedAddPayload,
   removeLocalShotAndRenumber,
@@ -320,6 +321,9 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
         )
         return false
       }
+      // The local copy too: a later re-queue of its full payload (an unhole,
+      // the review's save) would otherwise send the old start back.
+      await mirrorLocalShot(shotId, updates).catch(() => undefined)
       logDiag('move_ok')
       // Awaited so a caller (Done → review, #1113) reads the moved start.
       await data.refreshShots()
