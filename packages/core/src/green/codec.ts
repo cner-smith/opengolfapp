@@ -54,6 +54,12 @@ function predict(Q: Int32Array, W: number, r: number, c: number): number {
   return 0
 }
 
+/** The cells a grid's header claims (width × height), read before decoding; null when the bytes are too short to say. */
+export function greenGridCells(b: Uint8Array): number | null {
+  if (b.length < 6) return null
+  return (b[2]! | (b[3]! << 8)) * (b[4]! | (b[5]! << 8))
+}
+
 export function decodeGreenGrid(b: Uint8Array): GreenGrid {
   if (b.length < HEADER) fail(`${b.length} bytes is shorter than the header`)
   if (b[0] !== 1) fail(`unknown version ${b[0]}`)

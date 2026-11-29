@@ -1,15 +1,9 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  clipGreenGrid,
-  decodeGreenGrid,
-  decodePolyline,
-  greenContours,
-  greenHachures,
-  greenPlaneTilt,
-  greenShape,
-  greenSlopeField,
-  playerOutlineSurvey,
+  decodeOutline,
+  greenGridWanted,
+  greenSurvey,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -95,8 +89,7 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
   const hole = holes.find((h) => h.id === holeId)
   const row = hole ? outlines.data?.find((r) => r.hole_id === greenIdOf(hole)) : undefined
   const mineRow = row ? mineQ.data?.find((r) => r.hole_id === row.hole_id) : undefined
-  // Our hide rules judged our outline; a player's is judged on its own below.
-  const wantGrid = row != null && row.grid_source != null && (mineRow != null || !row.grid_flagged)
+  const wantGrid = row != null && greenGridWanted(row.grid_source, row.grid_flagged, mineRow != null)
   const grid = useQuery({
     queryKey: ['green-grid', row?.hole_id],
     enabled: wantGrid,
@@ -108,8 +101,8 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
     },
   })
 
-  const ours = useMemo(() => ringOf(row?.outline), [row?.outline])
-  const mine = useMemo(() => ringOf(mineRow?.outline), [mineRow?.outline])
+  const ours = useMemo(() => decodeOutline(row?.outline), [row?.outline])
+  const mine = useMemo(() => decodeOutline(mineRow?.outline), [mineRow?.outline])
   const outline = mine ?? ours
   const flagged = row?.grid_flagged ?? false
   const flagReason = row?.grid_flag_reason ?? null
@@ -118,27 +111,13 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
     const d = grid.data
     if (!wantGrid || !outline || !d?.grid || d.grid_lng0 == null || d.grid_lat0 == null) return { survey: null, note: null }
     try {
-      const full = decodeGreenGrid(byteaBytes(d.grid))
-      // A player's outline is judged afresh (#1504); padded grids run past the green, so cut to the outline (#1502).
-      const cut = mine ? playerOutlineSurvey(full, d.grid_lng0, d.grid_lat0, mine, flagged, flagReason) : null
-      if (cut && 'hidden' in cut)
-        return { survey: null, note: cut.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of your outline.' : NOTE_SUSPECT }
-      const g = cut ? cut.grid : clipGreenGrid(full, d.grid_lng0, d.grid_lat0, outline)
-      const tilt = cut ? cut.tilt : greenPlaneTilt(g)
-      const field = greenSlopeField(g)
-      return {
-        survey: {
-          lng0: d.grid_lng0,
-          lat0: d.grid_lat0,
-          g,
-          field,
-          hachures: greenHachures(g, field),
-          tilt,
-          contours: greenContours(g),
-          shape: greenShape(g),
-        },
-        note: null,
+      const s = greenSurvey(byteaBytes(d.grid), d.grid_lng0, d.grid_lat0, outline, mine ? { flagged, reason: flagReason } : null)
+      if ('hidden' in s) {
+        if (s.hidden === 'too_large') return { survey: null, note: null }
+        return { survey: null, note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of your outline.' : NOTE_SUSPECT }
       }
+      const { grid: g, ...rest } = s
+      return { survey: { lng0: d.grid_lng0, lat0: d.grid_lat0, g, ...rest }, note: null }
     } catch (e) {
       // A grid that won't decode shows as Plain, like a green with no survey.
       console.error('[green grid]', e)
@@ -167,16 +146,6 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
     [row?.hole_id, row?.outline_source, row?.grid_source, row?.grid_flown_on, flagged, outline, ours, mine, lidar, survey, note],
   )
   return { courseHasGreens: (outlines.data?.length ?? 0) > 0, green }
-}
-
-function ringOf(polyline: string | undefined): GeoPoint[] | null {
-  if (!polyline) return null
-  try {
-    const pts = decodePolyline(polyline)
-    return pts.length >= 3 ? pts : null
-  } catch {
-    return null
-  }
 }
 
 // Soft green viridis (owner pick, #1379 round 5, palette v2): flat at a soft

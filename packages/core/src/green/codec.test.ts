@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeGreenGrid, encodeGreenGrid, type GreenGrid } from './codec'
+import { decodeGreenGrid, encodeGreenGrid, greenGridCells, type GreenGrid } from './codec'
 import fixture from './__fixtures__/green-way-289147011.json'
 
 const hex = (s: string) => Uint8Array.from(s.split(' ').map((b) => parseInt(b, 16)))
@@ -106,5 +106,18 @@ describe('encodeGreenGrid', () => {
   it('refuses a residual too big for the escape', () => {
     const g: GreenGrid = { width: 1, height: 1, stepMm: 1, zMinMm: 0, mask: Uint8Array.of(1), heightsMm: Float64Array.of(40_000) }
     expect(() => encodeGreenGrid(g)).toThrow(/green grid/)
+  })
+})
+
+describe('greenGridCells', () => {
+  it('reads width × height from the header without decoding', () => {
+    // The worked vector above: 3 × 2.
+    expect(greenGridCells(hex('01 02 03 00 02 00'))).toBe(6)
+    // 300 × 300 (0x012C each way): 90,000 cells, with nothing after the header.
+    expect(greenGridCells(hex('01 02 2c 01 2c 01'))).toBe(90_000)
+  })
+
+  it('is null for bytes too short to say', () => {
+    expect(greenGridCells(hex('01 02 03 00 02'))).toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GreenGrid } from './codec'
-import { clipGreenGrid, greenApproach, greenFrame, greenMiddle, gridCorners, gridPointGeo, outlineCoverage } from './frame'
+import { encodePolyline } from './polyline'
+import { clipGreenGrid, decodeOutline, fitRing, greenApproach, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus } from './frame'
 
 const LAT0 = 35.6
 const LNG0 = -97.6
@@ -150,5 +151,100 @@ describe('outlineCoverage', () => {
 
   it('is 0 for an outline the survey never reaches', () => {
     expect(outlineCoverage(g, LNG0, LAT0, [geo(50, 50), geo(60, 50), geo(60, 40), geo(50, 40)])).toBe(0)
+  })
+})
+
+describe('outlineCoverage on outlines bigger than the survey', () => {
+  const all = (W: number, H: number): GreenGrid => ({ width: W, height: H, stepMm: 2, zMinMm: 0, mask: new Uint8Array(W * H).fill(1), heightsMm: new Float64Array(W * H) })
+  // Cells c0..c1 east, r0..r1 south, edges half a cell out (as above).
+  const cells = (c0: number, c1: number, r0: number, r1: number) => [
+    geo(c0 * 0.5 - 0.25, -(r0 * 0.5 - 0.25)), geo(c1 * 0.5 + 0.25, -(r0 * 0.5 - 0.25)),
+    geo(c1 * 0.5 + 0.25, -(r1 * 0.5 + 0.25)), geo(c0 * 0.5 - 0.25, -(r1 * 0.5 + 0.25)),
+  ]
+
+  it('answers at once for an outline 2 km across over a 10 m survey', () => {
+    // 4,000 × 4,000 lattice points: counting them took seconds and hung the round load.
+    const ring = [geo(-1000, 1000), geo(1000, 1000), geo(1000, -1000), geo(-1000, -1000)]
+    const t = performance.now()
+    expect(outlineCoverage(all(20, 20), LNG0, LAT0, ring)).toBe(0)
+    expect(performance.now() - t).toBeLessThan(50)
+  })
+
+  it('answers at once for a self-crossing outline 2 km across', () => {
+    // A bow-tie: its signed area is 0, so the area bound lets it through.
+    const ring = [geo(-1000, 1000), geo(1000, -1000), geo(1000, 1000), geo(-1000, -1000)]
+    const t = performance.now()
+    expect(outlineCoverage(all(20, 20), LNG0, LAT0, ring)).toBe(0)
+    expect(performance.now() - t).toBeLessThan(50)
+  })
+
+  it('still counts a big outline the survey fills', () => {
+    // 200 × 200 cells (100 m square), the outline on every cell.
+    expect(outlineCoverage(all(200, 200), LNG0, LAT0, cells(0, 199, 0, 199))).toBe(1)
+  })
+
+  it('still counts an outline just short of the bar', () => {
+    // 20 × 20 grid; the outline adds a 21st row off its south edge: 400 of 420.
+    expect(outlineCoverage(all(20, 20), LNG0, LAT0, cells(0, 19, 0, 20))).toBeCloseTo(400 / 420)
+  })
+})
+
+describe('decodeOutline', () => {
+  it('keeps a closed triangle (four points)', () => {
+    const tri = [geo(0, 0), geo(10, 0), geo(0, 10), geo(0, 0)]
+    expect(decodeOutline(encodePolyline(tri))).toHaveLength(4)
+  })
+
+  it('refuses a ring with no area, one that will not decode, and none', () => {
+    expect(decodeOutline(encodePolyline([geo(0, 0), geo(10, 0), geo(0, 0)]))).toBeNull()
+    expect(decodeOutline('\u0001')).toBeNull()
+    expect(decodeOutline(undefined)).toBeNull()
+    expect(decodeOutline('')).toBeNull()
+  })
+})
+
+describe('redrawStatus', () => {
+  const sq = (m: number) => [geo(0, 0), geo(m, 0), geo(m, m), geo(0, m)]
+
+  it('walks the hints as points go down and the shape closes', () => {
+    expect(redrawStatus([], false)).toMatchObject({ hint: 'start', more: 4, canSave: false })
+    expect(redrawStatus(sq(20).slice(0, 2), false)).toMatchObject({ hint: 'start', more: 2, canSave: false })
+    expect(redrawStatus(sq(20).slice(0, 3), false)).toMatchObject({ hint: 'close', more: 1, canSave: false })
+    expect(redrawStatus(sq(20), false)).toMatchObject({ hint: 'close', more: 0, canSave: true })
+    expect(redrawStatus(sq(20), true)).toMatchObject({ hint: 'closed', more: 0, canSave: true })
+  })
+
+  it('refuses a bow-tie', () => {
+    const bow = [geo(0, 0), geo(20, 20), geo(20, 0), geo(0, 20)]
+    expect(redrawStatus(bow, true)).toMatchObject({ hint: 'crosses', crosses: true, canSave: false })
+  })
+
+  it('refuses an outline over 5,000 m², and takes one just under', () => {
+    // 71 m square = 5,041 m²; 70 m = 4,900 m².
+    expect(redrawStatus(sq(71), true)).toMatchObject({ hint: 'too_big', tooBig: true, canSave: false })
+    expect(redrawStatus(sq(70), true)).toMatchObject({ hint: 'closed', tooBig: false, canSave: true })
+    // Three points already make the area: say so before the fourth.
+    expect(redrawStatus([geo(0, 0), geo(200, 0), geo(200, 200)], false)).toMatchObject({ hint: 'too_big', canSave: false })
+  })
+})
+
+describe('fitRing', () => {
+  it('fits a 100 m × 50 m outline north up, its long side 85% of the square, centred', () => {
+    const ring = [geo(0, 0), geo(100, 0), geo(100, 50), geo(0, 50), geo(0, 0)]
+    const at = fitRing(ring, 300, 0.85)
+    // 255 px over 100 m: 2.55 px/m. West edge 150 − 50·2.55; north edge 150 − 25·2.55.
+    const [x, y] = at(geo(0, 50))
+    expect(x).toBeCloseTo(22.5, 3)
+    expect(y).toBeCloseTo(86.25, 3)
+    const [x2, y2] = at(geo(100, 0))
+    expect(x2).toBeCloseTo(277.5, 3)
+    expect(y2).toBeCloseTo(213.75, 3)
+  })
+})
+
+describe('greenIdleOrder', () => {
+  it('reads from the starting hole on round the course; an unknown hole goes where the last would', () => {
+    const numberOf = new Map([['h1', 1], ['h15', 15], ['h16', 16], ['h17', 17], ['h18', 18]])
+    expect(greenIdleOrder(['h1', 'h15', 'h16', 'x', 'h17', 'h18'], numberOf, 16, 18)).toEqual(['h16', 'h17', 'x', 'h18', 'h1', 'h15'])
   })
 })

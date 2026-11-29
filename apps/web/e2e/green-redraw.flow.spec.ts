@@ -101,7 +101,7 @@ test.describe('Fix this green on the web (signed in, mutating)', () => {
     const save = redraw.getByRole('button', { name: /^Save/ })
     // A bow-tie: top-left, bottom-right, top-right, bottom-left.
     await click([[-60, -40], [60, 40], [60, -40], [-60, 40]])
-    await expect(redraw.getByText('It crosses itself · drag a point to fix it')).toBeVisible()
+    await expect(redraw.getByText('It crosses itself · drag a point')).toBeVisible()
     await expect(save).toBeDisabled()
     await page.keyboard.press('Enter')
     await expect(redraw.getByText('Yours now', { exact: false })).toHaveCount(0)
@@ -110,6 +110,23 @@ test.describe('Fix this green on the web (signed in, mutating)', () => {
     await expect(redraw.getByText('It crosses itself', { exact: false })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(redraw).toHaveCount(0)
+    const { data } = await admin.from('player_green_outlines').select('hole_id').eq('hole_id', holeId)
+    expect(data).toHaveLength(0)
+  })
+
+  test('an outline far bigger than a green cannot be saved', async ({ page }) => {
+    const { redraw, click } = await openRedraw(page)
+    const save = redraw.getByRole('button', { name: /^Save/ })
+    // Zoom out until the 30 m square is small, then click well past it.
+    const canvas = redraw.locator('canvas.mapboxgl-canvas')
+    await canvas.hover()
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 400)
+    await page.waitForTimeout(1500)
+    await click([[-250, -200], [250, -200], [250, 200], [-250, 200]])
+    await expect(redraw.getByText('Too big for a green · drag a point')).toBeVisible()
+    await expect(save).toBeDisabled()
+    await page.keyboard.press('Enter')
+    await expect(redraw.getByText('Yours now', { exact: false })).toHaveCount(0)
     const { data } = await admin.from('player_green_outlines').select('hole_id').eq('hole_id', holeId)
     expect(data).toHaveLength(0)
   })

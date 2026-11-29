@@ -2,17 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { InteractionManager } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import {
-  clipGreenGrid,
-  decodeGreenGrid,
-  decodePolyline,
+  decodeOutline,
   encodePolyline,
-  greenContours,
-  greenHachures,
-  greenPlaneTilt,
-  greenShape,
-  greenSlopeField,
+  greenGridWanted,
+  greenIdleOrder,
+  greenSurvey,
   MIN_OUTLINE_POINTS,
-  playerOutlineSurvey,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -61,9 +56,6 @@ export interface PreparedGreen {
   lidar: GreenLidar | 'pending' | 'none'
 }
 
-/** Padded grids (#1501): ~18.5k cells at p95, 43k the biggest on OK. A bigger grid shows as no survey. */
-const MAX_CELLS = 65_000
-
 type OutlineRow = {
   hole_id: string
   outline: string
@@ -110,44 +102,23 @@ async function loadGrid(holeId: string, c: Cached, key: string | null, offline: 
   return data
 }
 
-function outlineOf(row: { outline: string }): GeoPoint[] | null {
-  try {
-    const ring = decodePolyline(row.outline)
-    return ring.length >= 4 ? ring : null
-  } catch {
-    return null
-  }
-}
-
 /** A player's outline is judged afresh (#1504): ours was judged by the loader. */
 type Judge = { flagged: boolean; reason: string | null }
 
 function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Judge | null, tag = ''): { lidar: GreenLidar | 'none'; note?: string } {
   if (!row.grid || row.grid_lng0 == null || row.grid_lat0 == null) return { lidar: 'none' }
   try {
-    const bytes = byteaBytes(row.grid)
-    // Header bytes 2–5 are the grid's width and height. A green is a few
-    // thousand cells; refuse a big one before decoding allocates for it.
-    if (bytes.length < 6 || (bytes[2]! | (bytes[3]! << 8)) * (bytes[4]! | (bytes[5]! << 8)) > MAX_CELLS) return { lidar: 'none' }
-    const full = decodeGreenGrid(bytes)
-    // A player's outline is judged afresh (#1504); padded grids run past the green, so cut to the outline (#1502).
-    const cut = judge ? playerOutlineSurvey(full, row.grid_lng0, row.grid_lat0, ring, judge.flagged, judge.reason) : null
-    if (cut && 'hidden' in cut)
-      return { lidar: 'none', note: cut.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of your outline' : NOTE_SUSPECT }
-    const grid = cut ? cut.grid : clipGreenGrid(full, row.grid_lng0, row.grid_lat0, ring)
-    const tilt = cut ? cut.tilt : greenPlaneTilt(grid)
-    const field = greenSlopeField(grid)
+    const s = greenSurvey(byteaBytes(row.grid), row.grid_lng0, row.grid_lat0, ring, judge)
+    if ('hidden' in s) {
+      if (s.hidden === 'too_large') return { lidar: 'none' }
+      return { lidar: 'none', note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of your outline' : NOTE_SUSPECT }
+    }
     return { lidar: {
-      grid,
-      field,
+      ...s,
       lng0: row.grid_lng0,
       lat0: row.grid_lat0,
-      tilt,
-      shape: greenShape(grid),
-      hachures: greenHachures(grid, field),
-      contours: greenContours(grid),
-      slopeUri: writePng(`${holeId}${tag}-slope.png`, raster(grid, field, 'slope')),
-      heightUri: writePng(`${holeId}${tag}-height.png`, raster(grid, field, 'height')),
+      slopeUri: writePng(`${holeId}${tag}-slope.png`, raster(s.grid, s.field, 'slope')),
+      heightUri: writePng(`${holeId}${tag}-height.png`, raster(s.grid, s.field, 'height')),
     } }
   } catch (err) {
     logDiag('green_grid_failed', { hole: holeId, msg: (err as Error).message.slice(0, 120) })
@@ -179,8 +150,7 @@ export async function saveDrawnOutline(
 }
 
 function greenFrom(row: OutlineRow, ours: GeoPoint[], mine: GeoPoint[] | null): PreparedGreen {
-  // Our hide rules judged our outline; a player's is judged when its grid is read.
-  const usable = row.grid_source != null && (mine != null || !row.grid_flagged)
+  const usable = greenGridWanted(row.grid_source, row.grid_flagged, mine != null)
   return {
     ring: mine ?? ours,
     ours,
@@ -193,6 +163,17 @@ function greenFrom(row: OutlineRow, ours: GeoPoint[], mine: GeoPoint[] | null): 
 }
 
 const judgeOf = (row: OutlineRow): Judge => ({ flagged: row.grid_flagged, reason: row.grid_flag_reason })
+
+/** Every green the course's rows draw, before any grid is read: the player's outline over ours where they drew one. */
+function firstGreens(c: Cached): Map<string, PreparedGreen> {
+  const own = new Map((c.mine ?? []).map((m) => [m.hole_id, decodeOutline(m.outline)]))
+  const start = new Map<string, PreparedGreen>()
+  for (const row of c.outlines) {
+    const ours = decodeOutline(row.outline)
+    if (ours) start.set(row.hole_id, greenFrom(row, ours, own.get(row.hole_id) ?? null))
+  }
+  return start
+}
 
 /**
  * Greens by green_maps hole id. A loop hole reads its front-nine hole's
@@ -238,21 +219,14 @@ export function useGreenMaps(
       if (cancelled) return
       course.current = { c, key }
       redrawn.current = new Set()
-      const own = new Map((c.mine ?? []).map((m) => [m.hole_id, outlineOf(m)]))
       const rows = new Map(c.outlines.map((r) => [r.hole_id, r]))
-      const start = new Map<string, PreparedGreen>()
-      for (const row of c.outlines) {
-        const ours = outlineOf(row)
-        if (ours) start.set(row.hole_id, greenFrom(row, ours, own.get(row.hole_id) ?? null))
-      }
+      const start = firstGreens(c)
       setGreens(start)
       setLoaded(true)
       prunePngs(new Set(start.keys()))
 
-      const n = Math.max(1, hs.length)
-      const numberOf = new Map(hs.map((h) => [h.id, h.number]))
-      const away = (id: string) => ((((numberOf.get(id) ?? n) - first) % n) + n) % n
-      const queue = [...start.keys()].filter((id) => start.get(id)!.lidar === 'pending').sort((a, b) => away(a) - away(b))
+      const pending = [...start.keys()].filter((id) => start.get(id)!.lidar === 'pending')
+      const queue = greenIdleOrder(pending, new Map(hs.map((h) => [h.id, h.number])), first, hs.length)
       const retried = new Set<string>()
       const next = async () => {
         const id = queue.shift()
@@ -290,7 +264,7 @@ export function useGreenMaps(
   const saveMine = async (holeId: string, drawn: GeoPoint[]): Promise<string | null> => {
     const cur = course.current
     const row = cur?.c.outlines.find((r) => r.hole_id === holeId)
-    const ours = row ? outlineOf(row) : null
+    const ours = decodeOutline(row?.outline)
     if (!cur || !row || !ours) return 'This green isn’t loaded yet.'
     const saved = await saveDrawnOutline(holeId, drawn, userId)
     if ('error' in saved) return saved.error
