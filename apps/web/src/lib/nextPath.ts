@@ -1,9 +1,17 @@
 // Where to land after sign-in (a link from the round-summary email opens a
-// round while signed out). Only same-site paths: "//evil.com" and "/\evil.com"
-// are other sites to a browser.
+// round while signed out). Only same-site paths. Parse rather than check the
+// prefix: the URL parser drops tabs and newlines and reads "\" as "/", so
+// "/\t/evil.com" is "//evil.com" to a browser.
+const BASE = 'https://oga.invalid'
+
 export function safeNextPath(raw: string | null | undefined): string | null {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null
-  return raw
+  if (!raw || !raw.startsWith('/')) return null
+  try {
+    const u = new URL(raw, BASE)
+    return u.origin === BASE ? u.pathname + u.search + u.hash : null
+  } catch {
+    return null
+  }
 }
 
 /** The sign-in URL that comes back to `path` afterwards. */
