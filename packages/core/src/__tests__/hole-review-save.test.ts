@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   holeTallyPatch,
+  localPairsEveryRow,
   pairReviewedRows,
   type RemoteShotForPairing,
   type ReviewedRowWithId,
@@ -213,5 +214,26 @@ describe('holeTallyPatch', () => {
 
   it('leaves fairway unset on a par 3', () => {
     expect(holeTallyPatch(onIn3, 3, summary, unset).fairway_hit).toBeNull()
+  })
+})
+
+describe('localPairsEveryRow', () => {
+  const locals = [local('a', 1, 1), local('b', 2, 2)]
+
+  it('is true when every row pairs locally by id or number, and the server rows then change nothing', () => {
+    const rows = [row(1, { _shotId: 'a' }), row(2)]
+    expect(localPairsEveryRow(rows, locals)).toBe(true)
+    const withRemote = pair({ rows, local: locals, remote: [remote('a', 1, 9), remote('b', 2, 9)] }).result
+    const without = pair({ rows, local: locals, remote: [] }).result
+    expect(without).toEqual(withRemote)
+  })
+
+  it('is false when a row is missing locally (needs the server)', () => {
+    expect(localPairsEveryRow([row(1, { _shotId: 'a' }), row(3)], locals)).toBe(false)
+    expect(localPairsEveryRow([row(1, { _shotId: 'gone' })], locals)).toBe(false)
+  })
+
+  it('is false when the local queue is unreadable JSON', () => {
+    expect(localPairsEveryRow([row(1)], ['{not json'])).toBe(false)
   })
 })

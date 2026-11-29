@@ -1,6 +1,6 @@
 import { uuid } from 'expo-modules-core'
 import type { User } from '@supabase/supabase-js'
-import { holeTallyPatch, pairReviewedRows, type ReviewedRowWithId } from '@oga/core'
+import { holeTallyPatch, localPairsEveryRow, pairReviewedRows, type ReviewedRowWithId } from '@oga/core'
 import { isNetworkTimeout, supabase } from '../../../lib/supabase'
 import {
   allShotsForHoleScore,
@@ -38,10 +38,15 @@ export async function writeHoleSummary(args: {
   if (localRows === null) {
     localRows = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
   }
-  let remote = await supabase
-    .from('shots')
-    .select('id, shot_number, aim_lat, aim_lng, penalty')
-    .eq('hole_score_id', currentHoleScore.id)
+  // The phone usually has every shot: skip the server read then, so Save
+  // doesn't wait on course signal (owner: ~10 s per hole, 2026-11-28).
+  const localOnly = localRows !== null && localPairsEveryRow(rows, localRows.map((r) => r.payload))
+  let remote = localOnly
+    ? { data: [], error: null }
+    : await supabase
+        .from('shots')
+        .select('id, shot_number, aim_lat, aim_lng, penalty')
+        .eq('hole_score_id', currentHoleScore.id)
   // No second try on a timeout: it would only add another 15 s (#1112).
   if (remote.error && !isNetworkTimeout(remote.error)) {
     remote = await supabase
