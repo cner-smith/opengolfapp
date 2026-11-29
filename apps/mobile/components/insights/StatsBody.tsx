@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Circle, Line as SvgLine, Polyline, Text as SvgText } from 'react-native-svg'
 import {
   clubDistanceStats,
@@ -27,20 +27,15 @@ import { getProfile, getRoundsWithDetails } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { getCached, setCached } from '../../lib/screenCache'
-import { WEB_URL } from '../../lib/webLinks'
 import { useUnits } from '../../hooks/useUnits'
-import { AppBar } from '../../components/ui/AppBar'
 import { Entrance } from '../../components/ui/Entrance'
-import { HelpButton } from '../../components/help/HelpButton'
 import { FONT, TYPE } from '../../lib/typography'
 import { PaperTile, SectionHead, StatTile } from '../../components/paper/Section'
-import { PaperSurface } from '../../components/paper/Paper'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
 import { ApproachBandRow, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 
-const N_OPTIONS = [5, 10, 20] as const
 // Short labels for the standout callout, keyed to SGAverages (camelCase);
 // kept identical to the web stats page so the prose reads the same. #522
 const SG_STANDOUT_LABEL: Record<keyof SGAverages, string> = {
@@ -63,9 +58,10 @@ const SERIES = [
   { key: 'sg_putting', trend: 'putting', label: 'Putting', color: '#1C211C', dash: '6,3,2,3' },
 ] as const
 
-export default function Stats() {
+// The Scoring side of Insights (#1535). The rounds window `n` lives in the
+// Insights header (StatsHeaderControls), so the screen owns it.
+export function StatsBody({ n }: { n: number }) {
   const { user } = useAuth()
-  const [n, setN] = useState<number>(10)
   // The trend opens on all four; picking one brings it forward.
   const [focus, setFocus] = useState<(typeof SERIES)[number]['key'] | null>(null)
   // Fetch the max window (L20) once and slice client-side per toggle — the
@@ -211,72 +207,7 @@ export default function Stats() {
   const bandMax = Math.max(0.5, ...(stats?.approachByDistance ?? []).map((b) => Math.abs(b.avgSg ?? 0)))
 
   return (
-    <PaperSurface style={{ flex: 1 }}>
-      <AppBar
-        title="Stats"
-        right={
-          <View style={{ alignItems: 'flex-end', gap: 10 }}>
-            {/* "?" sits inline with the web link so the header keeps its
-                two-row height (QA 2026-08 — a third stacked row grew the bar). */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <HelpButton topicId="stats" />
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="Open the full dashboard on the web at oga.golf"
-              onPress={() => Linking.openURL(WEB_URL)}
-              hitSlop={8}
-            >
-              <Text
-                numberOfLines={1}
-                style={[TYPE.body, {
-                  color: 'rgba(242,238,229,0.4)',
-                  fontSize: 11,
-                  lineHeight: 16,
-                }]}
-              >
-                Full dashboard → oga.golf ↗
-              </Text>
-            </Pressable>
-            </View>
-            <View
-              style={{
-                flexDirection: 'row',
-                borderWidth: 1,
-                borderColor: 'rgba(242,238,229,0.25)',
-              }}
-            >
-            {N_OPTIONS.map((opt, i) => {
-              const active = n === opt
-              return (
-                <Pressable
-                  key={opt}
-                  onPress={() => setN(opt)}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                    backgroundColor: active ? '#1F3D2C' : 'transparent',
-                    borderLeftWidth: i === 0 ? 0 : 1,
-                    borderColor: 'rgba(242,238,229,0.25)',
-                  }}
-                >
-                  <Text
-                    style={[TYPE.bodyBold, {
-                      color: active ? '#F2EEE5' : 'rgba(242,238,229,0.6)',
-                      fontSize: 11,
-                      fontWeight: '600',
-                      letterSpacing: 0.3,
-                    }]}
-                  >
-                    L{opt}
-                  </Text>
-                </Pressable>
-              )
-            })}
-            </View>
-          </View>
-        }
-      />
-
+    <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
         {loading || handicap === undefined ? (
           <Text style={[TYPE.body, { color: '#8A8B7E', fontSize: 13 }]}>Loading…</Text>
@@ -783,7 +714,7 @@ export default function Stats() {
           </>
         )}
       </ScrollView>
-    </PaperSurface>
+    </View>
   )
 }
 

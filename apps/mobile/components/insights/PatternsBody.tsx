@@ -56,11 +56,10 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
-import { AppBar } from '../../components/ui/AppBar'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { TYPE } from '../../lib/typography'
-import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
+import { Key, KeyText } from '../../components/paper/Paper'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { useClubDispersion } from '../../components/round/hole/useClubDispersion'
 import { PatternsEmpty, PatternsProgress } from '../../components/patterns/PatternsPreview'
@@ -109,7 +108,8 @@ interface ShotRow {
 const RECENT = 20
 const NO_ROWS: ShotRow[] = []
 
-export default function Patterns() {
+// The Patterns side of Insights (#1535); the screen draws the header.
+export function PatternsBody() {
   const { user } = useAuth()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -299,8 +299,7 @@ export default function Patterns() {
     const rounds = new Set((putts?.rows ?? []).map((p) => p.roundId)).size
     const m = puttTally.misses
     return (
-      <PaperSurface style={{ flex: 1 }}>
-        <AppBar title="Shot patterns" />
+      <View style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
           {headline && (
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 20, lineHeight: 26, color: P.ink }]}>
@@ -319,7 +318,7 @@ export default function Patterns() {
           <View style={{ marginTop: 12 }}>{ladderRow}</View>
           {putts && !putts.error && <PuttPatterns putts={putts.rows} tally={puttTally} view={puttView} onView={setPuttView} width={screenWidth - 36} />}
         </ScrollView>
-      </PaperSurface>
+      </View>
     )
   }
 
@@ -327,8 +326,7 @@ export default function Patterns() {
   // progress (P). Lie filters don't count: a filter can't unmake a pattern.
   if (countsLoading || countsError || !anyAimed || aimed(club) < MIN_SAMPLES_FOR_STATS) {
     return (
-      <PaperSurface style={{ flex: 1 }}>
-        <AppBar title="Shot patterns" />
+      <View style={{ flex: 1 }}>
         {countsLoading ? (
           <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13, padding: 18 }]}>Loading…</Text>
         ) : countsError ? (
@@ -350,7 +348,7 @@ export default function Patterns() {
             onPickClub={setClub}
           />
         )}
-      </PaperSurface>
+      </View>
     )
   }
 
@@ -502,8 +500,7 @@ export default function Patterns() {
   const shapeValue = tallyWords(shapeTally(shown, leftHanded), SHOT_SHAPE_LABELS, shownN).value
 
   return (
-    <PaperSurface style={{ flex: 1 }}>
-      <AppBar title="Shot patterns" />
+    <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: pad, paddingBottom: 40 }}>
         <Entrance index={0}>
           {finding && (
@@ -659,6 +656,6 @@ export default function Patterns() {
           </View>
         </View>
       )}
-    </PaperSurface>
+    </View>
   )
 }
