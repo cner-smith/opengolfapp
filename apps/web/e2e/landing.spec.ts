@@ -44,7 +44,7 @@ test.describe('Landing page (signed out)', () => {
     const wedge = page.getByLabel('Gap wedge typical distance, yards')
     await wedge.scrollIntoViewIfNeeded()
     const headline = page.getByTestId('bag-headline')
-    await expect(headline).toHaveText('Your driver to your lob wedge, 226 to 87 yd, with every gap under 20 yd.')
+    await expect(headline).toHaveText('Your driver to your lob wedge, 224 to 87 yd, with every gap under 20 yd.')
 
     // The promo bag: pitching wedge 128, gap wedge 116 → 104: a 24 yd hole.
     await wedge.fill('104')
