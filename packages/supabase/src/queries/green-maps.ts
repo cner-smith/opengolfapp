@@ -44,3 +44,8 @@ export function getMyGreenOutlines(client: OgaSupabaseClient, holeIds: string[])
 export function saveMyGreenOutline(client: OgaSupabaseClient, holeId: string, outline: string) {
   return client.from('player_green_outlines').upsert({ hole_id: holeId, outline }, { onConflict: 'hole_id,user_id' })
 }
+
+/** Players' shared outlines (#1505, 0070): public, written only by the share job. */
+export function getSharedGreenOutlines(client: OgaSupabaseClient, holeIds: string[]) {
+  return client.from('shared_green_outlines').select('hole_id, outline, players').in('hole_id', holeIds)
+}

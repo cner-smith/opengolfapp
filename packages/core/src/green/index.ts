@@ -55,3 +55,14 @@ export {
   type GreenLayers,
   type GreenSurveyRead,
 } from './layers'
+export {
+  MATCH_GAP_M,
+  MATCH_IOU,
+  meanEdgeGapM,
+  outlineIoU,
+  outlinesMatch,
+  playersOutline,
+  sharedGreenOutline,
+  soloOutlineOk,
+  type PlayerDrawing,
+} from './share'
