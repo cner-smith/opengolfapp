@@ -25,6 +25,8 @@ import { useClubDispersion } from './hole/useClubDispersion'
 import { useClubWheel } from './hole/useClubWheel'
 import { useUserBag } from '../../hooks/useUserBag'
 import { useUnits } from '../../hooks/useUnits'
+import { useWind } from '../../hooks/useWind'
+import { WindKey } from './WindKey'
 import { getLeftHand } from '../../lib/leftHand'
 import { FALLBACK_CENTER, type ActiveDialog } from './hole/types'
 import { useHoleData } from './hole/useHoleData'
@@ -243,6 +245,8 @@ export default function LiveRoundSession({
   // Course centroid is the next-best landing if no per-hole layout exists,
   // and the hard-coded US-center FALLBACK_CENTER is the absolute last
   // resort (course rows missing lat/lng entirely).
+  // Wind (#462): one forecast per round; the key turns with the map.
+  const [mapHeading, setMapHeading] = useState(0)
   const center: LatLng = useMemo(() => {
     if (data.tee) return data.tee
     // Course centroid beats GPS — without hole data the player may not be
@@ -258,6 +262,7 @@ export default function LiveRoundSession({
     finalState.ball?.lat,
     finalState.ball?.lng,
   ])
+  const wind = useWind(isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
 
   // Tee box: core holeTeeBox, the same rule as web and the past-round map
   // (#1483). Shot 1 is the saved first shot; before it is saved, the ball and
@@ -724,7 +729,13 @@ export default function LiveRoundSession({
             return actions.persistRoundPin(c)
           }}
           greenLayers={green.mapLayers}
+          onHeading={setMapHeading}
         />
+        {wind && !isPastMode && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 40, right: 10 }}>
+            <WindKey wind={wind} heading={mapHeading} unit={unit} />
+          </View>
+        )}
         {puttDrop && <PuttDrop from={puttDrop.from} to={puttDrop.to} onDone={endPuttDrop} />}
         <LiveRoundDock
           roundState={finalState.roundState}

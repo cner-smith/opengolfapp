@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { DEFAULT_HANDICAP, ellipsePoint, nearestTurn, wayfinder, type ShotMarkerCategory, type Wayfinder } from '@oga/core'
+import { DEFAULT_HANDICAP, ellipsePoint, nearestTurn, wayfinder, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
 import type mapboxgl from 'mapbox-gl'
 import { useUnits } from '../../hooks/useUnits'
 import { MAPBOX_TOKEN_PRESENT } from '../../lib/mapbox'
 import { useMapSetup } from './map/useMapSetup'
 import { useMapLayers, type ClubPick } from './map/useMapLayers'
 import { useGreenLayers } from './map/useGreenLayers'
+import { WindKey } from './map/WindKey'
 import type { GreenData, GreenViewMode } from './green/useGreenMap'
 
 // Re-export the map bottom chrome so existing imports
@@ -129,6 +130,8 @@ interface RoundMapProps {
   selectedShotId?: string | null
   onSelectShot?: (shotId: string) => void
   /** The green overlay (#1380): drawn while the Green key is on; pace lines whenever switched on. */
+  /** Wind for a round in progress (#462); drawn as a key at the map's top right. */
+  wind?: WindHour | null
   green?: {
     data: GreenData | null
     mode: GreenViewMode
@@ -148,6 +151,7 @@ const NO_GREEN: NonNullable<RoundMapProps['green']> = { data: null, mode: 'plain
 
 export function RoundMap({
   hole,
+  wind,
   courseLat,
   courseLng,
   existingShots,
@@ -307,6 +311,7 @@ export function RoundMap({
         }}
       />
       {mapLoaded && <WayfinderKey mapRef={mapRef} ball={ball} pin={effectivePin} />}
+      {mapLoaded && wind && <WindKey mapRef={mapRef} wind={wind} />}
       {(!MAPBOX_TOKEN_PRESENT || mapFailed) && (
         // One message for a missing token and a runtime failure (owner,
         // 2026-11-02). lib/mapbox logs both.

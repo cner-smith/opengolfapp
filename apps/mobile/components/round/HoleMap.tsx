@@ -124,6 +124,7 @@ export function HoleMap({
   pastCrumbs,
   tapToSetAim = false,
   onCameraChanged,
+  onHeading,
   projectRef,
   hideBall = false,
   teeShot = false,
@@ -671,6 +672,7 @@ export function HoleMap({
             const [lng, lat] = state.properties.center
             if (lng != null && lat != null) {
               settledCamRef.current = { lng, lat, heading: state.properties.heading }
+              onHeading?.(state.properties.heading)
             }
             void measureLastShot()
             wayfinderFeed.current?.idle(state)
