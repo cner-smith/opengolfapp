@@ -327,6 +327,7 @@ export type Database = {
       green_maps: {
         Row: {
           area_m2: number
+          bunkers: string[] | null
           grid: string | null
           grid_flag_reason: string | null
           grid_flagged: boolean
@@ -344,6 +345,7 @@ export type Database = {
         }
         Insert: {
           area_m2: number
+          bunkers?: string[] | null
           grid?: string | null
           grid_flag_reason?: string | null
           grid_flagged?: boolean
@@ -361,6 +363,7 @@ export type Database = {
         }
         Update: {
           area_m2?: number
+          bunkers?: string[] | null
           grid?: string | null
           grid_flag_reason?: string | null
           grid_flagged?: boolean
