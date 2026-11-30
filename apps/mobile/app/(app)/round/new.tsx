@@ -184,10 +184,12 @@ function NewRoundScreen() {
     }
     let since = Infinity
     const onFix = (l: Parameters<typeof take>[0] & { timestamp?: number }) => {
-      // addListener replays the remembered fix first: wait for one taken since.
-      if ((l?.timestamp ?? 0) < since) return
+      // addListener replays the remembered fix first: wait for one taken since
+      // (a fix without a timestamp counts as new).
+      if (l?.timestamp != null && l.timestamp < since) return
       take(l)
       locationManager.removeListener(onFix)
+      clearTimeout(giveUp)
     }
     let giveUp: ReturnType<typeof setTimeout> | undefined
     ;(async () => {
