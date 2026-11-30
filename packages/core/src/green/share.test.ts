@@ -93,6 +93,12 @@ describe('sharedGreenOutline', () => {
     const big = rect(0, 0, 50, 40)
     expect(sharedGreenOutline([{ ring: big, at: 1 }, { ring: big, at: 2 }], ok)).toBeNull()
   })
+  it('never shares two matching drawings that both miss the pin', () => {
+    const a = { ring: rect(0, 0, 20, 20), at: 1 }
+    const b = { ring: rect(1, 0, 20, 20), at: 2 }
+    expect(sharedGreenOutline([a, b], ok, at(100, 100))).toBeNull()
+    expect(sharedGreenOutline([a, b], ok, at(10, 10))).toEqual({ ring: b.ring, players: 2 })
+  })
   it('shares nothing when nothing matches and nothing passes', () => {
     expect(sharedGreenOutline([{ ring: rect(0, 0, 20, 20), at: 1 }], no)).toBeNull()
     expect(sharedGreenOutline([], ok)).toBeNull()
