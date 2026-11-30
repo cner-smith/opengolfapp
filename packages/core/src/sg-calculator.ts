@@ -136,6 +136,7 @@ export function getExpectedStrokes(
   distanceFt: number | undefined,
   handicap: number,
 ): number | null {
+  if (!Number.isFinite(handicap)) return null
   const h = Math.min(30, Math.max(0, handicap))
   const lo = Math.min(25, Math.floor(h / 5) * 5) as HandicapBracket
   const w = (h - lo) / 5

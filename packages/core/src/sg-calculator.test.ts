@@ -105,6 +105,9 @@ describe('getExpectedStrokes blends neighbouring brackets', () => {
     const b = getExpectedStrokes('putting', undefined, 10, 12.1)!
     expect(b - a).toBeCloseTo(0.0018, 6) // 0.1 / 5 × 0.09
   })
+  it('a handicap that is not a number gives no expectation', () => {
+    expect(getExpectedStrokes('putting', undefined, 10, NaN)).toBeNull()
+  })
   it('clamps plus handicaps to scratch and past 30 to 30', () => {
     expect(getExpectedStrokes('putting', undefined, 10, -2)).toBeCloseTo(1.37, 6)
     expect(getExpectedStrokes('putting', undefined, 10, 40)).toBeCloseTo(2.02, 6)
