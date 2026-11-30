@@ -129,9 +129,9 @@ interface RoundMapProps {
   /** The selected saved shot and a click on another one (#1217). */
   selectedShotId?: string | null
   onSelectShot?: (shotId: string) => void
-  /** The green overlay (#1380): drawn while the Green key is on; pace lines whenever switched on. */
   /** Wind for a round in progress (#462); drawn as a key at the map's top right. */
   wind?: WindHour | null
+  /** The green overlay (#1380): drawn while the Green key is on; pace lines whenever switched on. */
   green?: {
     data: GreenData | null
     mode: GreenViewMode

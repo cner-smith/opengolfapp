@@ -5,7 +5,7 @@
 // A measurement, never advice.
 import { useEffect, useState, type MutableRefObject } from 'react'
 import type mapboxgl from 'mapbox-gl'
-import { windArrowDeg, windSpeedText, type WindHour } from '@oga/core'
+import { windArrowDeg, windGustText, windSpeedText, type WindHour } from '@oga/core'
 import { useUnits } from '../../../hooks/useUnits'
 import { P } from './PaperChrome'
 
@@ -23,7 +23,7 @@ export function WindKey({ mapRef, wind }: { mapRef: MutableRefObject<mapboxgl.Ma
     }
   }, [mapRef])
   const speed = windSpeedText(wind.speedKmh, unit)
-  const gust = wind.gustKmh != null && wind.gustKmh > wind.speedKmh + 3 ? windSpeedText(wind.gustKmh, unit) : null
+  const gust = windGustText(wind, unit)
   return (
     <div
       role="img"

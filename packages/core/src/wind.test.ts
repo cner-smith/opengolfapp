@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openMeteoWindUrl, windArrowDeg, windForecastFromOpenMeteo, windNow, windSpeedText } from './wind'
+import { openMeteoWindUrl, windArrowDeg, windForecastFromOpenMeteo, windGustText, windNow, windSpeedText } from './wind'
 
 // A trimmed real response (Hilton Head, 2026-11-30): unix seconds, km/h, degrees FROM.
 const SAMPLE = {
@@ -65,6 +65,17 @@ describe('windSpeedText', () => {
   it('reads mph with yards and km/h with metres, rounded', () => {
     expect(windSpeedText(22.7, 'yards')).toBe('14 mph')
     expect(windSpeedText(22.7, 'meters')).toBe('23 km/h')
+  })
+})
+
+describe('windGustText', () => {
+  it('shows gusts only when they run more than 3 km/h over the speed', () => {
+    expect(windGustText({ speedKmh: 20, gustKmh: 23 }, 'yards')).toBeNull()
+    expect(windGustText({ speedKmh: 20, gustKmh: 23.5 }, 'meters')).toBe('24 km/h')
+    expect(windGustText({ speedKmh: 19.3, gustKmh: 30.6 }, 'yards')).toBe('19 mph')
+  })
+  it('has nothing to show without a gust reading', () => {
+    expect(windGustText({ speedKmh: 20, gustKmh: null }, 'yards')).toBeNull()
   })
 })
 

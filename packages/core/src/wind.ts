@@ -67,3 +67,8 @@ export function windArrowDeg(fromDeg: number, holeBearingDeg: number): number {
 export function windSpeedText(kmh: number, unit: DistanceUnit): string {
   return unit === 'meters' ? `${Math.round(kmh)} km/h` : `${Math.round(kmh * KMH_TO_MPH)} mph`
 }
+
+/** The gust as speed text, only when it runs more than 3 km/h over the wind; else null. */
+export function windGustText(wind: Pick<WindHour, 'speedKmh' | 'gustKmh'>, unit: DistanceUnit): string | null {
+  return wind.gustKmh != null && wind.gustKmh > wind.speedKmh + 3 ? windSpeedText(wind.gustKmh, unit) : null
+}

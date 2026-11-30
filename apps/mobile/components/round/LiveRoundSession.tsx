@@ -245,8 +245,6 @@ export default function LiveRoundSession({
   // Course centroid is the next-best landing if no per-hole layout exists,
   // and the hard-coded US-center FALLBACK_CENTER is the absolute last
   // resort (course rows missing lat/lng entirely).
-  // Wind (#462): one forecast per round; the key turns with the map.
-  const [mapHeading, setMapHeading] = useState(0)
   const center: LatLng = useMemo(() => {
     if (data.tee) return data.tee
     // Course centroid beats GPS — without hole data the player may not be
@@ -262,7 +260,9 @@ export default function LiveRoundSession({
     finalState.ball?.lat,
     finalState.ball?.lng,
   ])
-  const wind = useWind(isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
+  // Wind (#462): one forecast per round; the key turns with the map.
+  const [mapHeading, setMapHeading] = useState(0)
+  const wind = useWind(user?.id, isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
 
   // Tee box: core holeTeeBox, the same rule as web and the past-round map
   // (#1483). Shot 1 is the saved first shot; before it is saved, the ball and
