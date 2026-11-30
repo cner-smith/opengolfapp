@@ -315,20 +315,27 @@ export async function fetchCoursesWithHoleGeometry(
   const have = new Set<string>()
   if (courseIds.length === 0) return have
   const CHUNK = 200
+  const PAGE = 1000
   for (let i = 0; i < courseIds.length; i += CHUNK) {
     const chunk = courseIds.slice(i, i + CHUNK)
-    const { data, error } = await supabase
-      .from('holes')
-      .select('course_id')
-      .in('course_id', chunk)
-      .not('tee_lat', 'is', null)
-    if (error) {
-      throw new Error(
-        `[${label}] hole-geometry lookup failed (chunk ${i}-${i + chunk.length - 1}): ${error.message ?? JSON.stringify(error)}`,
-      )
-    }
-    for (const row of data ?? []) {
-      if (row.course_id) have.add(row.course_id)
+    // A chunk is ~3,600 hole rows; PostgREST stops at 1,000 unless paged (#1561).
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('holes')
+        .select('course_id')
+        .in('course_id', chunk)
+        .not('tee_lat', 'is', null)
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (error) {
+        throw new Error(
+          `[${label}] hole-geometry lookup failed (chunk ${i}-${i + chunk.length - 1}): ${error.message ?? JSON.stringify(error)}`,
+        )
+      }
+      for (const row of data ?? []) {
+        if (row.course_id) have.add(row.course_id)
+      }
+      if ((data?.length ?? 0) < PAGE) break
     }
   }
   return have
