@@ -2,7 +2,7 @@
 // bearer, like round-summary-email): reads every player's drawing, picks each
 // green's shared outline with core's rule (green/share.ts, vendored to
 // _shared/core by scripts/vendor-green-share.mjs) and rewrites
-// shared_green_outlines (0070). Every run recomputes everything.
+// shared_green_outlines (0070). Every run recomputes everything and writes what changed.
 // ponytail: full recompute each hour; fine for thousands of drawings, page by hole
 // if it ever grows past that.
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -90,18 +90,22 @@ Deno.serve(async (req) => {
     if (s) rows.push({ hole_id: holeId, outline: encodePolyline(s.ring), players: s.players, updated_at: now })
   }
 
-  for (const part of chunks(rows)) {
+  // Only changed greens are written, so updated_at says when a share was made or
+  // changed (the Monday email, #1506, reads it).
+  const { data: old, error: oldErr } = await db.from('shared_green_outlines').select('hole_id, outline, players')
+  if (oldErr) return json({ error: oldErr.message }, 500)
+  const was = new Map(old.map((r) => [r.hole_id, `${r.players}|${r.outline}`]))
+  const changed = rows.filter((r) => was.get(r.hole_id) !== `${r.players}|${r.outline}`)
+  for (const part of chunks(changed)) {
     const { error } = await db.from('shared_green_outlines').upsert(part, { onConflict: 'hole_id' })
     if (error) return json({ error: error.message }, 500)
   }
   // Greens that no longer qualify (a drawing deleted or redrawn away) lose their shared outline.
   const keep = new Set(rows.map((r) => r.hole_id))
-  const { data: old, error: oldErr } = await db.from('shared_green_outlines').select('hole_id')
-  if (oldErr) return json({ error: oldErr.message }, 500)
   const gone = old.map((r) => r.hole_id).filter((id) => !keep.has(id))
   for (const part of chunks(gone)) {
     const { error } = await db.from('shared_green_outlines').delete().in('hole_id', part)
     if (error) return json({ error: error.message }, 500)
   }
-  return json({ greens: byHole.size, shared: rows.length, removed: gone.length })
+  return json({ greens: byHole.size, shared: rows.length, changed: changed.length, removed: gone.length })
 })
