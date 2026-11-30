@@ -1,0 +1,9 @@
+# Touches the live round's hero readout (inert) so the idle blackout (#1121) can't eat the next
+# gesture. The blackout comes 20 s after the last touch on the app, and an OK on a native alert
+# doesn't count as one, so after a request times out it lands around the flow's next tap. If it's
+# already up, this touch lifts it; if not, it restarts the 20 s.
+appId: app.opengolf.oga
+---
+- tapOn: ".* yd to the pin"
+- waitForAnimationToEnd:
+    timeout: 1000
