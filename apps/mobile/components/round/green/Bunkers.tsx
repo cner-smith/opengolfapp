@@ -93,8 +93,23 @@ const ANCHOR: Record<TagSide, { x: number; y: number }> = {
   short: { x: 0.5, y: -0.15 },
 }
 
-/** B: the bunkers on the live map; each gets a near–far tag from the ball when there is one. */
-export function BunkersOnMap({ bunkers, ball, greenMiddle, unit }: { bunkers: GeoPoint[][]; ball: GeoPoint | null; greenMiddle: GeoPoint; unit: DistanceUnit }) {
+/**
+ * B: the bunkers on the live map; each gets a near–far tag from the ball when there is one.
+ * `held`: the green view's flag is held, so they hide like the other green layers (#1385); hidden, not unmounted.
+ */
+export function BunkersOnMap({
+  bunkers,
+  ball,
+  greenMiddle,
+  unit,
+  held,
+}: {
+  bunkers: GeoPoint[][]
+  ball: GeoPoint | null
+  greenMiddle: GeoPoint
+  unit: DistanceUnit
+  held: boolean
+}) {
   const shape = useMemo(
     (): GeoJSON.FeatureCollection => ({
       type: 'FeatureCollection',
@@ -104,16 +119,17 @@ export function BunkersOnMap({ bunkers, ball, greenMiddle, unit }: { bunkers: Ge
   )
   const tags = useMemo(
     () =>
-      ball
+      ball && !held
         ? bunkers.map((b) => ({ ...bunkerSpan(ball, b, unit), ...bunkerTagSpot(ball, greenMiddle, b) }))
         : [],
-    [bunkers, ball?.lat, ball?.lng, greenMiddle.lat, greenMiddle.lng, unit],
+    [bunkers, ball?.lat, ball?.lng, greenMiddle.lat, greenMiddle.lng, unit, held],
   )
+  const visibility = held ? ('none' as const) : ('visible' as const)
   return (
     <>
       <Mapbox.ShapeSource id="green-bunkers" shape={shape}>
-        <Mapbox.LineLayer id="green-bunkers-halo" belowLayerID={BELOW} style={{ lineColor: P.ink, lineOpacity: 0.55, lineWidth: 3.4, lineJoin: 'round' }} />
-        <Mapbox.LineLayer id="green-bunkers-line" belowLayerID={BELOW} style={{ lineColor: SAND, lineWidth: 1.8, lineJoin: 'round' }} />
+        <Mapbox.LineLayer id="green-bunkers-halo" belowLayerID={BELOW} style={{ lineColor: P.ink, lineOpacity: 0.55, lineWidth: 3.4, lineJoin: 'round', visibility }} />
+        <Mapbox.LineLayer id="green-bunkers-line" belowLayerID={BELOW} style={{ lineColor: SAND, lineWidth: 1.8, lineJoin: 'round', visibility }} />
       </Mapbox.ShapeSource>
       {tags.map((t, i) => (
         <Mapbox.MarkerView key={i} id={`green-bunker-tag-${i}`} coordinate={coord(t.at)} anchor={ANCHOR[t.side]} allowOverlap>

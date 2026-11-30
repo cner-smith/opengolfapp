@@ -246,7 +246,7 @@ export function useGreenView(i: GreenViewInput): {
     green && middle && !i.pinPlacementOpen && (greenOn || sandOn) ? (
       <>
         {greenOn && <GreenMapLayers green={green} mode={mapOn && lidar ? mode : 'plain'} approach={approach} pin={i.pin} paceLines={paceOn} held={held} />}
-        {sandOn && <BunkersOnMap bunkers={green.bunkers} ball={i.ball} greenMiddle={middle} unit={i.unit} />}
+        {sandOn && <BunkersOnMap bunkers={green.bunkers} ball={i.ball} greenMiddle={middle} unit={i.unit} held={held} />}
       </>
     ) : null
 
