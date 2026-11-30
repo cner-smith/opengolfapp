@@ -181,7 +181,7 @@ function rgb(hex: string): [number, number, number] {
   return [n >> 16, (n >> 8) & 255, n & 255]
 }
 
-function ramp(stops: string[], t: number): [number, number, number] {
+export function ramp(stops: string[], t: number): [number, number, number] {
   const x = Math.max(0, Math.min(1, t)) * (stops.length - 1)
   const i = Math.min(Math.floor(x), stops.length - 2)
   const a = rgb(stops[i]!)

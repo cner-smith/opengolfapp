@@ -19,6 +19,23 @@ export function steepnessTerm(slopePct: number): SteepnessTerm {
   return 'Severe'
 }
 
+/**
+ * The slope key on a green's heat map: one band per steepness word, on the same
+ * 1 % edges as steepnessTerm, with each band's place (0..1) on a ramp that is
+ * full at `fullPct` so an app colours it from its own ramp. The open top band
+ * takes the full colour.
+ */
+export function slopeKey(fullPct: number): { label: string; term: SteepnessTerm; t: number }[] {
+  const bands: [string, SteepnessTerm, number | null][] = [
+    ['0–1', 'Flat', 0.5],
+    ['1–2', 'Gentle', 1.5],
+    ['2–3', 'Moderate', 2.5],
+    ['3–4', 'Steep', 3.5],
+    ['4+', 'Severe', null],
+  ]
+  return bands.map(([label, term, mid]) => ({ label, term, t: mid == null ? 1 : Math.min(1, mid / fullPct) }))
+}
+
 // Ends of the green as the player sees them, by bearing relative to the
 // approach: 0 = straight on (the back), 180 = toward the player (the front).
 const ENDS = ['back', 'back right', 'right', 'front right', 'front', 'front left', 'left', 'back left']

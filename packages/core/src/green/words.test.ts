@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gridOf } from './__fixtures__/grids'
 import { greenCollar, type SlopeField } from './slope'
-import { bothEndsWords, falseFront, falseFrontWords, steepnessTerm } from './words'
+import { bothEndsWords, falseFront, falseFrontWords, slopeKey, steepnessTerm } from './words'
 
 describe('steepnessTerm', () => {
   it.each([
@@ -123,5 +123,19 @@ describe('falseFrontWords', () => {
     [{ depthM: 5, pct: 4.46 }, 'meters', 'First 5 m fall back at 4.5%'],
   ] as const)('%o in %s reads "%s"', (ff, unit, words) => {
     expect(falseFrontWords(ff, unit)).toBe(words)
+  })
+})
+
+describe('slopeKey', () => {
+  it('has one band per steepness word, on the same edges as steepnessTerm', () => {
+    const key = slopeKey(5)
+    expect(key.map((b) => b.label)).toEqual(['0–1', '1–2', '2–3', '3–4', '4+'])
+    expect(key.map((b) => b.term)).toEqual(['Flat', 'Gentle', 'Moderate', 'Steep', 'Severe'])
+    // Each band's word is what steepnessTerm says inside it.
+    for (const [i, b] of key.entries()) expect(steepnessTerm(i + 0.5)).toBe(b.term)
+  })
+  it('colours each band at its middle on a ramp full at fullPct; the open band is full', () => {
+    expect(slopeKey(5).map((b) => b.t)).toEqual([0.1, 0.3, 0.5, 0.7, 1])
+    expect(slopeKey(10).map((b) => b.t)).toEqual([0.05, 0.15, 0.25, 0.35, 1])
   })
 })
