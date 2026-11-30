@@ -32,6 +32,7 @@ import {
 } from '../../../components/round/map/PaperChrome'
 import { PhoneFoot } from '../../../components/round/map/MapBottomChrome'
 import { useUnits } from '../../../hooks/useUnits'
+import { useWind } from '../../../hooks/useWind'
 import { GreenView } from '../../../components/round/green/GreenView'
 import { GreenRedraw } from '../../../components/round/green/GreenRedraw'
 import { useGreenMap, type GreenViewMode } from '../../../components/round/green/useGreenMap'
@@ -170,6 +171,8 @@ export function MapView({
   onEditShot,
 }: MapViewProps) {
   const { unit, toDisplay, toDisplayFt } = useUnits()
+  // Wind only while the round is being played (#462): a finished round's map is history.
+  const wind = useWind(isLiveEntry, courseLat, courseLng)
   // Notice banner sits above the map when the active hole has no tee
   // or pin coords. Dismiss state resets on every hole switch so the
   // player isn't surprised by a missing-data hole later in the round.
@@ -513,6 +516,7 @@ export function MapView({
           <Suspense fallback={<MapLoading />}>
             <RoundMap
               hole={activeHoleGeo}
+              wind={wind}
               courseLat={courseLat}
               courseLng={courseLng}
               existingShots={existingShots}

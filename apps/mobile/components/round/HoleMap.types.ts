@@ -179,6 +179,8 @@ export interface HoleMapProps {
   tapToSetAim?: boolean
   /** Fires on every camera frame (screen-space overlays re-project). */
   onCameraChanged?: () => void
+  /** The camera's heading each time the map settles (the wind key turns with the map, #462). */
+  onHeading?: (deg: number) => void
   /** Receives a projector: map coordinates → map-view points (dp), null
    *  where the map isn't ready. */
   projectRef?: { current: ((pts: LatLng[]) => Promise<[number, number][] | null>) | null }
