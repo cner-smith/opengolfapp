@@ -20,7 +20,10 @@ import {
   lidarCredit,
   playersOutline,
 } from '@oga/core'
+import { reportGreen } from '@oga/supabase'
 import { Rocker } from '../../ui/Rocker'
+import { supabase } from '../../../lib/supabase'
+import { toUserMessage } from '../../../lib/errors'
 import { P } from '../map/PaperChrome'
 import { FLAG_OFFSET, makeFlagMarker } from '../map/markerFactories'
 import {
@@ -154,12 +157,49 @@ export function GreenView(p: GreenViewProps) {
         {green.lidar === 'ready' && green.gridSource ? ` · ${lidarCredit(green.gridSource)}` : ''}
         {green.mine ? ' · your outline' : green.players != null ? ` · ${playersOutline(green.players)}` : green.outlineSource === 'osm' ? ' · OSM outline' : ''}
       </div>
-      <button
-        type="button"
-        onClick={p.onRedraw}
-        style={{ ...sans, alignSelf: 'flex-start', justifySelf: 'start', background: 'none', border: 'none', padding: 0, fontSize: 14, fontWeight: 600, color: 'var(--caddie-accent)', cursor: 'pointer' }}
-      >
-        Look off? Fix it ›
+      <LookOff greenId={green.greenId} holeNumber={p.holeNumber} onRedraw={p.onRedraw} />
+    </div>
+  )
+}
+
+const linkStyle: CSSProperties = { ...sans, alignSelf: 'flex-start', justifySelf: 'start', background: 'none', border: 'none', padding: 0, fontSize: 14, fontWeight: 600, color: 'var(--caddie-accent)', cursor: 'pointer' }
+
+/** "Look off?" (#1415, as the app): the outline goes to the redraw; the slopes or a rebuilt green are one click. */
+function LookOff({ greenId, holeNumber, onRedraw }: { greenId: string; holeNumber: number; onRedraw: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const report = async (reason: 'slopes' | 'rebuilt') => {
+    setOpen(false)
+    const { error } = await reportGreen(supabase, greenId, reason)
+    setNote(error ? toUserMessage(error) : 'Thanks. If another player says the same, the slope map comes off this green.')
+  }
+  if (!open)
+    return (
+      <div style={{ display: 'grid', gap: 6 }}>
+        {note && <div style={{ ...sans, fontSize: 13, color: P.ink }}>{note}</div>}
+        <button type="button" onClick={() => { setNote(null); setOpen(true) }} style={linkStyle}>
+          Look off? Fix it ›
+        </button>
+      </div>
+    )
+  const row = (title: string, sub: string, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{ ...sans, textAlign: 'left', background: P.raised, border: `1px solid ${P.ink}`, borderRadius: 3, padding: '8px 12px', cursor: 'pointer', color: P.ink }}
+    >
+      <div style={{ fontSize: 14, fontWeight: 600 }}>{title}</div>
+      <div style={{ fontSize: 12.5, color: P.inkDim }}>{sub}</div>
+    </button>
+  )
+  return (
+    <div role="group" aria-label={`What looks off on hole ${holeNumber}?`} style={{ display: 'grid', gap: 8 }}>
+      <div style={{ ...serif, fontSize: 18, color: P.ink }}>What looks off on hole {holeNumber}?</div>
+      {row('The outline', 'Redraw it', () => { setOpen(false); onRedraw() })}
+      {row('The slopes', 'They don’t match the green you see', () => void report('slopes'))}
+      {row('The green’s been rebuilt', 'New shape or new slopes since the survey', () => void report('rebuilt'))}
+      <button type="button" onClick={() => setOpen(false)} style={{ ...linkStyle, fontWeight: 400, color: P.inkDim }}>
+        Cancel
       </button>
     </div>
   )

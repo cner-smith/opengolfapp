@@ -37,7 +37,7 @@ import { Primary } from '../../paper/Dock'
 import { Icon } from '../../paper/icons'
 import { MAP_KEY, P } from '../../paper/tokens'
 import { fitGreen, GreenDrawing, screenFrame, type ScreenFrame, type GreenMode } from './GreenDrawing'
-import { useGreenMaps, type PreparedGreen } from './greenData'
+import { sendGreenReport, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
 
@@ -90,8 +90,9 @@ export function useGreenView(i: GreenViewInput): {
   const { loaded, greens, saveMine } = useGreenMaps(i.courseId, i.holes, i.holeNumber, i.userId, i.offline)
   const greenId = i.hole ? i.hole.loop_of ?? i.hole.id : null
   const green = greenId ? greens.get(greenId) ?? null : null
-  // Fix this green (#1504): "Look off?" asks when (the round keeps going), then the redraw.
-  const [fix, setFix] = useState<'when' | 'redraw' | null>(null)
+  // Fix this green (#1504): "Look off?" asks what's off (#1415). The outline asks
+  // when (the round keeps going), then the redraw; the slopes are reported.
+  const [fix, setFix] = useState<'what' | 'when' | 'redraw' | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const justSaved = useRef(false)
   useEffect(() => {
@@ -142,6 +143,10 @@ export function useGreenView(i: GreenViewInput): {
     setFix(null)
     close()
     setToast(`Hole ${i.holeNumber} green saved for after your round`)
+  }
+  const report = async (reason: 'slopes' | 'rebuilt') => {
+    setFix(null)
+    if (greenId) setToast(await sendGreenReport(greenId, reason))
   }
 
   const key = (
@@ -208,14 +213,19 @@ export function useGreenView(i: GreenViewInput): {
       onSetPin={i.onSetPin}
       onStartPinPlacement={i.onStartPinPlacement}
       onHold={setHeld}
-      fixAsk={fix === 'when'}
+      ask={fix === 'what' || fix === 'when' ? fix : null}
       onFix={(f) => (f === 'later' ? fixLater() : setFix(f === 'when' && !i.askWhen ? 'redraw' : f))}
+      onReport={report}
     />
-  ) : toast ? (
+  ) : null
+  const shown = toast ? (
+    <>
+      {view}
     <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, top: 140, zIndex: 30, backgroundColor: P.ink, borderRadius: 6, paddingHorizontal: 16, paddingVertical: 14 }}>
       <Text style={[TYPE.body, { fontSize: 16, color: P.raised }]}>{toast}</Text>
     </View>
-  ) : null
+    </>
+  ) : view
 
   const lidar = green && typeof green.lidar === 'object' ? green.lidar : null
   const mapLayers =
@@ -223,7 +233,7 @@ export function useGreenView(i: GreenViewInput): {
       <GreenMapLayers green={green} mode={mapOn && lidar ? mode : 'plain'} approach={approach} pin={i.pin} paceLines={paceOn} held={held} />
     ) : null
 
-  return { key, view, mapLayers, open, close, hasGreens: greens.size > 0 }
+  return { key, view: shown, mapLayers, open, close, hasGreens: greens.size > 0 }
 }
 
 // ---------- the key ----------
@@ -359,9 +369,10 @@ function GreenDetail(p: {
   onSetPin: (pin: GeoPoint) => unknown
   onStartPinPlacement: () => void
   onHold: (held: boolean) => void
-  /** "Look off?" is asking when to fix it (#1504). */
-  fixAsk: boolean
-  onFix: (f: 'when' | 'later' | 'redraw' | null) => void
+  /** "Look off?" is asking what's off (#1415) or when to fix the outline (#1504). */
+  ask: 'what' | 'when' | null
+  onFix: (f: 'what' | 'when' | 'later' | 'redraw' | null) => void
+  onReport: (reason: 'slopes' | 'rebuilt') => void
 }) {
   const insets = useSafeAreaInsets()
   const reduce = useReducedMotion()
@@ -442,7 +453,8 @@ function GreenDetail(p: {
           ) : (
             <Detail {...p} green={p.green} frame={p.frame} panel={panel} G0={G0} gsq={gsq} greenStyle={greenStyle} controlsStyle={controlsStyle} />
           )}
-          {p.fixAsk && <FixWhen holeNumber={p.holeNumber} bottom={insets.bottom} onFix={p.onFix} />}
+          {p.ask === 'what' && <WhatsOff holeNumber={p.holeNumber} bottom={insets.bottom} onFix={p.onFix} onReport={p.onReport} />}
+          {p.ask === 'when' && <FixWhen holeNumber={p.holeNumber} bottom={insets.bottom} onFix={p.onFix} />}
         </>
       )}
     </View>
@@ -651,7 +663,7 @@ function Detail(
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
           <Small style={{ fontSize: 10.5, flex: 1 }}>{source}</Small>
-          <Pressable accessibilityRole="button" onPress={() => p.onFix('when')} hitSlop={10}>
+          <Pressable accessibilityRole="button" onPress={() => p.onFix('what')} hitSlop={10}>
             <Text style={[TYPE.bodyBold, { fontSize: 14, color: P.forest }]}>Look off? Fix it ›</Text>
           </Pressable>
         </View>
@@ -660,6 +672,35 @@ function Detail(
         </View>
       </Animated.View>
     </>
+  )
+}
+
+/** "Look off?" (#1415): the outline goes to the redraw; the slopes or a rebuilt green are one tap. */
+function WhatsOff(p: {
+  holeNumber: number
+  bottom: number
+  onFix: (f: 'when' | null) => void
+  onReport: (reason: 'slopes' | 'rebuilt') => void
+}) {
+  const row = (title: string, sub: string, onPress: () => void) => (
+    <Key accessibilityLabel={title} onPress={onPress} stretch faceStyle={{ minHeight: 56, paddingVertical: 6, alignItems: 'flex-start', paddingHorizontal: 14 }}>
+      <KeyText>{title}</KeyText>
+      <Text style={[TYPE.body, { fontSize: 12.5, color: P.inkDim }]}>{sub}</Text>
+    </Key>
+  )
+  return (
+    <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 5 }}>
+      <Pressable accessibilityLabel="Cancel" style={{ flex: 1, backgroundColor: P.scrim }} onPress={() => p.onFix(null)} />
+      <View style={{ backgroundColor: P.raised, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 22, paddingBottom: p.bottom + 24, gap: 12 }}>
+        <Text style={[TYPE.serif, { fontSize: 24, color: P.ink }]}>What looks off on hole {p.holeNumber}?</Text>
+        {row('The outline', 'Redraw it, now or after the round', () => p.onFix('when'))}
+        {row('The slopes', 'They don’t match the green you see', () => p.onReport('slopes'))}
+        {row('The green’s been rebuilt', 'New shape or new slopes since the survey', () => p.onReport('rebuilt'))}
+        <Pressable accessibilityRole="button" onPress={() => p.onFix(null)} hitSlop={8}>
+          <Text style={[TYPE.body, { fontSize: 15, color: P.inkDim, textAlign: 'center' }]}>Cancel</Text>
+        </Pressable>
+      </View>
+    </View>
   )
 }
 
