@@ -223,6 +223,9 @@ export function MapView({
   const [greenOn, setGreenOn] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [paceLinesOn, setPaceLinesOn] = useState(false)
+  // Greenside bunkers (#457): B on the map on by default, C paces off.
+  const [bunkersOnMap, setBunkersOnMap] = useState(true)
+  const [bunkerPaces, setBunkerPaces] = useState(false)
   const [pinMovedInView, setPinMovedInView] = useState(0)
   // The green view's flag is held: the map sets its other green effects aside (#1385).
   const [pinHeld, setPinHeld] = useState(false)
@@ -354,8 +357,8 @@ export function MapView({
     [paceLinesOn, green, pinLat, pinLng, approachDeg],
   )
   const greenMap = useMemo(
-    () => ({ data: green, mode: greenView, show: greenOn, paceLines: greenPaceLines, approachDeg, held: pinHeld }),
-    [green, greenView, greenOn, greenPaceLines, approachDeg, pinHeld],
+    () => ({ data: green, mode: greenView, show: greenOn, paceLines: greenPaceLines, approachDeg, held: pinHeld, bunkers: bunkersOnMap, unit }),
+    [green, greenView, greenOn, greenPaceLines, approachDeg, pinHeld, bunkersOnMap, unit],
   )
   const greenPanel = (size: number) => (
     <GreenView
@@ -368,6 +371,10 @@ export function MapView({
       onView={setGreenView}
       paceLines={paceLinesOn}
       onPaceLines={setPaceLinesOn}
+      bunkersOnMap={bunkersOnMap}
+      onBunkersOnMap={setBunkersOnMap}
+      bunkerPaces={bunkerPaces}
+      onBunkerPaces={setBunkerPaces}
       onMovePin={(q) => {
         setPinMovedInView((n) => n + 1)
         handlers.onMovePin(q)

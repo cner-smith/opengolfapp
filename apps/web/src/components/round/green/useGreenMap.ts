@@ -2,8 +2,10 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   decodeOutline,
+  decodePolyline,
   greenGridWanted,
   greenSurvey,
+  softRing,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -53,6 +55,8 @@ export interface GreenData {
   /** Set when the survey exists but was hidden as suspect; replaces "no survey" (matches mobile). */
   gridNote: string | null
   survey: GreenSurvey | null
+  /** Greenside OSM bunkers (#457), softened (core softRing); [] when none. */
+  bunkers: GeoPoint[][]
 }
 
 /**
@@ -118,6 +122,18 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
   const ours = useMemo(() => decodeOutline(row?.outline), [row?.outline])
   const mine = useMemo(() => decodeOutline(mineRow?.outline), [mineRow?.outline])
   const shared = useMemo(() => decodeOutline(sharedRow?.outline), [sharedRow?.outline])
+  const bunkers = useMemo(
+    () =>
+      (row?.bunkers ?? []).flatMap((s) => {
+        try {
+          const r = decodePolyline(s)
+          return r.length >= 3 ? [softRing(r)] : []
+        } catch {
+          return []
+        }
+      }),
+    [row?.bunkers],
+  )
   const players = shared ? (sharedRow?.players ?? null) : null
   // A player-drawn outline (theirs or the shared one) is judged afresh; ours was judged by the loader.
   const drawn = mine ?? shared
@@ -160,9 +176,10 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
             gridSource: row.grid_source,
             gridNote: note ?? (flagged && !drawn ? NOTE_SUSPECT : null),
             survey,
+            bunkers,
           }
         : null,
-    [row?.hole_id, row?.outline_source, row?.grid_source, row?.grid_flown_on, flagged, outline, ours, mine, players, lidar, survey, note],
+    [row?.hole_id, row?.outline_source, row?.grid_source, row?.grid_flown_on, flagged, outline, ours, mine, players, lidar, survey, note, bunkers],
   )
   return { courseHasGreens: (outlines.data?.length ?? 0) > 0, green }
 }

@@ -36,6 +36,7 @@ import {
   type GreenData,
   type GreenViewMode,
 } from './useGreenMap'
+import { PinToSand, SandOnPaper } from './Bunkers'
 
 // The green view (#1379 design, #1380): the green on paper, turned to the
 // player's line, Plain | Height | Slope, pin-sheet bars in the margin, the
@@ -66,6 +67,12 @@ export interface GreenViewProps {
   onView: (v: GreenViewMode) => void
   paceLines: boolean
   onPaceLines: (on: boolean) => void
+  /** B (#457): bunkers on the map, on by default. */
+  bunkersOnMap: boolean
+  onBunkersOnMap: (on: boolean) => void
+  /** C (#457): paces from the pin to the bunkers, off by default. */
+  bunkerPaces: boolean
+  onBunkerPaces: (on: boolean) => void
   /** Saves the round's pin, as the map's flag drag does. */
   onMovePin: (p: GeoPoint) => void
   /** The map's pin placement mode (tap where the cup is). */
@@ -122,6 +129,7 @@ export function GreenView(p: GreenViewProps) {
           pin={pin}
           sheet={sheet}
           held={held}
+          bunkerPaces={p.bunkerPaces}
           approachDeg={p.approachDeg}
           size={p.size}
           onDrag={setDragPin}
@@ -147,10 +155,15 @@ export function GreenView(p: GreenViewProps) {
         </div>
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, ...sans, fontSize: 13, cursor: 'pointer' }}>
-          <input type="checkbox" checked={p.paceLines} onChange={(e) => p.onPaceLines(e.target.checked)} />
-          Pace lines on the map
-        </label>
+        <div style={{ display: 'grid', gap: 6 }}>
+          <Check label="Pace lines on the map" on={p.paceLines} onChange={p.onPaceLines} />
+          {green.bunkers.length > 0 && (
+            <>
+              <Check label="Bunkers on the map" on={p.bunkersOnMap} onChange={p.onBunkersOnMap} />
+              <Check label="Paces to bunkers" on={p.bunkerPaces} onChange={p.onBunkerPaces} />
+            </>
+          )}
+        </div>
         {mode !== 'plain' && <Legend green={green} mode={mode} unit={p.unit} />}
       </div>
       <div style={{ ...sans, fontSize: 11.5, lineHeight: 1.45, color: P.inkDim }}>
@@ -158,9 +171,19 @@ export function GreenView(p: GreenViewProps) {
         {p.unit === 'meters' ? '1 pace ≈ 0.9 m' : '1 pace = 1 yd'}
         {green.lidar === 'ready' && green.gridSource ? ` · ${lidarCredit(green.gridSource)}` : ''}
         {green.mine ? ' · your outline' : green.players != null ? ` · ${playersOutline(green.players)}` : green.outlineSource === 'osm' ? ' · OSM outline' : ''}
+        {green.bunkers.length > 0 ? ' · OSM bunkers' : ''}
       </div>
       <LookOff greenId={green.greenId} holeNumber={p.holeNumber} onRedraw={p.onRedraw} />
     </div>
+  )
+}
+
+function Check({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, ...sans, fontSize: 13, cursor: 'pointer' }}>
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
   )
 }
 
@@ -316,6 +339,7 @@ function GreenDrawing({
   pin,
   sheet,
   held,
+  bunkerPaces,
   approachDeg,
   size,
   onDrag,
@@ -329,6 +353,7 @@ function GreenDrawing({
   sheet: PinSheet | null
   /** The flag is held: everything but the outline, the pin, the rails and the bars is set aside (#1385). */
   held: boolean
+  bunkerPaces: boolean
   approachDeg: number
   size: number
   onDrag: (p: GeoPoint) => void
@@ -354,10 +379,14 @@ function GreenDrawing({
     return [l.x, -l.y]
   }
   const ring = outline.map(svg)
-  const xs = ring.map((q) => q[0])
-  const ys = ring.map((q) => q[1])
+  const sand = green.bunkers.map((b) => b.map(svg))
+  // The view zooms out to take in the bunkers (the app's fit 0.64 → 0.7 with sand).
+  const xs = [...ring, ...sand.flat()].map((q) => q[0])
+  const ys = [...ring, ...sand.flat()].map((q) => q[1])
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-  const span = Math.max(maxX - minX, maxY - minY) * 1.38
+  const span = Math.max(maxX - minX, maxY - minY) * (sand.length ? 1.26 : 1.38)
+  /** One screen pixel in drawing units. */
+  const px = span / size
   const vbx = (minX + maxX) / 2 - span / 2 - span * 0.04
   const vby = (minY + maxY) / 2 - span / 2 + span * 0.01
   const u = span / 100
@@ -492,6 +521,7 @@ function GreenDrawing({
             <polygon points={pts} />
           </clipPath>
         </defs>
+        {sand.length > 0 && <SandOnPaper rings={sand} px={px} />}
         <polygon points={pts} fill={PLAIN} />
         {effects && mode !== 'plain' && (
           <g clipPath={`url(#${clipId})`}>
@@ -511,6 +541,7 @@ function GreenDrawing({
           strokeLinejoin="round"
           strokeDasharray={green.lidar === 'loading' ? `${1.6 * u} ${1.2 * u}` : undefined}
         />
+        {bunkerPaces && pin && sand.length > 0 && <PinToSand pin={pin} bunkers={green.bunkers} svg={svg} px={px} />}
         {sheet && pinXY && (
           <PinSheetBars sheet={sheet} pin={pinXY} barX={barX} barY={barY} u={u} />
         )}

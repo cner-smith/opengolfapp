@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { DEFAULT_HANDICAP, ellipsePoint, nearestTurn, wayfinder, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
+import { DEFAULT_HANDICAP, ellipsePoint, greenMiddle, nearestTurn, wayfinder, type DistanceUnit, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
 import type mapboxgl from 'mapbox-gl'
 import { useUnits } from '../../hooks/useUnits'
 import { MAPBOX_TOKEN_PRESENT } from '../../lib/mapbox'
 import { useMapSetup } from './map/useMapSetup'
 import { useMapLayers, type ClubPick } from './map/useMapLayers'
 import { useGreenLayers } from './map/useGreenLayers'
+import { useBunkerLayers } from './green/Bunkers'
 import { WindKey } from './map/WindKey'
 import type { GreenData, GreenViewMode } from './green/useGreenMap'
 
@@ -140,6 +141,9 @@ interface RoundMapProps {
     approachDeg: number
     /** The green view's flag is held: only the outline stays (#1385). */
     held?: boolean
+    /** Greenside bunkers on the map, with near–far from the ball (#457). */
+    bunkers?: boolean
+    unit?: DistanceUnit
   }
   /** Bumped when the green view moves the pin, so the camera stays put as it does for a map drag. */
   pinMovedInView?: number
@@ -147,6 +151,7 @@ interface RoundMapProps {
   ball?: PlacedPoint | null
 }
 
+const NO_BUNKERS: never[] = []
 const NO_GREEN: NonNullable<RoundMapProps['green']> = { data: null, mode: 'plain', show: false, paceLines: [], approachDeg: 0 }
 
 export function RoundMap({
@@ -298,6 +303,17 @@ export function RoundMap({
     held: green.held ?? false,
     tee: effectiveTee,
     pin: effectivePin,
+  })
+  const outline = green.data?.outline
+  const middle = useMemo(() => (outline ? greenMiddle(outline) : null), [outline])
+  useBunkerLayers({
+    mapRef,
+    mapLoaded,
+    bunkers: green.data?.bunkers ?? NO_BUNKERS,
+    show: green.bunkers ?? false,
+    ball,
+    greenMiddle: middle,
+    unit: green.unit ?? 'yards',
   })
 
   return (
