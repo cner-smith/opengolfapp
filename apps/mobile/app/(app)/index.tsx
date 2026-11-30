@@ -6,7 +6,13 @@ import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound } from '@
 import { deleteRound, getProfile, getRecentRounds } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
-import { logReadError } from '../../lib/offlineCache'
+import {
+  isNetworkFailure,
+  logReadError,
+  offlineKeys,
+  readCache,
+  writeCache,
+} from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { useActiveRound } from '../../hooks/useActiveRound'
 import { syncPendingShots } from '../../lib/sync'
@@ -64,6 +70,8 @@ export default function Home() {
   const [roundsLoading, setRoundsLoading] = useState(
     () => getCached<RecentRound[]>('home:rounds') == null,
   )
+  // No signal and nothing saved on this phone yet.
+  const [offline, setOffline] = useState(false)
   const activeRound = useActiveRound()
   const [pending, setPending] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{
@@ -116,11 +124,17 @@ export default function Home() {
         if (!active) return
         if (error) {
           logReadError('[home/getProfile]', error)
+          if (isNetworkFailure(error)) {
+            readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
+              if (active && saved) setProfile(saved)
+            })
+          }
           return
         }
         if (data) {
           setProfile(data as unknown as Profile)
           setCached('home:profile', data)
+          writeCache(offlineKeys.homeProfile(user.id), data)
         }
       })
       // 2× buffer so the stats can reach 20 whole rounds past any partials (#935).
@@ -131,13 +145,25 @@ export default function Home() {
           // Deliberately leave roundsLoading=true here — a fetch error means we
           // don't actually know the round count, so keep the intro-tour gate
           // suppressed (fail closed) rather than risk a false zero-data trigger.
+          // No signal: show the last rounds this phone saw, never "No rounds yet".
+          if (isNetworkFailure(error)) {
+            readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
+              if (!active) return
+              if (saved) {
+                setRounds(saved)
+                setRoundsLoading(false)
+              } else setOffline(true)
+            })
+          } else setOffline(false)
           return
         }
+        setOffline(false)
         if (data) {
           // Old rounds with no scored hole stay off Home (#1055).
           const kept = (data as RecentRound[]).filter((r) => !isStaleEmptyRound(r))
           setRounds(kept)
           setCached('home:rounds', kept)
+          writeCache(offlineKeys.homeRounds(user.id), kept)
         }
         setRoundsLoading(false)
       })
@@ -254,9 +280,13 @@ export default function Home() {
           {firstName ? `${hello}, ${firstName}.` : `${hello}.`}
         </Text>
         <Text style={[TYPE.body, { color: '#5C6356', fontSize: 14, marginBottom: 10 }]}>
-          {wholeRounds.length === 0
-            ? 'No full rounds yet'
-            : `Last ${wholeRounds.length} round${wholeRounds.length === 1 ? '' : 's'}`}
+          {roundsLoading
+            ? offline
+              ? 'Offline'
+              : ''
+            : wholeRounds.length === 0
+              ? 'No full rounds yet'
+              : `Last ${wholeRounds.length} round${wholeRounds.length === 1 ? '' : 's'}`}
           {profile?.handicap_index != null ? ` · Handicap ${formatHandicapIndex(profile.handicap_index)}` : ''}
         </Text>
         <Pressable onPress={scrollToLearn} hitSlop={6} style={{ marginBottom: 22 }}>
@@ -302,7 +332,21 @@ export default function Home() {
         )}
 
         <Entrance index={3}>
-        {wholeRounds.length === 0 ? (
+        {roundsLoading ? (
+          offline && (
+            <PaperTile style={{ marginBottom: 28 }} innerStyle={{ padding: 22 }}>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 22 }]}>
+                No signal.
+              </Text>
+              <Text
+                maxFontSizeMultiplier={FONT_CAP}
+                style={[TYPE.body, { color: P.inkDim, fontSize: 14, marginTop: 8, lineHeight: 20 }]}
+              >
+                Your rounds and strokes gained show here once you're back online. You can still start a round.
+              </Text>
+            </PaperTile>
+          )
+        ) : wholeRounds.length === 0 ? (
           <PaperTile style={{ marginBottom: 28 }} innerStyle={{ padding: 22 }}>
             <Text
               maxFontSizeMultiplier={FONT_CAP}
@@ -349,13 +393,13 @@ export default function Home() {
         </Entrance>
 
         <Entrance index={4}>
-          <RecentRoundsList
+          {!roundsLoading && <RecentRoundsList
             // Exclude the active round — it already shows as the Resume banner
             // above. Without this it renders in both places, so deleting it
             // clears both and reads as "deleted two rounds". (#639)
             rounds={rounds.filter((r) => r.id !== activeRound?.id)}
             onRequestDelete={(id, name) => setPendingDelete({ id, name })}
-          />
+          />}
         </Entrance>
 
         <View
