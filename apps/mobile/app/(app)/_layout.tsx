@@ -307,6 +307,8 @@ const UNDERLINE = marksPath([{ m: pencilUnderline(), at: 0 }], 1e9)
 // keeps the press as a dim and the edge still.
 const DISC = 56
 const LEDGE = 3
+// The disc and its ledge sit up half a ledge so the cream collar shows evenly above and below.
+const LIFT = LEDGE / 2
 function PlayTabButton(props: BottomTabBarButtonProps) {
   const { style } = props
   const active = useActiveRoundOnRoute()
@@ -375,7 +377,7 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
           style={{
             position: 'absolute',
             left: 4,
-            top: 4 + LEDGE,
+            top: 4 + LEDGE - LIFT,
             width: DISC,
             height: DISC,
             borderRadius: DISC / 2,
@@ -387,7 +389,7 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
             {
               position: 'absolute',
               left: 4,
-              top: 4,
+              top: 4 - LIFT,
               width: DISC,
               height: DISC,
               borderRadius: DISC / 2,
@@ -424,7 +426,7 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
           fontFamily: FONT.body,
           fontSize: 11,
           color: active ? P.warn : P.forest,
-          marginTop: -4,
+          marginTop: -6,
         }}
       >
         {active ? 'Resume' : 'Play'}
