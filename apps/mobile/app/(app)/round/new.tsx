@@ -169,24 +169,43 @@ function NewRoundScreen() {
     })()
   }, [gps.status, mode])
 
-  // Ranking only (#898): the last position the phone knows, when location is
-  // already allowed — this never asks. Mapbox's, as the live round uses
-  // (expo-location delivered nothing on Android, #704). Not used to place a
-  // new course: past-round entry happens anywhere.
+  // Ranking only (#898): where the phone is, when location is already allowed —
+  // this never asks. Mapbox's, as the live round uses (expo-location delivered
+  // nothing on Android, #704). Not used to place a new course: past-round entry
+  // happens anywhere. Like web: a remembered fix only if under 10 min old (an
+  // older one can be another state, and ranked its courses first), then one
+  // fresh fix, given 10 s.
   const [knownPos, setKnownPos] = useState<{ lat: number; lng: number } | null>(null)
   useEffect(() => {
     let live = true
+    const take = (l: { coords: { latitude: number; longitude: number } } | null | undefined) => {
+      const { latitude: lat, longitude: lng } = l?.coords ?? {}
+      if (live && Number.isFinite(lat) && Number.isFinite(lng)) setKnownPos({ lat: lat!, lng: lng! })
+    }
+    let since = Infinity
+    const onFix = (l: Parameters<typeof take>[0] & { timestamp?: number }) => {
+      // addListener replays the remembered fix first: wait for one taken since
+      // (a fix without a timestamp counts as new).
+      if (l?.timestamp != null && l.timestamp < since) return
+      take(l)
+      locationManager.removeListener(onFix)
+      clearTimeout(giveUp)
+    }
+    let giveUp: ReturnType<typeof setTimeout> | undefined
     ;(async () => {
       const perm = await Location.getForegroundPermissionsAsync().catch(() => null)
-      if (perm?.status !== 'granted') return
+      if (!live || perm?.status !== 'granted') return
       const last = await locationManager.getLastKnownLocation().catch(() => null)
-      const { latitude: lat, longitude: lng } = last?.coords ?? {}
-      if (live && Number.isFinite(lat) && Number.isFinite(lng)) {
-        setKnownPos({ lat: lat!, lng: lng! })
-      }
+      if (last?.timestamp != null && Date.now() - last.timestamp < 10 * 60_000) take(last)
+      if (!live) return
+      since = Date.now() - 2_000
+      locationManager.addListener(onFix)
+      giveUp = setTimeout(() => locationManager.removeListener(onFix), 10_000)
     })()
     return () => {
       live = false
+      clearTimeout(giveUp)
+      locationManager.removeListener(onFix)
     }
   }, [])
   const near = gps.status === 'ok' ? { lat: gps.lat!, lng: gps.lng! } : knownPos
