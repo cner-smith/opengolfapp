@@ -16,7 +16,7 @@ import {
   type PlaneTilt,
   type SlopeField,
 } from '@oga/core'
-import { byteaBytes, getGreenGrid, getGreenOutlines, getMyGreenOutlines, getSharedGreenOutlines, saveMyGreenOutline } from '@oga/supabase'
+import { byteaBytes, getGreenGrid, getGreenOutlines, getMyGreenOutlines, getSharedGreenOutlines, reportGreen, saveMyGreenOutline } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
 import { logDiag } from '../../../lib/db'
 import { isNetworkFailure, offlineKeys, readCache, writeCache } from '../../../lib/offlineCache'
@@ -138,6 +138,14 @@ function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Jud
     logDiag('green_grid_failed', { hole: holeId, msg: (err as Error).message.slice(0, 120) })
     return { lidar: 'none' }
   }
+}
+
+/** "This green looks wrong" (#1415): the thanks to show, or why it didn't send. */
+export async function sendGreenReport(holeId: string, reason: 'slopes' | 'rebuilt'): Promise<string> {
+  const { error } = await reportGreen(supabase, holeId, reason)
+  if (!error) return 'Thanks. If another player says the same, the slope map comes off this green.'
+  logDiag('green_report_failed', { msg: error.message.slice(0, 120) })
+  return isNetworkFailure(error) ? 'Reporting needs signal. Try again when you have it.' : 'Couldn’t send that. Try again.'
 }
 
 /**

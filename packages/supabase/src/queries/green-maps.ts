@@ -49,3 +49,8 @@ export function saveMyGreenOutline(client: OgaSupabaseClient, holeId: string, ou
 export function getSharedGreenOutlines(client: OgaSupabaseClient, holeIds: string[]) {
   return client.from('shared_green_outlines').select('hole_id, outline, players').in('hole_id', holeIds)
 }
+
+/** "This green looks wrong" (#1415, 0071): one report per player per green; a new one replaces it. */
+export function reportGreen(client: OgaSupabaseClient, holeId: string, reason: 'slopes' | 'rebuilt') {
+  return client.from('green_reports').upsert({ hole_id: holeId, reason }, { onConflict: 'hole_id,user_id' })
+}
