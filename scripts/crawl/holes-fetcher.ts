@@ -267,7 +267,7 @@ interface GreenCounts {
 // Never replaces a 'model' or 'manual' outline, and leaves an unchanged OSM outline (and
 // any offline flag on it) alone; osm-import's upsertOsmGreenMaps applies the same rule.
 // dryRun reads only and returns the counts.
-async function writeGreenMaps(
+export async function writeGreenMaps(
   map: Map<string, OgaHoleGeo[]>,
   written: Set<string>,
   f: HoleFeatures,
