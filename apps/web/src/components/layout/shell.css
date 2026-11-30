@@ -70,13 +70,14 @@
 .shell-play-disc {
   position: absolute;
   left: 3px;
-  top: 3px;
+  /* Up half a ledge so the collar shows evenly above the disc and below its ledge. */
+  top: 1.5px;
   width: 56px;
   height: 56px;
   border-radius: 50%;
 }
 .shell-play-ledge {
-  top: 6px;
+  top: 4.5px;
   background: #0c1a12;
 }
 .shell-play-disc {
