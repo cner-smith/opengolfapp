@@ -154,7 +154,7 @@ export default function Home() {
                 setRoundsLoading(false)
               } else setOffline(true)
             })
-          }
+          } else setOffline(false)
           return
         }
         setOffline(false)
