@@ -8,7 +8,6 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
@@ -300,15 +299,16 @@ function PencilTabButton(props: BottomTabBarButtonProps) {
 }
 const UNDERLINE = marksPath([{ m: pencilUnderline(), at: 0 }], 1e9)
 
-// The raised centre button (#1535): starts a live round, or resumes the open
-// one (label Resume). It never shows a screen, so it never reads as selected.
-// Press: the disc springs down onto its ink ledge (a paper key, no shadow).
-// Resume: the amber edge breathes like Home's resume banner. Reduce motion
-// keeps the press as a dim and the edge still.
-const DISC = 56
-const LEDGE = 3
-// The disc and its ledge sit up half a ledge so the cream collar shows evenly above and below.
-const LIFT = LEDGE / 2
+// Play (#1535): the middle tab, level with the others, on a soft pressed-in
+// well (the paper system's latched key) so it reads as the main action without
+// standing out of the bar. Starts a live round, or resumes the open one (amber,
+// label Resume, the well's rim breathing like Home's resume banner). It never
+// shows a screen, so it never reads as selected. Press: the well deepens and
+// the icon sinks 1 dp. Reduce motion: no sink and a still rim.
+// Bar coordinates: y = 0 is the bar's top rule (the tab's content starts 8 dp
+// below it, the bar's paddingTop); the icon and label sit on the other tabs' lines.
+const PLAY_ICON_Y = 12.3
+const PLAY_LABEL_Y = 35.8
 function PlayTabButton(props: BottomTabBarButtonProps) {
   const { style } = props
   const active = useActiveRoundOnRoute()
@@ -322,19 +322,17 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
       return
     }
     breath.value = withRepeat(
-      withSequence(withTiming(0.4, { duration: 1500 }), withTiming(1, { duration: 1500 })),
+      withSequence(withTiming(0.35, { duration: 1500 }), withTiming(1, { duration: 1500 })),
       -1,
       false,
     )
     return () => cancelAnimation(breath)
   }, [active, reduceMotion, breath])
 
-  const discStyle = useAnimatedStyle(() =>
-    reduceMotion
-      ? { opacity: 1 - press.value * 0.2 }
-      : { transform: [{ translateY: press.value * (LEDGE - 1) }, { scale: 1 - press.value * 0.05 }] },
-  )
-  const edgeStyle = useAnimatedStyle(() => ({ opacity: breath.value }))
+  const tone = active ? P.warn : P.forest
+  const deepStyle = useAnimatedStyle(() => ({ opacity: press.value }))
+  const rimStyle = useAnimatedStyle(() => ({ opacity: breath.value }))
+  const sinkStyle = useAnimatedStyle(() => (reduceMotion ? {} : { transform: [{ translateY: press.value }] }))
 
   const onPress = () =>
     active
@@ -349,88 +347,35 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
       onPress={onPress}
       onPressIn={() => {
         haptic('press')
-        press.value = withSpring(1, { damping: 18, stiffness: 420 })
+        press.value = withTiming(1, { duration: 90 })
       }}
       onPressOut={() => {
-        press.value = withSpring(0, { damping: 12, stiffness: 300 })
+        press.value = withTiming(0, { duration: 180 })
       }}
       accessibilityRole="button"
       accessibilityLabel={
         active ? `Resume round at ${active.courseName}, hole ${active.currentHole}` : 'Play a round'
       }
-      style={[style, { alignItems: 'center' }]}
+      style={style}
     >
-      <View style={{ marginTop: -38, width: DISC + 8, height: DISC + 8 + LEDGE }}>
-        {/* Cream collar that cuts the disc out of the bar's top rule. */}
-        <View
-          style={{
-            position: 'absolute',
-            width: DISC + 8,
-            height: DISC + 8,
-            borderRadius: (DISC + 8) / 2,
-            backgroundColor: '#FBF8F1',
-            borderWidth: 1,
-            borderColor: P.ink,
-          }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            left: 4,
-            top: 4 + LEDGE - LIFT,
-            width: DISC,
-            height: DISC,
-            borderRadius: DISC / 2,
-            backgroundColor: P.forestEdge,
-          }}
-        />
+      <View pointerEvents="none" style={{ position: 'absolute', top: -8, left: 0, right: 0, height: 64, alignItems: 'center' }}>
+        {/* The well: a tint of the tab's colour with a fine rim; deepens while pressed. */}
+        <View style={{ position: 'absolute', top: 4, width: 66, height: 50, borderRadius: 6, overflow: 'hidden', backgroundColor: active ? 'rgba(166,106,31,0.10)' : 'rgba(31,61,44,0.08)' }}>
+          <Animated.View style={[{ flex: 1, backgroundColor: active ? 'rgba(166,106,31,0.10)' : 'rgba(31,61,44,0.08)' }, deepStyle]} />
+        </View>
         <Animated.View
           style={[
-            {
-              position: 'absolute',
-              left: 4,
-              top: 4 - LIFT,
-              width: DISC,
-              height: DISC,
-              borderRadius: DISC / 2,
-              backgroundColor: P.forest,
-              alignItems: 'center',
-              justifyContent: 'center',
-            },
-            discStyle,
+            { position: 'absolute', top: 4, width: 66, height: 50, borderRadius: 6, borderWidth: 1, borderColor: active ? 'rgba(166,106,31,0.45)' : 'rgba(31,61,44,0.22)' },
+            rimStyle,
           ]}
-        >
-          {active && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
-                  position: 'absolute',
-                  top: -1,
-                  left: -1,
-                  right: -1,
-                  bottom: -1,
-                  borderRadius: DISC / 2 + 1,
-                  borderWidth: 3,
-                  borderColor: P.warn,
-                },
-                edgeStyle,
-              ]}
-            />
-          )}
-          <MaterialCommunityIcons name={active ? 'play' : 'golf'} color="#F2EEE5" size={26} />
+        />
+        <Animated.View style={[{ position: 'absolute', top: PLAY_ICON_Y, alignItems: 'center' }, sinkStyle]}>
+          <MaterialCommunityIcons name={active ? 'play' : 'golf'} color={tone} size={ICON_SIZE} />
+        </Animated.View>
+        <Animated.View style={[{ position: 'absolute', top: PLAY_LABEL_Y }, sinkStyle]}>
+          <Text style={{ fontFamily: FONT.body, fontSize: 11, color: tone }}>{active ? 'Resume' : 'Play'}</Text>
         </Animated.View>
       </View>
-      <Text
-        style={{
-          fontFamily: FONT.body,
-          fontSize: 11,
-          color: active ? P.warn : P.forest,
-          marginTop: -6,
-        }}
-      >
-        {active ? 'Resume' : 'Play'}
-      </Text>
     </Pressable>
   )
 }

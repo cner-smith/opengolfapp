@@ -118,26 +118,24 @@ function TabLink({ tab: { to, label, icon, end } }: { tab: Tab }) {
   )
 }
 
-// The raised centre key (#1535): starts a live round, or resumes the open one
-// (label Resume). Press sinks the disc onto its ink ledge; Resume's amber edge
-// breathes like Home's resume banner (shell.css).
+// Play (#1535): the middle tab, level with the others, on a soft pressed-in
+// well (the paper system's latched key), the same as the app. Starts a live
+// round, or resumes the open one (amber, label Resume, the rim breathing like
+// Home's resume banner; shell.css). Never lit: it opens no page of its own.
 function PlayTab() {
   const active = useActiveRound().data ?? null
   return (
     <Link
       to={active ? `/rounds/${active.id}?view=map` : '/rounds/new?mode=live'}
       aria-label={active ? `Resume round at ${active.courseName}, hole ${active.currentHole}` : 'Play a round'}
-      className="shell-play flex flex-1 flex-col items-center"
-      style={{ paddingBottom: 10, minHeight: 58 }}
+      className={`shell-play flex flex-1 flex-col items-center justify-center${active ? ' is-resume' : ''}`}
+      style={{ gap: 3, paddingTop: 8, paddingBottom: 10, minHeight: 58, position: 'relative' }}
     >
-      <span className="shell-play-collar">
-        <span className="shell-play-ledge" />
-        <span className="shell-play-disc">
-          {active && <span className="shell-play-edge" />}
-          <MdiIcon path={active ? mdiPlay : mdiGolf} />
-        </span>
+      <span className="shell-play-well" aria-hidden="true" />
+      <span className="shell-play-face">
+        <MdiIcon path={active ? mdiPlay : mdiGolf} />
       </span>
-      <span style={{ fontSize: 11, fontWeight: 600, color: active ? '#A66A1F' : '#1F3D2C' }}>
+      <span className="shell-play-face" style={{ fontSize: 11, fontWeight: 500 }}>
         {active ? 'Resume' : 'Play'}
       </span>
     </Link>
