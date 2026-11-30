@@ -797,6 +797,27 @@ export type Database = {
           },
         ]
       }
+      shared_green_outlines: {
+        Row: {
+          hole_id: string
+          outline: string
+          players: number
+          updated_at: string
+        }
+        Insert: {
+          hole_id: string
+          outline: string
+          players: number
+          updated_at?: string
+        }
+        Update: {
+          hole_id?: string
+          outline?: string
+          players?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       shots: {
         Row: {
           aim_lat: number | null

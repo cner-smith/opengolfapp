@@ -28,6 +28,7 @@ import {
   type GeoPoint,
   type PinSheet,
   lidarCredit,
+  playersOutline,
 } from '@oga/core'
 import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
@@ -557,7 +558,15 @@ function Detail(
   const lines = lidar ? [shapeWords, ff ? falseFrontWords(ff, p.unit) : null] : []
   const source = [
     lidar ? lidarCredit(green.gridSource) ?? 'Lidar' : null,
-    green.mine ? 'your outline' : green.outlineSource === 'osm' ? 'OSM outline' : green.outlineSource === 'manual' ? 'Outline drawn by hand' : 'Traced outline',
+    green.mine
+      ? 'your outline'
+      : green.players != null
+        ? playersOutline(green.players)
+        : green.outlineSource === 'osm'
+          ? 'OSM outline'
+          : green.outlineSource === 'manual'
+            ? 'Outline drawn by hand'
+            : 'Traced outline',
     '1 pace = 1 yd',
   ]
     .filter(Boolean)

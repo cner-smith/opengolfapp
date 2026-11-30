@@ -18,6 +18,7 @@ import {
   type GeoPoint,
   type PinSheet,
   lidarCredit,
+  playersOutline,
 } from '@oga/core'
 import { Rocker } from '../../ui/Rocker'
 import { P } from '../map/PaperChrome'
@@ -151,7 +152,7 @@ export function GreenView(p: GreenViewProps) {
         {p.pin && sheet ? 'Drag the flag to set this round’s pin. ' : ''}
         {p.unit === 'meters' ? '1 pace ≈ 0.9 m' : '1 pace = 1 yd'}
         {green.lidar === 'ready' && green.gridSource ? ` · ${lidarCredit(green.gridSource)}` : ''}
-        {green.mine ? ' · your outline' : green.outlineSource === 'osm' ? ' · OSM outline' : ''}
+        {green.mine ? ' · your outline' : green.players != null ? ` · ${playersOutline(green.players)}` : green.outlineSource === 'osm' ? ' · OSM outline' : ''}
       </div>
       <button
         type="button"

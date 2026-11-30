@@ -12,7 +12,7 @@ import {
   type PlaneTilt,
   type SlopeField,
 } from '@oga/core'
-import { byteaBytes, getGreenGrid, getGreenOutlines, getMyGreenOutlines, type Database } from '@oga/supabase'
+import { byteaBytes, getGreenGrid, getGreenOutlines, getMyGreenOutlines, getSharedGreenOutlines, type Database } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
 
 const NOTE_SUSPECT = 'The slope survey may not match this green.'
@@ -35,12 +35,14 @@ export interface GreenSurvey {
 export interface GreenData {
   /** The green_maps hole id (a loop hole's front-nine hole): where a redraw is saved. */
   greenId: string
-  /** The outline shown: the player's own when they drew one (#1504), else ours. */
+  /** The outline shown: the player's own when they drew one (#1504), else the players' shared one (#1505), else ours. */
   outline: GeoPoint[]
   /** Our outline, drawn dashed under a redraw. */
   ours: GeoPoint[]
   /** The player drew `outline` themselves. */
   mine: boolean
+  /** How many players' drawings agree on `outline` when it's the shared one (#1505), else null. */
+  players: number | null
   /** When the survey was flown (YYYY-MM-DD), for the redraw panel. */
   flownOn: string | null
   /** Where the outline came from, for the source line. */
@@ -86,10 +88,22 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
       return data ?? []
     },
   })
+  // Players' shared outlines (#1505): shown to everyone who hasn't drawn their own.
+  const sharedQ = useQuery({
+    queryKey: ['shared-green-outlines', ids],
+    enabled: ids.length > 0,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await getSharedGreenOutlines(supabase, ids)
+      if (error) throw error
+      return data ?? []
+    },
+  })
   const hole = holes.find((h) => h.id === holeId)
   const row = hole ? outlines.data?.find((r) => r.hole_id === greenIdOf(hole)) : undefined
   const mineRow = row ? mineQ.data?.find((r) => r.hole_id === row.hole_id) : undefined
-  const wantGrid = row != null && greenGridWanted(row.grid_source, row.grid_flagged, mineRow != null)
+  const sharedRow = row && !mineRow ? sharedQ.data?.find((r) => r.hole_id === row.hole_id) : undefined
+  const wantGrid = row != null && greenGridWanted(row.grid_source, row.grid_flagged, mineRow != null || sharedRow != null)
   const grid = useQuery({
     queryKey: ['green-grid', row?.hole_id],
     enabled: wantGrid,
@@ -103,7 +117,11 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
 
   const ours = useMemo(() => decodeOutline(row?.outline), [row?.outline])
   const mine = useMemo(() => decodeOutline(mineRow?.outline), [mineRow?.outline])
-  const outline = mine ?? ours
+  const shared = useMemo(() => decodeOutline(sharedRow?.outline), [sharedRow?.outline])
+  const players = shared ? (sharedRow?.players ?? null) : null
+  // A player-drawn outline (theirs or the shared one) is judged afresh; ours was judged by the loader.
+  const drawn = mine ?? shared
+  const outline = drawn ?? ours
   const flagged = row?.grid_flagged ?? false
   const flagReason = row?.grid_flag_reason ?? null
 
@@ -111,10 +129,10 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
     const d = grid.data
     if (!wantGrid || !outline || !d?.grid || d.grid_lng0 == null || d.grid_lat0 == null) return { survey: null, note: null }
     try {
-      const s = greenSurvey(byteaBytes(d.grid), d.grid_lng0, d.grid_lat0, outline, mine ? { flagged, reason: flagReason } : null)
+      const s = greenSurvey(byteaBytes(d.grid), d.grid_lng0, d.grid_lat0, outline, drawn ? { flagged, reason: flagReason } : null)
       if ('hidden' in s) {
         if (s.hidden === 'too_large') return { survey: null, note: null }
-        return { survey: null, note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of your outline.' : NOTE_SUSPECT }
+        return { survey: null, note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of this outline.' : NOTE_SUSPECT }
       }
       const { grid: g, ...rest } = s
       return { survey: { lng0: d.grid_lng0, lat0: d.grid_lat0, g, ...rest }, note: null }
@@ -123,7 +141,7 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
       console.error('[green grid]', e)
       return { survey: null, note: null }
     }
-  }, [wantGrid, grid.data, outline, mine, flagged, flagReason])
+  }, [wantGrid, grid.data, outline, drawn, flagged, flagReason])
 
   const lidar: GreenData['lidar'] = !wantGrid ? 'none' : survey ? 'ready' : grid.isPending ? 'loading' : grid.isError ? 'error' : 'none'
   // Stable while nothing changes: the map overlay repaints on a new object.
@@ -135,15 +153,16 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
             outline,
             ours,
             mine: mine != null,
+            players,
             flownOn: row.grid_flown_on,
-            outlineSource: mine ? 'player' : row.outline_source,
+            outlineSource: mine ? 'player' : players != null ? 'players' : row.outline_source,
             lidar,
             gridSource: row.grid_source,
-            gridNote: note ?? (flagged && !mine ? NOTE_SUSPECT : null),
+            gridNote: note ?? (flagged && !drawn ? NOTE_SUSPECT : null),
             survey,
           }
         : null,
-    [row?.hole_id, row?.outline_source, row?.grid_source, row?.grid_flown_on, flagged, outline, ours, mine, lidar, survey, note],
+    [row?.hole_id, row?.outline_source, row?.grid_source, row?.grid_flown_on, flagged, outline, ours, mine, players, lidar, survey, note],
   )
   return { courseHasGreens: (outlines.data?.length ?? 0) > 0, green }
 }
