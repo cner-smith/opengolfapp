@@ -6,6 +6,7 @@ import { FONT } from '../../../lib/typography'
 import { P } from '../../paper/tokens'
 import { FlagSvg } from '../markers/FlagMarker'
 import type { PreparedGreen } from './greenData'
+import { PinToSand, SandOnPaper } from './Bunkers'
 
 // The green drawn for the mini key and the green view (#1381, design locked on
 // #1379): Plain fill, the Slope or Height picture, marks, contours, the flag
@@ -85,6 +86,7 @@ export function GreenDrawing({
   mini = false,
   dashed = false,
   rails = false,
+  pinToSand = false,
 }: {
   green: PreparedGreen
   frame: ScreenFrame
@@ -101,6 +103,8 @@ export function GreenDrawing({
   dashed?: boolean
   /** The flag is held: draw the rails to the edges (#1385). */
   rails?: boolean
+  /** C (#457): paces from the pin to each bunker. Never on the mini. */
+  pinToSand?: boolean
 }) {
   const { s, vx, vy } = layout
   const u = 1 / s
@@ -147,6 +151,7 @@ export function GreenDrawing({
   return (
     <View style={{ width, height }} pointerEvents="none">
       <Svg width={width} height={height} viewBox={`${r3(vx)} ${r3(vy)} ${r3(width / s)} ${r3(height / s)}`}>
+        {green.bunkers.length > 0 && <SandOnPaper frame={frame} bunkers={green.bunkers} u={u} mini={mini} />}
         <Path d={outline} fill={PLAIN} />
         {/* Not clipped to the outline: react-native-svg drops an Image inside a
             clipPath on Android. The picture is transparent off the green anyway. */}
@@ -180,6 +185,7 @@ export function GreenDrawing({
               </G>
             )
           })}
+        {pinToSand && !mini && pin && green.bunkers.length > 0 && <PinToSand frame={frame} bunkers={green.bunkers} pin={pin} u={u} />}
         {!mini && pinXY && sheet && <MarginBars frame={frame} pin={pinXY} sheet={sheet} u={u} />}
         {rails && !mini && pinXY && sheet && <Rails pin={pinXY} sheet={sheet} u={u} />}
       </Svg>
