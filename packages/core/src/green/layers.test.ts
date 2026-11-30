@@ -79,12 +79,17 @@ describe('greenLayersVisible', () => {
 describe('heatMapHideReason', () => {
   it('shows a green of ordinary tilt with no outline flag', () => {
     expect(heatMapHideReason(3.1, null)).toBeNull()
-    expect(heatMapHideReason(10, '')).toBeNull()
+    expect(heatMapHideReason(6, '')).toBeNull()
   })
 
-  it('shows a flagged outline unless it is too big (the middle band shows)', () => {
-    expect(heatMapHideReason(6.5, 'solidity,shade_edge,lidar_shade_overrun')).toBeNull()
+  it('shows an outline flagged only for shade or size-small (#1507: those graded mixed)', () => {
+    expect(heatMapHideReason(5.5, 'shade_edge,lidar_shade_overrun')).toBeNull()
     expect(heatMapHideReason(2, 'area_small')).toBeNull()
+  })
+
+  it('hides an outline flagged ragged or with a moved start (#1507: 0 of 19 graded right)', () => {
+    expect(heatMapHideReason(2, 'solidity,shade_edge')).toBe('outline doesn’t look like one green')
+    expect(heatMapHideReason(null, 'shade_edge, start_moved')).toBe('outline doesn’t look like one green')
   })
 
   it('hides an outline flagged far too big, whatever its tilt', () => {
@@ -92,7 +97,8 @@ describe('heatMapHideReason', () => {
     expect(heatMapHideReason(null, 'solidity, area_large')).toBe('outline far bigger than a green')
   })
 
-  it('hides a green that tilts more than 10%', () => {
+  it('hides a green that tilts more than 6% (#1507: 10 of 10 graded wrong or unclear)', () => {
+    expect(heatMapHideReason(6.04, null)).toBe('tilts 6.0%, steeper than a green')
     expect(heatMapHideReason(10.5, null)).toBe('tilts 10.5%, steeper than a green')
     expect(heatMapHideReason(14.26, 'start_moved')).toBe('tilts 14.3%, steeper than a green')
   })
@@ -106,9 +112,10 @@ describe('playerOutlineHideReason', () => {
   it('judges a player outline afresh when our outline was hidden as too big or too steep', () => {
     expect(playerOutlineHideReason(true, 'outline far bigger than a green', 4.2)).toBeNull()
     expect(playerOutlineHideReason(true, 'tilts 12.0%, steeper than a green', 3)).toBeNull()
+    expect(playerOutlineHideReason(true, 'outline doesn’t look like one green', 3)).toBeNull()
   })
 
-  it('still hides a player outline that tilts more than 10%', () => {
+  it('still hides a player outline that tilts more than 6%', () => {
     expect(playerOutlineHideReason(true, 'outline far bigger than a green', 11)).toBe('tilts 11.0%, steeper than a green')
     expect(playerOutlineHideReason(false, null, 10.5)).toBe('tilts 10.5%, steeper than a green')
   })
