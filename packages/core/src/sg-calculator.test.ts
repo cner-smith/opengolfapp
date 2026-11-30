@@ -79,6 +79,38 @@ describe('getShotCategory', () => {
   })
 })
 
+// #1541: a handicap between brackets blends the two neighbours by distance,
+// instead of snapping (a 12.4 was graded as a 15). Hand-worked from the tables.
+describe('getExpectedStrokes blends neighbouring brackets', () => {
+  it('putting 10 ft at 12.4 = 52% of the 10 row + 48% of the 15 row', () => {
+    // 1.56 + 0.48 × (1.65 − 1.56) = 1.6032
+    expect(getExpectedStrokes('putting', undefined, 10, 12.4)).toBeCloseTo(1.6032, 6)
+  })
+  it('approach 150 yd at 12.4', () => {
+    // 3.64 + 0.48 × (3.95 − 3.64) = 3.7888
+    expect(getExpectedStrokes('approach', 150, undefined, 12.4)).toBeCloseTo(3.7888, 6)
+  })
+  it('off the tee 400 yd at 12.4 matches the tee line at 12.4', () => {
+    // bracket 10: 2.38 + 0.41×0.75 + (0.0041 + 0.0025×0.75)×400 = 5.0775
+    // bracket 15: 2.38 + 0.41×1.00 + (0.0041 + 0.0025×1.00)×400 = 5.43
+    // 5.0775 + 0.48 × 0.3525 = 5.2467
+    expect(getExpectedStrokes('off_tee', 400, undefined, 12.4)).toBeCloseTo(5.2467, 6)
+  })
+  it('a bracket handicap reads its own row', () => {
+    expect(getExpectedStrokes('putting', undefined, 10, 10)).toBeCloseTo(1.56, 6)
+    expect(getExpectedStrokes('putting', undefined, 10, 15)).toBeCloseTo(1.65, 6)
+  })
+  it('is continuous across the old 12 → 15 snap', () => {
+    const a = getExpectedStrokes('putting', undefined, 10, 12.0)!
+    const b = getExpectedStrokes('putting', undefined, 10, 12.1)!
+    expect(b - a).toBeCloseTo(0.0018, 6) // 0.1 / 5 × 0.09
+  })
+  it('clamps plus handicaps to scratch and past 30 to 30', () => {
+    expect(getExpectedStrokes('putting', undefined, 10, -2)).toBeCloseTo(1.37, 6)
+    expect(getExpectedStrokes('putting', undefined, 10, 40)).toBeCloseTo(2.02, 6)
+  })
+})
+
 describe('getExpectedStrokes', () => {
   it('returns null when no distance is provided', () => {
     expect(getExpectedStrokes('putting', undefined, undefined, 10)).toBeNull()

@@ -3,9 +3,9 @@ import {
   APPROACH_BASELINES,
   AROUND_GREEN_BASELINES,
   PUTTING_BASELINES,
-  getHandicapBracket,
   interpolateBaseline,
   teeBaseline,
+  type HandicapBracket,
 } from './sg-baselines'
 import { haversineYards } from './units'
 import type { SGBreakdown, Shot } from './types'
@@ -127,13 +127,30 @@ export function ballReadout(args: {
   return { yards, puttFt: null, expected: expectedFromBall(yards, teeShot, handicap) }
 }
 
+// A handicap between two brackets blends their baselines by how far it sits
+// between them (#1541): a 12.4 is 52% the 10 row and 48% the 15 row. Snapping
+// graded a 12.4 as a 15 and moved every SG a whole bracket at 12.0 → 12.1.
 export function getExpectedStrokes(
   category: ShotCategory,
   distanceYards: number | undefined,
   distanceFt: number | undefined,
   handicap: number,
 ): number | null {
-  const bracket = getHandicapBracket(handicap)
+  const h = Math.min(30, Math.max(0, handicap))
+  const lo = Math.min(25, Math.floor(h / 5) * 5) as HandicapBracket
+  const w = (h - lo) / 5
+  const a = bracketExpected(category, distanceYards, distanceFt, lo)
+  if (w === 0 || a == null) return a
+  const b = bracketExpected(category, distanceYards, distanceFt, (lo + 5) as HandicapBracket)
+  return b == null ? null : a + w * (b - a)
+}
+
+function bracketExpected(
+  category: ShotCategory,
+  distanceYards: number | undefined,
+  distanceFt: number | undefined,
+  bracket: HandicapBracket,
+): number | null {
   if (category === 'putting' && distanceFt !== undefined) {
     return interpolateBaseline(PUTTING_BASELINES[bracket], distanceFt)
   }
