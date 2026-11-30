@@ -116,6 +116,11 @@ export function PrivacyPage() {
             the corner of the map.
           </P>
           <P>
+            <strong>Open-Meteo</strong> gives the wind during a round. It gets
+            where the round is, rounded to about a kilometre, and your
+            internet address; nothing from your account.
+          </P>
+          <P>
             <strong>Vercel</strong> (the website), <strong>Expo</strong> (app
             updates, which also see a random ID for your install),{' '}
             <strong>Cloudflare Turnstile</strong> (the bot check at sign-in),{' '}
@@ -189,7 +194,7 @@ export function PrivacyPage() {
         </div>
 
         <Footnote>
-          Last updated: 29 October 2026. If this page changes in a way that
+          Last updated: 30 November 2026. If this page changes in a way that
           matters, we'll say so at the top of it.
         </Footnote>
       </div>

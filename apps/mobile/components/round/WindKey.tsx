@@ -5,7 +5,7 @@
 // ("plays like" is not ours to say). Open-Meteo's terms ask for its credit.
 import { Text, View } from 'react-native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
-import { windArrowDeg, windSpeedText, type DistanceUnit, type WindHour } from '@oga/core'
+import { windArrowDeg, windGustText, windSpeedText, type DistanceUnit, type WindHour } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { MAP_KEY, P, R } from '../paper/tokens'
 
@@ -15,7 +15,7 @@ const BOX = RING + CHIP // room for the N to ride the rim inside the glass
 
 export function WindKey({ wind, heading, unit }: { wind: WindHour; heading: number; unit: DistanceUnit }) {
   const speed = windSpeedText(wind.speedKmh, unit)
-  const gust = wind.gustKmh != null && wind.gustKmh > wind.speedKmh + 3 ? windSpeedText(wind.gustKmh, unit) : null
+  const gust = windGustText(wind, unit)
   const north = (-heading * Math.PI) / 180
   return (
     <View

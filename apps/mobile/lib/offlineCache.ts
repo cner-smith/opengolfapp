@@ -22,6 +22,8 @@ export const offlineKeys = {
   /** Home's last recent-rounds read, shown when a cold start has no signal. */
   homeRounds: (userId: string) => `oga.homeRounds.${userId}`,
   homeProfile: (userId: string) => `oga.homeProfile.${userId}`,
+  /** A live round's Open-Meteo forecast (#462), ~600 B. */
+  wind: (userId: string, roundId: string) => `oga.wind.${userId}.${roundId}`,
 }
 
 // postgrest-js resolves a failed fetch in-band as status 0 with message
@@ -67,7 +69,7 @@ export async function dropRoundCaches(
   drop: (roundId: string) => boolean,
 ): Promise<void> {
   try {
-    const prefixes = [`oga.roundData.${userId}.`, `oga.holeShots.${userId}.`]
+    const prefixes = [`oga.roundData.${userId}.`, `oga.holeShots.${userId}.`, `oga.wind.${userId}.`]
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => {
       const prefix = prefixes.find((p) => k.startsWith(p))
       return prefix != null && drop(k.slice(prefix.length).split('.')[0] ?? '')
