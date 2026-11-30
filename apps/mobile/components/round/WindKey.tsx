@@ -64,8 +64,9 @@ export function WindKey({ wind, heading, unit }: { wind: WindHour; heading: numb
           </View>
         </View>
       </View>
-      <Text style={[TYPE.body, { fontSize: 8.5, color: '#F2EEE5', marginTop: 2, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 }]}>
-        Weather data by Open-Meteo.com
+      {/* Open-Meteo's wording, folded to the chip's width */}
+      <Text style={[TYPE.body, { fontSize: 8.5, lineHeight: 10, textAlign: 'right', color: '#F2EEE5', marginTop: 2, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 }]}>
+        {'Weather data by\nOpen-Meteo.com'}
       </Text>
     </View>
   )

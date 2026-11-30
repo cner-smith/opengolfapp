@@ -60,9 +60,11 @@ export function WindKey({ mapRef, wind }: { mapRef: MutableRefObject<mapboxgl.Ma
         href="https://open-meteo.com/"
         target="_blank"
         rel="noreferrer"
-        style={{ pointerEvents: 'auto', marginTop: 2, fontFamily: 'Epilogue, system-ui, sans-serif', fontSize: 9, color: '#F2EEE5', textShadow: '0 0 2px rgba(0,0,0,0.7)', textDecoration: 'none' }}
+        style={{ pointerEvents: 'auto', marginTop: 2, fontFamily: 'Epilogue, system-ui, sans-serif', fontSize: 9, lineHeight: 1.15, textAlign: 'right', color: '#F2EEE5', textShadow: '0 0 2px rgba(0,0,0,0.7)', textDecoration: 'none' }}
       >
-        Weather data by Open-Meteo.com
+        Weather data by
+        <br />
+        Open-Meteo.com
       </a>
     </div>
   )
