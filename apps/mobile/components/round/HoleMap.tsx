@@ -638,7 +638,7 @@ export function HoleMap({
     if (isAimPhase && tapToSetAim) onSetAim(c)
   }
 
-  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, onPlace: applyTap })
+  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, keepBall: isPlaceBallPhase ? ball : null, onPlace: applyTap })
   const mapGestures = useMemo(() => Gesture.Race(longPress, hold), [longPress, hold])
 
   return (
