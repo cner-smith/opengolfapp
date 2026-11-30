@@ -15,12 +15,13 @@
  * club's median sits on its rung and the 7-iron reads short and right.
  * Same SEED, same screens.
  *
- * Against the 15-bracket baseline (a 12.4) a clean ~225-yd drive gains about
- * 0.2, so off the tee comes down to about +1.5 a round through direction:
- * wide drives that find water or go out of bounds. Every club keeps a tight
- * distance spread (My Bag's two-in-three ranges); approach shots miss because
- * Sam misreads the yardage and takes the wrong club. A sharp short game and
- * putting make up the rest of a 12.4's ~+2.5.
+ * Against a 12.4's own baseline (blended between the 10 and 15 tables, #1541)
+ * a round at these differentials sits a little under even. Off the tee is the
+ * strength, about +0.5 a round, lost mostly through direction (wide drives that
+ * find water or go out of bounds). Every club keeps a tight distance spread (My
+ * Bag's two-in-three ranges); approach shots miss because Sam misreads the
+ * yardage and takes the wrong club, about −0.8. Short game and putting are
+ * about even.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@oga/supabase'
@@ -101,7 +102,7 @@ const ROUNDS: { daysAgo: number; course: string; approach: number }[] = [
 
 // Per-round targets for the other categories, near where this player lands
 // unpicked, and the differential each round aims at (its score on that tee).
-const TARGET = { offTee: 1.4, aroundGreen: 0.75, putting: 0.85 }
+const TARGET = { offTee: 0.5, aroundGreen: 0.0, putting: -0.1 }
 const DIFFERENTIALS = [
   13.4, 15.9, 12.2, 14.9, 16.5, 11.9, 12.9, 17.2, 14.4, 12.4, 15.2, 13.9, 12.6, 16.1, 14.2,
 ]
@@ -112,10 +113,10 @@ const ANNEAL_STEPS = 300_000
 const LEAK = -0.8
 // Per category over Last 10 and Last 15, strokes a round (approach is LEAK).
 const SPREAD = {
-  offTee: [1.25, 1.55],
-  aroundGreen: [0.62, 0.88],
-  putting: [0.72, 0.98],
-  total: [2.45, 2.85],
+  offTee: [0.35, 0.65],
+  aroundGreen: [-0.15, 0.15],
+  putting: [-0.25, 0.05],
+  total: [-0.6, -0.2],
 } as const
 // The 7-iron's average finish from the aim, yards: a little short and right.
 const SEVEN_IRON = { short: 6, right: 6 }
