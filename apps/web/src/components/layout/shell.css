@@ -53,56 +53,48 @@
   margin-top: 5px;
 }
 
-/* Play (#1535): a forest disc raised out of the tab bar in a cream collar,
-   sitting on a hard ink ledge like every paper key (no shadow). */
-.shell-play-collar {
-  position: relative;
-  display: block;
-  width: 64px;
-  height: 64px;
-  margin-top: -24px;
-  margin-bottom: 1px;
-  border-radius: 50%;
-  background: #fbf8f1;
-  border: 1px solid #d9d2bf;
+/* Play (#1535): the middle tab on a soft pressed-in well, the paper system's
+   latched key, like the app's. Forest; amber with a breathing rim for Resume.
+   Press deepens the well and sinks the face 1px. */
+.shell-play {
+  color: #1f3d2c;
 }
-.shell-play-ledge,
-.shell-play-disc {
+.shell-play.is-resume {
+  color: #a66a1f;
+}
+.shell-play-well {
   position: absolute;
-  left: 3px;
-  /* Up half a ledge so the collar shows evenly above the disc and below its ledge. */
-  top: 1.5px;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  top: 4px;
+  left: 50%;
+  width: 66px;
+  height: calc(100% - 8px);
+  max-height: 50px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: rgb(31 61 44 / 0.08);
+  border: 1px solid rgb(31 61 44 / 0.22);
+  transition: background-color 120ms ease-out;
 }
-.shell-play-ledge {
-  top: 4.5px;
-  background: #0c1a12;
+.shell-play.is-resume .shell-play-well {
+  background: rgb(166 106 31 / 0.1);
+  border-color: rgb(166 106 31 / 0.45);
 }
-.shell-play-disc {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #1f3d2c;
-  color: #f2eee5;
-  transition: opacity 120ms ease-out;
+.shell-play:active .shell-play-well {
+  background: rgb(31 61 44 / 0.16);
 }
-.shell-play:active .shell-play-disc {
-  opacity: 0.85;
+.shell-play.is-resume:active .shell-play-well {
+  background: rgb(166 106 31 / 0.2);
+}
+.shell-play-face {
+  position: relative;
+  display: inline-flex;
 }
 .shell-play:focus-visible {
   outline: none;
 }
-.shell-play:focus-visible .shell-play-collar {
+.shell-play:focus-visible .shell-play-well {
   outline: 2px solid #1c211c;
   outline-offset: 2px;
-}
-.shell-play-edge {
-  position: absolute;
-  inset: -1px;
-  border-radius: 50%;
-  border: 3px solid #a66a1f;
 }
 
 /* Sidebar Play key: Resume carries the same breathing amber edge. */
@@ -118,18 +110,23 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Press: the disc springs down onto its ledge and back with a little
-     overshoot; reduce motion keeps only the dim above. */
-  .shell-play-disc {
-    transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 120ms ease-out;
+  /* Press sinks the face 1px; reduce motion keeps only the deeper well above. */
+  .shell-play-face {
+    transition: transform 180ms ease-out;
   }
-  .shell-play:active .shell-play-disc {
-    opacity: 1;
-    transform: translateY(2px) scale(0.95);
-    transition-duration: 60ms;
-    transition-timing-function: ease-out;
+  .shell-play:active .shell-play-face {
+    transform: translateY(1px);
+    transition-duration: 90ms;
   }
-  .shell-play-edge,
+  /* Resume: the well's rim breathes (as the app's does); the sidebar key's edge too. */
+  .shell-play.is-resume .shell-play-well {
+    animation: shell-rim 3s ease-in-out infinite;
+  }
+  @keyframes shell-rim {
+    50% {
+      border-color: rgb(166 106 31 / 0.15);
+    }
+  }
   .shell-play-key-edge {
     animation: shell-breathe 3s ease-in-out infinite;
   }
