@@ -36,9 +36,9 @@ export function LandingPage() {
       </Finding>
       <Finding
         reverse
-        sentence="Over your last 15 rounds, off the tee gains you 1.6 strokes a round. Approach gives back 0.8."
+        sentence="Over your last 15 rounds, off the tee gains you 0.6 strokes a round. Approach gives back 0.8."
         src="/landing/stats.webp"
-        alt="Insights, Scoring, last 15 rounds against a 12-handicap: off the tee +1.56, approach −0.82, around the green +0.83, putting +1.00, with a round-by-round chart"
+        alt="Insights, Scoring, last 15 rounds against a 12-handicap: off the tee +0.58, approach −0.75, around the green −0.12, putting −0.02, with a round-by-round chart"
         caption="Insights, Scoring, last 15 rounds"
         tag={{ text: 'approach', left: 160, top: 384, width: 94 }}
         arrow={[228, 380, 226, 270]}
@@ -51,27 +51,27 @@ export function LandingPage() {
         percentages.
       </Finding>
       <Finding
-        sentence="Your 7-iron finishes about 7 yd short and 6 yd right."
+        sentence="Your 7-iron finishes about 5 yd short and 8 yd right."
         src="/landing/patterns.webp"
-        alt="Insights, Patterns, the 7-iron, 24 shots around the aim: two in three finish inside the solid ring, the average sits short and right of the aim flag"
-        caption="Insights, Patterns, 7-iron, 24 shots"
+        alt="Insights, Patterns, the 7-iron, 37 shots around the aim: two in three finish inside the solid ring, the average sits short and right of the aim flag"
+        caption="Insights, Patterns, 7-iron, 37 shots"
         tag={{ text: <>two in<br />three</>, left: 22, top: 420, width: 76 }}
         arrow={[78, 470, 148, 506]}
         to="/learn/course-management"
         linkLabel="Course management guide"
       >
         You set where you&apos;re aiming before each shot, and the next mark
-        is where the ball finished. Twenty-four 7-irons draw the spread: where
+        is where the ball finished. Thirty-seven 7-irons draw the spread: where
         two in three finish, where nearly all do, and what to do about it.{' '}
-        <em>Aim about 6 yd left and take a little more club.</em>
+        <em>Aim about 8 yd left and take a little more club.</em>
       </Finding>
       <Finding
         reverse
-        sentence="Your driver to your lob wedge, 226 to 87 yd, with every gap under 20 yd."
+        sentence="Your driver to your lob wedge, 224 to 87 yd, with every gap under 20 yd."
         src="/landing/bag.webp"
-        alt="My bag, 14 clubs: typical distance per club from driver 226 to lob wedge 87 yards, with the overlaps between neighbouring clubs shaded"
+        alt="My bag, 14 clubs: typical distance per club from driver 224 to lob wedge 87 yards, with the overlaps between neighbouring clubs shaded"
         caption="My bag, typical distance per club"
-        tag={{ text: 'share 8 yd', left: 40, top: 200, width: 104 }}
+        tag={{ text: 'share 7 yd', left: 40, top: 200, width: 104 }}
         arrow={[144, 224, 194, 236]}
         to="/learn/building-your-bag"
         linkLabel="Building your bag"
@@ -79,7 +79,7 @@ export function LandingPage() {
       >
         Each club&apos;s typical distance comes from where your shots finished,
         and the bag lines up from there. <em>Overlaps show too</em>: this
-        5-wood and 5-hybrid share 8 yd, so you know which one earns its
+        5-wood and 5-hybrid share 7 yd, so you know which one earns its
         place.
       </Finding>
       <Finding
@@ -95,7 +95,7 @@ export function LandingPage() {
         Your plan starts from your own numbers and your handicap, so{' '}
         <em>a 12 gets a 12&apos;s drills</em>, not a tour pro&apos;s. The
         first session, Iron contact and start line, opens with a 7-iron
-        calibration: on the course it averages 7 yd short of where you aim.
+        calibration: on the course it averages 5 yd short of where you aim.
       </Finding>
       <Free />
       <Negation />
@@ -138,7 +138,7 @@ function Hero() {
           <PhoneShot
             priority
             src="/landing/home.webp"
-            alt="Home after 15 rounds, handicap 12.4: Approach costs you 0.8 strokes a round; off the tee gains you 1.6"
+            alt="Home after 15 rounds, handicap 12.4: Approach costs you 0.8 strokes a round; off the tee gains you 0.6"
             tag={{ text: <>the one<br />sentence</>, left: 186, top: 24, width: 96 }}
             arrow={[262, 72, 262, 160]}
           />
