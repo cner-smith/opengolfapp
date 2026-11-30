@@ -23,25 +23,25 @@ export function LandingPage() {
       <Finding
         sentence="Mark the ball, set your aim, hit."
         src="/landing/round-map.webp"
-        alt="Bear Creek Golf Club, hole 9, par 4, 376 yards, scored 4: three marked shots up the fairway to a 3-foot putt that was made"
-        caption="Bear Creek, hole 9, after the round"
+        alt="Bear Creek Golf Club, hole 1, par 4, 342 yards, scored 4: a drive, a pitching wedge and a chip, then a 12-foot putt that was made"
+        caption="Bear Creek, hole 1, after the round"
         tag={{ text: <>the hole<br />draws itself</>, left: 14, top: 446, width: 112 }}
         arrow={[100, 442, 146, 380]}
       >
         On the course OGA follows your phone&apos;s GPS. Stand by the ball and
         mark it, set where you&apos;re aiming, and play. Each mark is where a
         shot was played from, so <em>the hole draws itself</em>: here a
-        376-yard par 4 in four, the last a 3-foot putt. Nothing is asked of you
+        342-yard par 4 in four, the last a 12-foot putt. Nothing is asked of you
         before the shot.
       </Finding>
       <Finding
         reverse
         sentence="Over your last 15 rounds, off the tee gains you 1.6 strokes a round. Approach gives back 0.8."
         src="/landing/stats.webp"
-        alt="Stats, last 15 rounds against a 12-handicap: off the tee +1.56, approach −0.82, around the green +0.83, putting +1.00, with a round-by-round chart"
-        caption="Stats, last 15 rounds"
-        tag={{ text: 'approach', left: 170, top: 366, width: 94 }}
-        arrow={[238, 362, 226, 266]}
+        alt="Insights, Scoring, last 15 rounds against a 12-handicap: off the tee +1.56, approach −0.82, around the green +0.83, putting +1.00, with a round-by-round chart"
+        caption="Insights, Scoring, last 15 rounds"
+        tag={{ text: 'approach', left: 160, top: 384, width: 94 }}
+        arrow={[228, 380, 226, 270]}
         to="/learn/strokes-gained"
         linkLabel="How strokes gained works"
       >
@@ -53,8 +53,8 @@ export function LandingPage() {
       <Finding
         sentence="Your 7-iron finishes about 7 yd short and 6 yd right."
         src="/landing/patterns.webp"
-        alt="Shot patterns for the 7-iron, 24 shots around the aim: two in three finish inside the solid ring, the average sits short and right of the aim flag"
-        caption="Shot patterns, 7-iron, 24 shots"
+        alt="Insights, Patterns, the 7-iron, 24 shots around the aim: two in three finish inside the solid ring, the average sits short and right of the aim flag"
+        caption="Insights, Patterns, 7-iron, 24 shots"
         tag={{ text: <>two in<br />three</>, left: 22, top: 420, width: 76 }}
         arrow={[78, 470, 148, 506]}
         to="/learn/course-management"
@@ -85,8 +85,8 @@ export function LandingPage() {
       <Finding
         sentence="Two sessions this week, built on your approach."
         src="/landing/practice.webp"
-        alt="Practice, week of Oct 21: two sessions, 125 minutes. The first, Iron contact and start line, 70 minutes, opens with a 7-iron calibration warm-up"
-        caption="Practice, week of Oct 21"
+        alt="Practice, this week: two sessions, 125 minutes. The first, Iron contact and start line, 70 minutes, opens with a 7-iron calibration warm-up"
+        caption="Practice, this week's plan"
         tag={{ text: 'your 7-iron', left: 158, top: 404, width: 112 }}
         arrow={[200, 400, 230, 350]}
         to="/learn/how-to-practice"
