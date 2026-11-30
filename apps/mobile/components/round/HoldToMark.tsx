@@ -14,12 +14,15 @@ import { View } from 'react-native'
 import type Mapbox from '@rnmapbox/maps'
 import { Gesture } from 'react-native-gesture-handler'
 import { haptic } from '../../lib/haptics'
+import { distanceYards } from '../../lib/maps'
 import type { LatLng } from './HoleMap.types'
 import type { MagnifierHandle } from './Magnifier'
 import { Marker } from './markers/Marker'
 
 const HOLD_MS = 400
 const BALL = 18
+// A hold that starts this close to the ball (its 44 pt grab disc) is a hold on the ball.
+const GRAB_DP = 22
 
 export interface HoldBallHandle {
   move: (x: number, y: number) => void
@@ -38,17 +41,21 @@ export const HoldBall = forwardRef<HoldBallHandle>(function HoldBall(_, ref) {
   )
 })
 
-export function useHoldToMark({ enabled, map, loupe, ball, draggingRef, onPlace }: {
+export function useHoldToMark({ enabled, map, loupe, ball, draggingRef, keepBall, onPlace }: {
   enabled: boolean
   map: RefObject<Mapbox.MapView | null>
   loupe: RefObject<MagnifierHandle | null>
   ball: RefObject<HoldBallHandle | null>
   /** Held true for the hold, so a GPS fix doesn't move the ball meanwhile. */
   draggingRef?: { current: boolean }
+  /** The ball a still hold on it leaves alone (Place ball only). */
+  keepBall?: LatLng | null
   onPlace: (at: LatLng) => void
 }) {
   const place = useRef(onPlace)
   place.current = onPlace
+  const keep = useRef(keepBall ?? null)
+  keep.current = keepBall ?? null
   const holding = useRef(false)
   const shown = useRef(false)
   const busy = useRef(false)
@@ -108,9 +115,23 @@ export function useHoldToMark({ enabled, map, loupe, ball, draggingRef, onPlace 
       .onEnd((e, success) => {
         stop()
         if (!success) return
-        void project(e.x, e.y).then((at) => {
-          if (at) place.current(at)
-        })
+        const b = keep.current
+        const x0 = e.x - e.translationX
+        const y0 = e.y - e.translationY
+        void Promise.all([project(e.x, e.y), b ? project(x0, y0) : null, b ? project(x0 + GRAB_DP, y0) : null]).then(
+          ([at, from, edge]) => {
+            if (!at) return
+            // A hold that starts on the ball drags it, as the marker's own drag does (#1111): the
+            // ball moves by the finger's travel, and a press without a move leaves it alone (still
+            // following GPS) rather than pinning it where the finger sat.
+            if (b && from && edge && distanceYards(b, from) <= distanceYards(from, edge)) {
+              if (distanceYards(from, at) < 0.5) return
+              place.current({ lat: b.lat + at.lat - from.lat, lng: b.lng + at.lng - from.lng })
+              return
+            }
+            place.current(at)
+          },
+        )
       })
   }, [enabled, map, loupe, ball, draggingRef])
 }
