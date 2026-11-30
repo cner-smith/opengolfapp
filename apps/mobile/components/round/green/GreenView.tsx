@@ -418,7 +418,8 @@ function GreenDetail(p: {
   const H = box?.h ?? 0
   const noOutline = p.loaded && !p.green
   const panel = { x: 10, y: 10, w: W - 20, h: noOutline ? 240 : H - 20 - insets.bottom }
-  const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - 340))
+  // Room under the green for the read and the checks; the bunker checks take two more rows.
+  const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - 340 - (p.green?.bunkers.length ? 76 : 0)))
   const gsq = { x: panel.x + (panel.w - G0) / 2, y: panel.y + 92 }
   // The key's rect in this view's coordinates.
   const fr = box ? { x: p.from.x - box.x, y: p.from.y - box.y, w: p.from.w, h: p.from.h } : p.from
