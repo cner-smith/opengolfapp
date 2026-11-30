@@ -45,8 +45,11 @@ export function greenLayersVisible(i: { held: boolean; view: 'plain' | 'slope' |
   }
 }
 
-/** Overall tilt past this is almost never a real green (#1503: 11 of 12 graded steep greens were bad outlines). */
-export const HIDE_TILT_PCT = 10
+/** Overall tilt past this is almost never a real green (#1503: 11 of 12 graded steep greens were bad outlines;
+ *  #1507's random 100: every green over 6% was wrong or unclear, and 5% starts hiding real ones). */
+export const HIDE_TILT_PCT = 6
+/** Outliner flags that were never a right green in #1507's random 100 (solidity 0/11, start_moved 0/8). */
+const BAD_SHAPE_FLAGS = ['solidity', 'start_moved']
 
 /**
  * Why a green's heat map stays hidden (#1503), or null to show it. The outline
@@ -55,12 +58,15 @@ export const HIDE_TILT_PCT = 10
  * (a comma list from the outliner).
  */
 export function heatMapHideReason(tiltPct: number | null, outlineFlagReason: string | null): string | null {
-  if (outlineFlagReason?.split(',').some((r) => r.trim() === 'area_large')) return AREA_REASON
+  const flags = outlineFlagReason?.split(',').map((r) => r.trim()) ?? []
+  if (flags.includes('area_large')) return AREA_REASON
   if (tiltPct != null && tiltPct > HIDE_TILT_PCT) return `tilts ${tiltPct.toFixed(1)}%, steeper than a green`
+  if (flags.some((f) => BAD_SHAPE_FLAGS.includes(f))) return SHAPE_REASON
   return null
 }
 
 const AREA_REASON = 'outline far bigger than a green'
+const SHAPE_REASON = 'outline doesn’t look like one green'
 
 /**
  * heatMapHideReason for a player's own outline (#1504): our rules judged our
@@ -70,7 +76,7 @@ const AREA_REASON = 'outline far bigger than a green'
  * heatMapHideReason's sentence (not outline_flag_reason's comma list).
  */
 export function playerOutlineHideReason(gridFlagged: boolean, gridFlagReason: string | null, tiltPct: number | null): string | null {
-  if (gridFlagged && gridFlagReason !== AREA_REASON && !gridFlagReason?.startsWith('tilts ')) return gridFlagReason ?? 'flagged'
+  if (gridFlagged && gridFlagReason !== AREA_REASON && gridFlagReason !== SHAPE_REASON && !gridFlagReason?.startsWith('tilts ')) return gridFlagReason ?? 'flagged'
   return heatMapHideReason(tiltPct, null)
 }
 
