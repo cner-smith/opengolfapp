@@ -11,10 +11,16 @@ name: Android Shot patterns — tabs, colour legend and filters
 - extendedWaitUntil:
     visible: "Around the aim"
     timeout: 30000
-- tapOn: "Colour by shape"
-- extendedWaitUntil:
-    visible: "Not recorded.*"
-    timeout: 5000
+- tapOn: "Shape"
+# The legend sits under the chart, below the fold since the All / Latest row moved the chart down.
+- scrollUntilVisible:
+    element: "Not recorded.*"
+    direction: DOWN
+    timeout: 10000
+- scrollUntilVisible:
+    element: "From the tee"
+    direction: UP
+    timeout: 10000
 - tapOn: "From the tee"
 # "hit from here" is SVG text inside the chart, which is hidden from the accessibility tree (the
 # chart reads as one image), so Maestro can't see it; the tee view's caption stands in for it.

@@ -52,6 +52,8 @@ onFlowComplete:
 - runFlow:
     file: subflows/net.yaml
     env: { NET: off }
+# The timeout above runs ~15 s with no touch on the app: the idle blackout is about due.
+- runFlow: subflows/stay-awake.yaml
 - runFlow:
     file: subflows/drag.yaml
     env: { X: "540", Y: "1430", DX: "0", DY: "-400" }

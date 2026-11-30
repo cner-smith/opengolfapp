@@ -43,10 +43,12 @@ onFlowComplete:
 - tapOn: "OK"
 - assertVisible: "OB\\?"
 
-# A shot marked offline queues locally.
+# A shot marked offline queues locally. The penalty's timeout ran ~15 s with no touch on the app,
+# so the idle blackout is about due.
 - runFlow:
     file: subflows/gps.yaml
     env: { LAT: "43.84858", LNG: "-87.73205" }
+- runFlow: subflows/stay-awake.yaml
 - runFlow: subflows/mark-and-aim.yaml
 
 # Save & next hole finishes or fails within ~20 s.
@@ -56,6 +58,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "Hole 2|Save failed"
     timeout: 25000
+- runFlow: subflows/stay-awake.yaml
 
 # End round fails within ~20 s and leaves the round open.
 - tapOn: "Round options"
@@ -71,6 +74,7 @@ onFlowComplete:
 - runFlow:
     file: subflows/net.yaml
     env: { NET: off }
+- runFlow: subflows/stay-awake.yaml
 - tapOn: "Round options"
 - tapOn: "End round early"
 - tapOn: "End round|Finish round"
