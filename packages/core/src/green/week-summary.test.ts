@@ -49,7 +49,7 @@ describe('greenWeekSummary', () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ green: kick(i + 1), userId: 'abcdef12-9999' }))
     const s = greenWeekSummary({ ...empty, drawings: [...many, { green: hef(1), userId: 'u2' }] })
     expect(s.text).toContain('Worth a look:')
-    expect(s.text).toContain('  Kickingbird: 10 greens redrawn this week')
+    expect(s.text).toContain('  Kickingbird: 10 outlines drawn this week')
     expect(s.text).toContain('  One account (abcdef12) drew 10 outlines')
     expect(s.text).not.toContain('Lake Hefner North: ')
   })

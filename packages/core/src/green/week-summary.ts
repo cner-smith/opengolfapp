@@ -71,7 +71,7 @@ export function greenWeekSummary(i: GreenWeekInput): { subject: string; text: st
 
   const busy: string[] = []
   for (const [course, n] of [...tally(i.drawings, (d) => d.green.course)].sort((a, b) => b[1] - a[1]))
-    if (n >= BUSY_COURSE_DRAWINGS) busy.push(`  ${course}: ${n} greens redrawn this week`)
+    if (n >= BUSY_COURSE_DRAWINGS) busy.push(`  ${course}: ${n} outlines drawn this week`)
   for (const [user, n] of tally(i.drawings, (d) => d.userId))
     if (n >= BUSY_ACCOUNT_DRAWINGS) busy.push(`  One account (${user.slice(0, 8)}) drew ${n} outlines`)
   if (busy.length) out.push('Worth a look:', ...busy, '')
