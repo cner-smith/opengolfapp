@@ -12,6 +12,7 @@ import {
   hachureTriangle,
   pinSheet,
   shapePhrase,
+  slopeKey,
   steepnessTerm,
   YARDS_TO_METERS,
   type DistanceUnit,
@@ -29,6 +30,7 @@ import { FLAG_OFFSET, makeFlagMarker } from '../map/markerFactories'
 import {
   HEIGHT_STOPS,
   paintGreen,
+  ramp,
   SLOPE_FULL_PCT,
   SLOPE_STOPS,
   type GreenData,
@@ -261,20 +263,48 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
   )
 }
 
+// The key for the picture: Slope is stepped, one band per steepness word on the
+// same 1 % edges as the readout (core slopeKey), as in the app; Height runs low
+// to high over this green's own relief. Measurements only.
 function Legend({ green, mode, unit }: { green: GreenData; mode: 'height' | 'slope'; unit: DistanceUnit }) {
+  if (mode === 'slope') {
+    return (
+      <span
+        role="img"
+        aria-label="Slope key: Flat under 1 percent, Gentle 1 to 2, Moderate 2 to 3, Steep 3 to 4, Severe 4 and up"
+        style={{ display: 'flex', border: `1px solid ${P.ink}`, height: 18, width: 260 }}
+      >
+        {slopeKey(SLOPE_FULL_PCT).map((b, i) => {
+          const [r, g, bl] = ramp(SLOPE_STOPS, b.t)
+          return (
+            <span
+              key={b.label}
+              title={b.term}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                ...sans,
+                fontSize: 10.5,
+                color: b.t >= 0.5 ? '#F2EEE5' : P.ink,
+                background: `rgb(${Math.round(r)},${Math.round(g)},${Math.round(bl)})`,
+                borderLeft: i ? `1px solid ${P.ink}` : undefined,
+              }}
+            >
+              {b.label}%
+            </span>
+          )
+        })}
+      </span>
+    )
+  }
   const relief = green.survey?.contours.reliefCm ?? 0
   return (
     <span style={{ ...sans, fontSize: 11, color: P.inkDim, display: 'flex', alignItems: 'center', gap: 6 }}>
-      {mode === 'height' ? 'Low' : 'Flat'}
-      <span
-        style={{
-          width: 90,
-          height: 6,
-          border: `1px solid ${P.ink}`,
-          background: `linear-gradient(90deg, ${(mode === 'height' ? HEIGHT_STOPS : SLOPE_STOPS).join(',')})`,
-        }}
-      />
-      {mode === 'height' ? `+${greenHeightWords(relief, unit)}` : `${SLOPE_FULL_PCT}%+`}
+      Low
+      <span style={{ width: 90, height: 6, border: `1px solid ${P.ink}`, background: `linear-gradient(90deg, ${HEIGHT_STOPS.join(',')})` }} />
+      +{greenHeightWords(relief, unit)}
     </span>
   )
 }

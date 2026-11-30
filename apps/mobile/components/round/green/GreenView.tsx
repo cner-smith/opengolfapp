@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
   type AnimatedStyle,
 } from 'react-native-reanimated'
-import Svg, { Line, Polyline } from 'react-native-svg'
+import Svg, { Defs, Line, LinearGradient, Polyline, Rect as SvgRect, Stop } from 'react-native-svg'
 import {
   bothEndsWords,
   falseFront,
@@ -22,7 +22,9 @@ import {
   greenLayersVisible,
   greenMiddle,
   pinSheet,
+  greenHeightWords,
   shapePhrase,
+  slopeKey,
   steepnessTerm,
   type DistanceUnit,
   type GeoPoint,
@@ -37,7 +39,7 @@ import { Primary } from '../../paper/Dock'
 import { Icon } from '../../paper/icons'
 import { MAP_KEY, P } from '../../paper/tokens'
 import { fitGreen, GreenDrawing, screenFrame, type ScreenFrame, type GreenMode } from './GreenDrawing'
-import { sendGreenReport, useGreenMaps, type PreparedGreen } from './greenData'
+import { keyColor, sendGreenReport, SLOPE_FULL_PCT, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
 
@@ -640,6 +642,7 @@ function Detail(
               <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
             </View>
             {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
+            {p.mode !== 'plain' && <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} />}
           </>
         ) : (
           <>
@@ -766,5 +769,43 @@ function Check({ label, on, onChange }: { label: string; on: boolean; onChange: 
       </View>
       <Text style={[TYPE.body, { fontSize: 14, color: P.ink }]}>{label}</Text>
     </Pressable>
+  )
+}
+
+// The key for the picture (#1535 follow-up): Slope is stepped, one band per
+// steepness word on the same 1 % edges as the readout above (core slopeKey);
+// Height runs low to high over this green's own relief. Measurements only.
+function PictureKey({ mode, reliefCm, unit }: { mode: GreenMode; reliefCm: number; unit: DistanceUnit }) {
+  if (mode === 'slope') {
+    return (
+      <View
+        style={{ marginTop: 10, flexDirection: 'row', borderWidth: 1, borderColor: P.ink, height: 18 }}
+        accessibilityLabel="Slope key: Flat under 1 percent, Gentle 1 to 2, Moderate 2 to 3, Steep 3 to 4, Severe 4 and up"
+      >
+        {slopeKey(SLOPE_FULL_PCT).map((b, i) => (
+          <View
+            key={b.label}
+            style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: keyColor('slope', b.t), borderLeftWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: P.ink }}
+          >
+            <Text style={[TYPE.body, { fontSize: 10.5, color: b.t >= 0.5 ? '#F2EEE5' : P.ink }]}>{b.label}%</Text>
+          </View>
+        ))}
+      </View>
+    )
+  }
+  const stops = [0, 0.2, 0.4, 0.6, 0.8, 1]
+  return (
+    <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityLabel={`Height key: low to ${greenHeightWords(reliefCm, unit)} higher`}>
+      <Small style={{ fontSize: 11 }}>Low</Small>
+      <Svg width={140} height={10}>
+        <Defs>
+          <LinearGradient id="greenHeightKey" x1="0" y1="0" x2="1" y2="0">
+            {stops.map((s) => <Stop key={s} offset={s} stopColor={keyColor('height', s)} />)}
+          </LinearGradient>
+        </Defs>
+        <SvgRect x={0.5} y={0.5} width={139} height={9} fill="url(#greenHeightKey)" stroke={P.ink} strokeWidth={1} />
+      </Svg>
+      <Small style={{ fontSize: 11 }}>+{greenHeightWords(reliefCm, unit)}</Small>
+    </View>
   )
 }

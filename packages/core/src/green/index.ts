@@ -17,6 +17,7 @@ export {
   falseFront,
   falseFrontWords,
   greenHeightWords,
+  slopeKey,
   steepnessTerm,
   type FalseFront,
   type SteepnessTerm,

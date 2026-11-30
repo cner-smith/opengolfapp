@@ -317,7 +317,7 @@ export function useGreenMaps(
 // steeper is navy. Height: the research ramp, navy low to pale yellow high,
 // stretched over each green's own relief.
 const SLOPE_STOPS = ['#EAF2DC', '#a2da37', '#44bf70', '#1e9c89', '#287d8e', '#32648e', '#1C2F52']
-const SLOPE_FULL_PCT = 5
+export const SLOPE_FULL_PCT = 5
 const HEIGHT_STOPS = ['#16325c', '#1f6f99', '#3fa79a', '#a9d48b', '#f4ee9c', '#fffbe8']
 /** The collar (outer 1 m) is drawn faded. */
 const COLLAR_ALPHA = 0.45
@@ -337,6 +337,13 @@ function lut(stops: string[]): Uint8Array {
 }
 const SLOPE_LUT = lut(SLOPE_STOPS)
 const HEIGHT_LUT = lut(HEIGHT_STOPS)
+
+/** A ramp's colour at t (0..1), for the view's key. */
+export function keyColor(kind: 'slope' | 'height', t: number): string {
+  const L = kind === 'slope' ? SLOPE_LUT : HEIGHT_LUT
+  const i = Math.round(Math.max(0, Math.min(1, t)) * 255) * 3
+  return `rgb(${L[i]},${L[i + 1]},${L[i + 2]})`
+}
 
 /** RGBA, UP pixels per cell, covering the cells' outer edges; bilinear over the inside cells only. */
 function raster(g: GreenGrid, field: SlopeField, kind: 'slope' | 'height'): { w: number; h: number; rgba: Uint8Array } {
