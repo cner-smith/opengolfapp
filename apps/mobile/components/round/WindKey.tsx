@@ -1,16 +1,22 @@
-// The wind on the live map (#462): a quiet glass key like the map's others,
-// an arrow pointing where the wind blows on the map as it's turned, the speed
-// and gusts. A measurement, never advice ("plays like" is not ours to say).
-// Open-Meteo's terms ask for its credit next to the readout.
+// The wind on the live map (#462): a quiet glass key like the map's others.
+// A small dial: the arrow points where the wind blows on the map as it's
+// turned, and a red N rides the rim where north is, so a turned map can't
+// mislead. The speed and gusts beside it. A measurement, never advice
+// ("plays like" is not ours to say). Open-Meteo's terms ask for its credit.
 import { Text, View } from 'react-native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { windArrowDeg, windSpeedText, type DistanceUnit, type WindHour } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { MAP_KEY, P, R } from '../paper/tokens'
 
+const RING = 28
+const CHIP = 11
+const BOX = RING + CHIP // room for the N to ride the rim inside the glass
+
 export function WindKey({ wind, heading, unit }: { wind: WindHour; heading: number; unit: DistanceUnit }) {
   const speed = windSpeedText(wind.speedKmh, unit)
   const gust = wind.gustKmh != null && wind.gustKmh > wind.speedKmh + 3 ? windSpeedText(wind.gustKmh, unit) : null
+  const north = (-heading * Math.PI) / 180
   return (
     <View
       pointerEvents="none"
@@ -22,21 +28,40 @@ export function WindKey({ wind, heading, unit }: { wind: WindHour; heading: numb
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 6,
-          paddingHorizontal: 9,
-          paddingVertical: 5,
+          gap: 2,
+          paddingLeft: 7,
+          paddingRight: 1,
           borderRadius: R,
           backgroundColor: MAP_KEY.face,
           borderWidth: 0.75,
           borderColor: MAP_KEY.edge,
         }}
       >
-        <View style={{ transform: [{ rotate: `${windArrowDeg(wind.fromDeg, heading)}deg` }] }}>
-          <MaterialCommunityIcons name="arrow-up" size={18} color={P.ink} />
-        </View>
         <View>
-          <Text style={[TYPE.bodyBold, { fontSize: 13, color: P.ink }]}>{speed}</Text>
-          {gust && <Text style={[TYPE.body, { fontSize: 10.5, color: P.inkDim }]}>gusts {gust}</Text>}
+          <Text style={[TYPE.bodyBold, { fontSize: 12, lineHeight: 14, color: P.ink }]}>{speed}</Text>
+          {gust && <Text style={[TYPE.body, { fontSize: 10, lineHeight: 12, color: P.inkDim }]}>gusts {gust.split(' ')[0]}</Text>}
+        </View>
+        <View style={{ width: BOX, height: BOX, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: RING, height: RING, borderRadius: RING / 2, borderWidth: 0.75, borderColor: P.inkDim, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ transform: [{ rotate: `${windArrowDeg(wind.fromDeg, heading)}deg` }] }}>
+              <MaterialCommunityIcons name="arrow-up" size={16} color={P.ink} />
+            </View>
+          </View>
+          <View
+            style={{
+              position: 'absolute',
+              left: BOX / 2 + (RING / 2) * Math.sin(north) - CHIP / 2,
+              top: BOX / 2 - (RING / 2) * Math.cos(north) - CHIP / 2,
+              width: CHIP,
+              height: CHIP,
+              borderRadius: CHIP / 2,
+              backgroundColor: P.neg,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={[TYPE.bodyBold, { fontSize: 7, lineHeight: 8, color: P.raised }]}>N</Text>
+          </View>
         </View>
       </View>
       <Text style={[TYPE.body, { fontSize: 8.5, color: '#F2EEE5', marginTop: 2, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 }]}>

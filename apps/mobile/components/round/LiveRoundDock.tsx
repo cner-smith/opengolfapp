@@ -860,7 +860,7 @@ function WheelRowView({
 
 // The map keys fade while idle (#1468). Waking is at once; falling asleep
 // eases out unless motion is reduced.
-function useKeysFade(up: boolean) {
+export function useKeysFade(up: boolean) {
   const reduceMotion = useReducedMotion()
   const fade = useSharedValue(1)
   useEffect(() => {

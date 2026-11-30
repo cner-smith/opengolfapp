@@ -209,6 +209,13 @@ export function HoleMap({
       : []
 
   const userGesturedRef = useRef(false)
+  const lastHeadingRef = useRef<number | null>(null)
+  const feedHeading = (deg: number) => {
+    const last = lastHeadingRef.current
+    if (last != null && Math.abs(((deg - last + 540) % 360) - 180) < 1) return
+    lastHeadingRef.current = deg
+    onHeading?.(deg)
+  }
   const cameraRef = useHoleCamera({
     center,
     ball,
@@ -672,7 +679,7 @@ export function HoleMap({
             const [lng, lat] = state.properties.center
             if (lng != null && lat != null) {
               settledCamRef.current = { lng, lat, heading: state.properties.heading }
-              onHeading?.(state.properties.heading)
+              feedHeading(state.properties.heading)
             }
             void measureLastShot()
             wayfinderFeed.current?.idle(state)
@@ -680,10 +687,12 @@ export function HoleMap({
             setIdleTick((t) => t + 1)
           }}
           // Subscribed only while needed (it fires every frame): the past
-          // round's callout, the aim view's gesture latch, and the wayfinder.
+          // round's callout, the aim view's gesture latch, the wayfinder, and
+          // the wind key's live heading (passed on only when it turns a degree).
           onCameraChanged={
             onCameraChanged || isAimPhase || wayfinderBottom != null
               ? (state) => {
+                  feedHeading(state.properties.heading)
                   if (state.gestures.isGestureActive) userGesturedRef.current = true
                   wayfinderFeed.current?.move(state)
                   clearTimeout(camStillTimer.current ?? undefined)
@@ -693,7 +702,9 @@ export function HoleMap({
                   }, 200)
                   onCameraChanged?.()
                 }
-              : undefined
+              : onHeading
+                ? (state) => feedHeading(state.properties.heading)
+                : undefined
           }
         >
           <Mapbox.Camera

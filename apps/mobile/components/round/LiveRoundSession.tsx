@@ -35,7 +35,7 @@ import { useShotActions } from './hole/useShotActions'
 import { useSummaryRows } from './hole/useSummaryRows'
 import { useGreenView } from './green/GreenView'
 import { HoleModals } from './hole/HoleModals'
-import { LiveRoundDock, RULER_SIDE_CLEAR } from './LiveRoundDock'
+import { LiveRoundDock, RULER_SIDE_CLEAR, useKeysFade } from './LiveRoundDock'
 import { BackOnlineTag, useBackOnlineTag } from './BackOnline'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { bothTouchProps, IdleBlackout, useIdleBlackout, useMapKeysIdle } from './IdleBlackout'
@@ -45,7 +45,7 @@ import { LiveRoundHeader, RoundOptionsMenu } from './LiveRoundHeader'
 import { APPR_RULER_FEET, TEE_RULER_YARDS, rulerValueAt } from './HoleMapOverlays'
 import { LiveRoundError } from './LiveRoundError'
 import { PuttDrop, PUTT_DROP_SHEET_DELAY_MS, ROLL_MS } from './markers/PuttDrop'
-import { useReducedMotion } from 'react-native-reanimated'
+import Animated, { useReducedMotion } from 'react-native-reanimated'
 import { P } from '../paper/tokens'
 
 const FEET_PER_YARD = 3
@@ -505,6 +505,7 @@ export default function LiveRoundSession({
     draggingRef: finalState.ballDraggingRef,
   })
   const keysIdle = useMapKeysIdle()
+  const windFade = useKeysFade(keysIdle.awake)
 
   // Android Back (#915): menu/pin/aim aren't Modals; runs before the router's listener (newest first).
   // Only while this screen is focused: the session stays mounted behind Home
@@ -732,9 +733,9 @@ export default function LiveRoundSession({
           onHeading={setMapHeading}
         />
         {wind && !isPastMode && (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 40, right: 10 }}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 40, right: 10 }, windFade]}>
             <WindKey wind={wind} heading={mapHeading} unit={unit} />
-          </View>
+          </Animated.View>
         )}
         {puttDrop && <PuttDrop from={puttDrop.from} to={puttDrop.to} onDone={endPuttDrop} />}
         <LiveRoundDock
