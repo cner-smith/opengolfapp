@@ -314,6 +314,7 @@ export function RoundMap({
     ball,
     greenMiddle: middle,
     unit: green.unit ?? 'yards',
+    held: green.held ?? false,
   })
 
   return (

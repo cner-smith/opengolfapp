@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties, type MutableRefObject } from 'react'
+import { useEffect, useRef, type CSSProperties, type MutableRefObject } from 'react'
 import { bunkerSpan, bunkerTagSpot, pinToBunkers, sandStipple, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
 import { mapboxgl } from '../../../lib/mapbox'
 import { P } from '../map/PaperChrome'
@@ -106,6 +106,7 @@ export function useBunkerLayers({
   ball,
   greenMiddle,
   unit,
+  held,
 }: {
   mapRef: MutableRefObject<mapboxgl.Map | null>
   mapLoaded: boolean
@@ -116,7 +117,12 @@ export function useBunkerLayers({
   ball: GeoPoint | null
   greenMiddle: GeoPoint | null
   unit: DistanceUnit
+  /** The green view's flag is held: hidden like the other green effects (#1385), back on release. */
+  held: boolean
 }) {
+  const heldRef = useRef(held)
+  heldRef.current = held
+  const markersRef = useRef<mapboxgl.Marker[]>([])
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded || !show || bunkers.length === 0) return
@@ -143,6 +149,7 @@ export function useBunkerLayers({
       layout: { 'line-join': 'round' },
       paint: { 'line-color': SAND, 'line-width': 1.8 },
     })
+    if (heldRef.current) for (const id of LAYERS) map.setLayoutProperty(id, 'visibility', 'none')
     return () => {
       // The map may be gone already (unmount removes it first).
       if (mapRef.current !== map) return
@@ -160,8 +167,22 @@ export function useBunkerLayers({
     const markers = bunkers.map((b) => {
       const { near, far } = bunkerSpan(from, b, unit)
       const { at, side } = bunkerTagSpot(from, greenMiddle, b)
-      return new mapboxgl.Marker({ element: makeTag(near, far), ...TAG_ANCHOR[side] }).setLngLat([at.lng, at.lat]).addTo(map)
+      const el = makeTag(near, far)
+      if (heldRef.current) el.style.visibility = 'hidden'
+      return new mapboxgl.Marker({ element: el, ...TAG_ANCHOR[side] }).setLngLat([at.lng, at.lat]).addTo(map)
     })
-    return () => markers.forEach((m) => m.remove())
+    markersRef.current = markers
+    return () => {
+      markers.forEach((m) => m.remove())
+      markersRef.current = []
+    }
   }, [mapRef, mapLoaded, show, bunkers, ballLat, ballLng, greenMiddle, unit])
+
+  // Hidden, not removed, so release shows them again without a redraw.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapLoaded) return
+    for (const id of LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', held ? 'none' : 'visible')
+    for (const m of markersRef.current) (m.getElement() as HTMLElement).style.visibility = held ? 'hidden' : ''
+  }, [mapRef, mapLoaded, held, show, bunkers])
 }
