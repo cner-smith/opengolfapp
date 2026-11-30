@@ -121,14 +121,12 @@ export function useHoldToMark({ enabled, map, loupe, ball, draggingRef, keepBall
         void Promise.all([project(e.x, e.y), b ? project(x0, y0) : null, b ? project(x0 + GRAB_DP, y0) : null]).then(
           ([at, from, edge]) => {
             if (!at) return
-            // A hold that starts on the ball drags it, as the marker's own drag does (#1111): the
-            // ball moves by the finger's travel, and a press without a move leaves it alone (still
-            // following GPS) rather than pinning it where the finger sat.
-            if (b && from && edge && distanceYards(b, from) <= distanceYards(from, edge)) {
-              if (distanceYards(from, at) < 0.5) return
-              place.current({ lat: b.lat + at.lat - from.lat, lng: b.lng + at.lng - from.lng })
-              return
-            }
+            // A hold that starts on the ball and doesn't move is a press without a move, as with the
+            // marker's own drag (#1111): the ball stays as it was (still following GPS) instead of
+            // being pinned where the finger sat. Any other hold places it under the finger, where
+            // the held ball was drawn.
+            const onBall = b && from && edge && distanceYards(b, from) <= distanceYards(from, edge)
+            if (onBall && distanceYards(from, at) < 0.5) return
             place.current(at)
           },
         )
