@@ -18,7 +18,7 @@ import {
   pointInPolygon,
   sleep,
 } from './util'
-import { buildOrientedHole, parseHoleFeatures, type HoleWay, type Pt } from './holes-fetcher'
+import { buildOrientedHole, parseHoleFeatures, writeGreenMaps, type HoleWay, type Pt } from './holes-fetcher'
 import {
   courseHasUserData,
   fetchCoursesForState,
@@ -320,6 +320,7 @@ async function fetchStateGeom(state: string): Promise<OverpassGeomElement[]> {
   relation["leisure"="golf_course"](${s},${w},${n},${e});
   way["golf"="hole"](${s},${w},${n},${e});
   way["golf"="green"](${s},${w},${n},${e});
+  relation["golf"="green"]["type"="multipolygon"](${s},${w},${n},${e});
   node["golf"="tee"](${s},${w},${n},${e});
   way["golf"="tee"](${s},${w},${n},${e});
 );
@@ -473,6 +474,10 @@ export async function crawlComplete(
       units.push(idxs)
     }
     const unitList = limit != null ? units.slice(0, limit) : units
+    // Green outlines for every course with OSM holes, in osm-holes' shape (#1399): keyed by
+    // course id (a dry run's new course has none yet, so its extId), written = holes this pass writes.
+    const greenHoles = new Map<string, OgaHoleGeo[]>()
+    const greenWritten = new Set<string>()
     for (const idxs of unitList) {
       // Canonical polygon = the one with the most holes (tiebreak: lowest osmId),
       // so identity is stable across runs.
@@ -596,6 +601,11 @@ export async function crawlComplete(
       if (suspicious) changes.push('⚠ odd hole count')
 
       if (dryRun) {
+        if (holes.length > 0) {
+          const key = existingCourse?.id ?? extId
+          greenHoles.set(key, holes)
+          if (willWriteHoles) greenWritten.add(key)
+        }
         console.log(`[dry] ${extId} "${name}"${city ? ` — ${city}` : ''}: ${changes.join('; ')}`)
         totalCourses++
         if (willWriteHoles) totalHoles += holes.length
@@ -616,6 +626,10 @@ export async function crawlComplete(
         await upsertHoleGeometry(courseId, holes)
         totalHoles += holes.length
       }
+      if (holes.length > 0) {
+        greenHoles.set(courseId, holes)
+        if (willWriteHoles) greenWritten.add(courseId)
+      }
       for (const c of [...siblings, ...toMerge]) {
         // Never fold a course a user has played — deleting its holes would
         // orphan their scorecards (and the FK aborts the whole run). Flag it.
@@ -630,6 +644,12 @@ export async function crawlComplete(
       // Live progress: one line per course that actually changed.
       if (changes.length) console.log(`[complete:${state}] ✓ ${name} — ${changes.join('; ')}`)
     }
+    const g = await writeGreenMaps(greenHoles, greenWritten, features, dryRun)
+    console.log(
+      `[complete:${state}]${dryRun ? ' [dry-run]' : ''} green_maps: ${g.holes} holes on ${greenHoles.size} courses — ` +
+        `${g.matched} with an outline (${g.flagged} flagged), ${g.noGreen} with none; ` +
+        `${g.keptOtherSource} keep a model/manual outline, ${g.unchanged} unchanged`,
+    )
     flushFlags() // crash-safe: persist after every state
     await sleep(OSM_DELAY_MS)
   }
