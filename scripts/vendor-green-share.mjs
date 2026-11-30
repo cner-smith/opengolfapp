@@ -7,7 +7,7 @@ import { addTsExt } from './vendor-transform.mjs'
 
 const SRC = 'packages/core/src'
 const VEN = 'supabase/functions/_shared/core'
-const ENTRIES = ['green/share.ts', 'green/codec.ts', 'green/frame.ts', 'green/slope.ts', 'green/polyline.ts']
+const ENTRIES = ['green/share.ts', 'green/week-summary.ts', 'green/codec.ts', 'green/frame.ts', 'green/slope.ts', 'green/polyline.ts']
 
 /** Every core file the entries reach through relative imports. */
 export function greenShareFiles() {
