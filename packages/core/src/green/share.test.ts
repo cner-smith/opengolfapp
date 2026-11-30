@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GeoPoint } from '../shot-dispersion-geo'
-import { meanEdgeGapM, outlineIoU, outlinesMatch, sharedGreenOutline, soloOutlineOk } from './share'
+import { meanEdgeGapM, outlineIoU, outlinesMatch, playersOutline, saneOutline, sharedGreenOutline, soloOutlineOk } from './share'
 
 // Rings built in metres about a point near Oklahoma City, then turned into lat/lng.
 const LAT0 = 35.5
@@ -85,8 +85,36 @@ describe('sharedGreenOutline', () => {
     const b = { ring: rect(60, 0, 20, 20), at: 5 }
     expect(sharedGreenOutline([b, a], ok)).toEqual({ ring: a.ring, players: 1 })
   })
+  it('never matches junk: two identical 10 km × 0.1 m slivers (1,000 m², too long) share nothing', () => {
+    const sliver = rect(0, 0, 10_000, 0.1)
+    expect(sharedGreenOutline([{ ring: sliver, at: 1 }, { ring: sliver, at: 2 }], ok)).toBeNull()
+  })
+  it('never matches two identical 2,000 m² drawings (too big for a green)', () => {
+    const big = rect(0, 0, 50, 40)
+    expect(sharedGreenOutline([{ ring: big, at: 1 }, { ring: big, at: 2 }], ok)).toBeNull()
+  })
   it('shares nothing when nothing matches and nothing passes', () => {
     expect(sharedGreenOutline([{ ring: rect(0, 0, 20, 20), at: 1 }], no)).toBeNull()
     expect(sharedGreenOutline([], ok)).toBeNull()
+  })
+})
+
+describe('saneOutline', () => {
+  it('passes a 20 × 25 m green; fails one longer than 100 m (101 × 5 m = 505 m²)', () => {
+    expect(saneOutline(rect(0, 0, 20, 25))).toBe(true)
+    expect(saneOutline(rect(0, 0, 101, 5))).toBe(false)
+  })
+})
+
+describe('outlineIoU on rings far apart', () => {
+  it('is 0 without rastering when the union is over 200 m wide', () => {
+    expect(outlineIoU(rect(0, 0, 20, 20), rect(5_000, 0, 20, 20))).toBe(0)
+  })
+})
+
+describe('playersOutline', () => {
+  it('names one player plainly and counts two or more', () => {
+    expect(playersOutline(1)).toBe('Player outline')
+    expect(playersOutline(3)).toBe('Player outline · 3 players')
   })
 })

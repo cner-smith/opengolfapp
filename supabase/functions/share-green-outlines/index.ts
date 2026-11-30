@@ -49,11 +49,22 @@ Deno.serve(async (req) => {
   // Every drawing, by green.
   const byHole = new Map<string, { ring: GeoPoint[]; at: number }[]>()
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from('player_green_outlines').select('hole_id, outline, updated_at').range(from, from + PAGE - 1)
+    const { data, error } = await db
+      .from('player_green_outlines')
+      .select('hole_id, outline, updated_at')
+      .order('hole_id')
+      .order('user_id')
+      .range(from, from + PAGE - 1)
     if (error) return json({ error: error.message }, 500)
     for (const r of data) {
+      let ring: GeoPoint[]
+      try {
+        ring = decodePolyline(r.outline)
+      } catch {
+        continue // one corrupt row never stops the run
+      }
       const list = byHole.get(r.hole_id) ?? []
-      list.push({ ring: decodePolyline(r.outline), at: Date.parse(r.updated_at) })
+      list.push({ ring, at: Date.parse(r.updated_at) })
       byHole.set(r.hole_id, list)
     }
     if (data.length < PAGE) break
@@ -92,8 +103,13 @@ Deno.serve(async (req) => {
 
   // Only changed greens are written, so updated_at says when a share was made or
   // changed (the Monday email, #1506, reads it).
-  const { data: old, error: oldErr } = await db.from('shared_green_outlines').select('hole_id, outline, players')
-  if (oldErr) return json({ error: oldErr.message }, 500)
+  const old: { hole_id: string; outline: string; players: number }[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from('shared_green_outlines').select('hole_id, outline, players').order('hole_id').range(from, from + PAGE - 1)
+    if (error) return json({ error: error.message }, 500)
+    old.push(...data)
+    if (data.length < PAGE) break
+  }
   const was = new Map(old.map((r) => [r.hole_id, `${r.players}|${r.outline}`]))
   const changed = rows.filter((r) => was.get(r.hole_id) !== `${r.players}|${r.outline}`)
   for (const part of chunks(changed)) {

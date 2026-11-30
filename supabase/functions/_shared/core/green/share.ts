@@ -14,6 +14,8 @@ export const MATCH_GAP_M = 1
 /** A green one player drew alone is shared only inside this size (#1375's sane range). */
 export const SOLO_MIN_M2 = 150
 export const SOLO_MAX_M2 = 1_500
+/** No green is longer than this; a longer drawing is junk and never matched (keeps the raster small). */
+export const MAX_EXTENT_M = 100
 
 const M_PER_DEG = (Math.PI / 180) * 6_371_000
 const IOU_CELL_M = 0.2
@@ -48,6 +50,8 @@ export function outlineIoU(a: GeoPoint[], b: GeoPoint[]): number {
   const x1 = Math.max(...all.map((p) => p[0]))
   const y0 = Math.min(...all.map((p) => p[1]))
   const y1 = Math.max(...all.map((p) => p[1]))
+  // Rings that can't overlap 0.85 when the union is this wide; skip the raster.
+  if (x1 - x0 > 2 * MAX_EXTENT_M || y1 - y0 > 2 * MAX_EXTENT_M) return 0
   let both = 0
   let either = 0
   // ponytail: plain raster, ~60k cells for a large green; fine for a cron over few drawings.
@@ -98,11 +102,19 @@ export function outlinesMatch(a: GeoPoint[], b: GeoPoint[]): boolean {
   return outlineIoU(a, b) >= MATCH_IOU || meanEdgeGapM(a, b) <= MATCH_GAP_M
 }
 
-/** A lone drawing is shared only if it's a sane green: one area, sane size, the pin inside, not too steep. */
-export function soloOutlineOk(ring: GeoPoint[], pin: GeoPoint | null, tiltPct: number | null): boolean {
-  if (!pin || outlineCrossesItself(ring) || !pointInRing(pin, ring)) return false
+/** Every drawing, matched or alone, must be one area of green size and no longer than a green. */
+export function saneOutline(ring: GeoPoint[]): boolean {
+  if (ring.length < 3 || outlineCrossesItself(ring)) return false
+  const [m] = toMetres(ring, ring)
+  const span = (k: 0 | 1) => Math.max(...m.map((p) => p[k])) - Math.min(...m.map((p) => p[k]))
+  if (span(0) > MAX_EXTENT_M || span(1) > MAX_EXTENT_M) return false
   const area = ringAreaM2(ring)
-  if (area < SOLO_MIN_M2 || area > SOLO_MAX_M2) return false
+  return area >= SOLO_MIN_M2 && area <= SOLO_MAX_M2
+}
+
+/** A lone drawing is shared only if it's a sane green with the pin inside, not too steep. */
+export function soloOutlineOk(ring: GeoPoint[], pin: GeoPoint | null, tiltPct: number | null): boolean {
+  if (!pin || !saneOutline(ring) || !pointInRing(pin, ring)) return false
   return tiltPct == null || tiltPct <= HIDE_TILT_PCT
 }
 
@@ -120,9 +132,10 @@ export interface PlayerDrawing {
  * best-matched drawing sits in the middle of the group anyway).
  */
 export function sharedGreenOutline(
-  drawings: PlayerDrawing[],
+  all: PlayerDrawing[],
   soloOk: (ring: GeoPoint[]) => boolean,
 ): { ring: GeoPoint[]; players: number } | null {
+  const drawings = all.filter((d) => saneOutline(d.ring))
   const matches = drawings.map((d, i) => drawings.filter((e, j) => j !== i && outlinesMatch(d.ring, e.ring)).length)
   let best = -1
   drawings.forEach((d, i) => {
