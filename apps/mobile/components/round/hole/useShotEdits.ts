@@ -3,14 +3,17 @@ import { Alert } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import type { User } from '@supabase/supabase-js'
 import { isPuttShot, projectShotMove, type LiveBallEvent } from '@oga/core'
-import { supabase, timeoutError } from '../../../lib/supabase'
+import { supabase, timeoutError, userMessage } from '../../../lib/supabase'
 import {
   deletePendingShotById,
   enqueueHoleScorePatch,
   logDiag,
+  mirrorLocalShot,
+  queueInsertedShot,
+  queuedAddPayload,
   removeLocalShotAndRenumber,
-  shiftLocalShotsAfter,
   setPendingShotOb,
+  upsertReviewedShot,
   type ShotPayload,
 } from '../../../lib/db'
 import { syncPendingShots } from '../../../lib/sync'
@@ -29,9 +32,9 @@ export interface UseShotEditsResult {
   // refresh the hole's shot state. Returns true on success, false (with an
   // alert already shown) on network/error.
   deleteShot: (shotId: string) => Promise<boolean>
-  // Online-first insert after an existing shot (#1114) via the insert_shot RPC,
-  // which renumbers the later shots and raises the hole score. Resolves after
-  // the hole's shots and score are refetched; false (alert shown) on failure.
+  // Insert after an existing shot (#1114), saved on the phone first so it works
+  // without signal: the sync replays it through the insert_shot RPC. Resolves
+  // once the shot is on screen; false (alert shown) if the phone couldn't save it.
   insertShot: (afterShotId: string, start: LatLng) => Promise<boolean>
   // Online-first single-shot reposition: recompute start coords (+
   // distance_to_target via projectShotMove) and write them directly.
@@ -59,6 +62,14 @@ export interface UseShotEditsResult {
   shotObs: boolean[]
 }
 
+function payloadId(raw: string): string | undefined {
+  try {
+    return (JSON.parse(raw) as ShotPayload).id
+  } catch {
+    return undefined
+  }
+}
+
 // Online-first edits to shots already logged on the current hole: delete,
 // move, and the OB toggle. Split out of useShotActions (#1015).
 export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): UseShotEditsResult {
@@ -66,6 +77,8 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
     currentHoleScore,
     setHoleScores,
     pendingForHole,
+    setPendingForHole,
+    setInsertsForHole,
     storedPin,
     roundPin,
     shots,
@@ -119,41 +132,48 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
     if (updatedHs) setHoleScores((prev) => prev.map((hs) => (hs.id === hsId ? { ...hs, ...updatedHs } : hs)))
   }
 
-  // One insert at a time (a double tap would add two shots), and a retry after
-  // a failure reuses the id: if the lost response had committed, insert_shot
-  // sees the row and changes nothing.
+  // One insert at a time: a double tap would add two shots.
   const insertInFlightRef = useRef(false)
-  const insertIdRef = useRef<{ afterShotId: string; id: string } | null>(null)
   async function insertShot(afterShotId: string, start: LatLng): Promise<boolean> {
-    if (insertInFlightRef.current) return false
+    if (!user || !currentHoleScore) return false
+    const after = shots.find((s) => s.id === afterShotId)
+    if (!after || insertInFlightRef.current) return false
     insertInFlightRef.current = true
-    if (insertIdRef.current?.afterShotId !== afterShotId) insertIdRef.current = { afterShotId, id: uuid.v4() }
     logDiag('insert_start')
     try {
-      // The shot it goes after needs a server row to be renumbered around.
-      if ((await syncPendingShots()).timedOut) throw timeoutError()
       const proj = projectShotMove({ newStart: start, pin: roundPin ?? storedPin ?? null, isPutt: false })
-      const { error } = await supabase.rpc('insert_shot', {
-        p_id: insertIdRef.current.id,
-        p_after_shot_id: afterShotId,
-        p_start_lat: start.lat,
-        p_start_lng: start.lng,
-        p_distance_to_target: proj.distanceToTarget ?? null,
-      })
-      if (error) throw error
-      insertIdRef.current = null
-      await shiftLocalShotsAfter(afterShotId, 1)
-      await data.refreshShots()
-      await refreshHoleScore()
-      logDiag('insert_ok')
+      // The new row carries only its start and distance to the pin, as
+      // insert_shot writes it: the player drags it into place, the review fills in the rest.
+      const payload = {
+        id: uuid.v4(),
+        hole_score_id: currentHoleScore.id,
+        user_id: user.id,
+        shot_number: after.number + 1,
+        start_lat: start.lat,
+        start_lng: start.lng,
+        distance_to_target: proj.distanceToTarget ?? null,
+      }
+      const localId = await queueInsertedShot(payload, afterShotId)
+      setPendingForHole((prev) => [
+        ...prev,
+        { local_id: localId, remote_id: null, status: 'pending', payload: JSON.stringify(payload), created_at: Date.now() },
+      ])
+      setInsertsForHole((prev) => [...prev, { id: payload.id, after: afterShotId }])
+      // A plain row is one stroke. Queued like every live score write (#226);
+      // the sync holds it until insert_shot (which adds the stroke too) has run.
+      const nextScore = currentHoleScore.score + 1
+      setHoleScores((prev) => prev.map((hs) => (hs.id === currentHoleScore.id ? { ...hs, score: nextScore } : hs)))
+      await enqueueHoleScorePatch(currentHoleScore, { score: nextScore })
+      syncPendingShots().catch(() => undefined)
+      // Not awaited: on course signal the read can take 15 s, and the shot is
+      // already on screen from the queue.
+      void data.refreshShots()
+      logDiag('insert_ok', { shotNumber: payload.shot_number })
       return true
     } catch (e) {
       if (__DEV__) console.warn('[hole/insertShot]', (e as Error)?.message)
       logDiag('insert_failed', { msg: e })
-      Alert.alert(
-        "Couldn't add a shot",
-        'Adding a shot needs a connection. Try again when you’re back online.',
-      )
+      Alert.alert("Couldn't add a shot", userMessage(e))
       return false
     } finally {
       insertInFlightRef.current = false
@@ -173,10 +193,22 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
       // If the RPC found nothing on the server (false), the shot never synced —
       // drop its local pending row so it actually disappears. Otherwise mirror
       // the RPC's delete + renumber onto the local queue copies.
-      if (deleted === false) await deletePendingShotById(shotId)
-      else await removeLocalShotAndRenumber(shotId)
+      if (deleted === false) {
+        await deletePendingShotById(shotId)
+        // The server never had the shot, so it won't re-tally: queue the score
+        // one lower, or the earlier queued score (with this stroke) drains.
+        if (currentHoleScore) {
+          // An OB row also carries its rowless penalty stroke: two, as delete_shot (0054).
+          const strokes = shotObs[shots.findIndex((s) => s.id === shotId)] ? 2 : 1
+          const nextScore = Math.max(0, currentHoleScore.score - strokes)
+          setHoleScores((prev) => prev.map((hs) => (hs.id === currentHoleScore.id ? { ...hs, score: nextScore } : hs)))
+          await enqueueHoleScorePatch(currentHoleScore, { score: nextScore })
+          syncPendingShots().catch(() => undefined)
+        }
+      } else await removeLocalShotAndRenumber(shotId)
       data.refreshShots()
-      await refreshHoleScore()
+      // Only the server's delete_shot changed its row; the read would undo the queued score above.
+      if (deleted !== false) await refreshHoleScore()
       return true
     } catch (e) {
       if (__DEV__) console.warn('[hole/deleteShot]', (e as Error)?.message)
@@ -202,6 +234,28 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
     if (!user) return false
     logDiag('move_start')
     try {
+      // A shot added on the phone whose insert_shot hasn't run moves on the
+      // phone, so Add then drag works without signal: the sync sends it from
+      // wherever it ends up. upsertReviewedShot re-queues it if it synced meanwhile.
+      const queuedAdd = await queuedAddPayload(shotId)
+      if (queuedAdd) {
+        const proj = projectShotMove({ newStart, pin: roundPin ?? storedPin ?? null, isPutt: isPuttShot(queuedAdd.lie_type ?? null) })
+        const moved: ShotPayload = {
+          ...queuedAdd,
+          start_lat: proj.startLat,
+          start_lng: proj.startLng,
+          ...(proj.distanceToTarget !== undefined && { distance_to_target: proj.distanceToTarget }),
+          ...(proj.puttDistanceFt !== undefined && { putt_distance_ft: proj.puttDistanceFt }),
+        }
+        await upsertReviewedShot(moved)
+        const json = JSON.stringify(moved)
+        setPendingForHole((prev) =>
+          prev.map((p) => (payloadId(p.payload) === shotId ? { ...p, payload: json } : p)),
+        )
+        syncPendingShots().catch(() => undefined)
+        logDiag('move_ok', { queuedAdd: true })
+        return true
+      }
       // Flush any not-yet-synced shots first (mirrors deleteShot) — the shot's
       // client-generated id is stable, so once flushed the update below hits
       // the real server row instead of matching 0 rows.
@@ -279,6 +333,9 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
         )
         return false
       }
+      // The local copy too: a later re-queue of its full payload (an unhole,
+      // the review's save) would otherwise send the old start back.
+      await mirrorLocalShot(shotId, updates).catch((e) => logDiag('move_mirror_failed', { msg: e }))
       logDiag('move_ok')
       // Awaited so a caller (Done → review, #1113) reads the moved start.
       await data.refreshShots()

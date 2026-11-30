@@ -13,6 +13,7 @@ import { PressableTouch } from '../../components/ui/PressableTouch'
 import { formatSG, isStaleEmptyRound, parseLocalDate, partialRoundLabel } from '@oga/core'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
+import { logReadError } from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
@@ -83,8 +84,7 @@ export default function RoundsList() {
     getRoundsList(supabase, user.id, 500).then(({ data, error }) => {
       if (!active) return
       if (error) {
-        // eslint-disable-next-line no-console
-        console.error('[rounds/getRecentRounds]', error.message)
+        logReadError('[rounds/getRecentRounds]', error)
         return
       }
       if (data) {

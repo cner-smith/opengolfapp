@@ -23,7 +23,7 @@ const pattern: CoachStep = {
 const green: CoachStep = {
   id: 'live.green',
   title: 'Green',
-  body: "The green turned to your line, with today's pin. Tap it for slope and height, and drag the flag to move the pin.",
+  body: "The green turned to your line, with today's pin. Tap it for slope and height, and drag the flag to move the pin. If the outline looks off, tap Look off? Fix it.",
 }
 const wheel: CoachStep = {
   id: 'live.wheel',
@@ -33,7 +33,7 @@ const wheel: CoachStep = {
 const recenter: CoachStep = {
   id: 'live.recenter',
   title: 'Ball on GPS',
-  body: 'Moves the ball back to where your phone is. Drag the ball on the map to fine-tune it.',
+  body: 'Moves the ball back to where your phone is and zooms in on you. Drag the ball on the map to fine-tune it.',
 }
 const voice: CoachStep = {
   id: 'live.voice',
@@ -49,7 +49,7 @@ export const LIVE_PLACE_STEPS: CoachStep[] = [
   {
     id: 'live.row.place',
     title: 'Mark your ball',
-    body: 'Stand at your ball and tap Mark my ball. On the green switches to putting; Finish hole opens the hole review.',
+    body: 'Stand at your ball and tap Mark my ball, or hold the map on your ball and let go. Near the pin, tap the map where your ball is. On the green switches to putting; Finish hole opens the hole review.',
   },
   recenter,
   green,
@@ -77,7 +77,7 @@ export const LIVE_PUTT_STEPS: CoachStep[] = [
   {
     id: 'live.row.putt',
     title: 'Putting',
-    body: 'Made it holes out and opens the hole review. Missed marks the next putt from where it stopped. Not on the green goes back to a normal shot.',
+    body: 'Made it holes out and opens the hole review. Missed marks the next putt from where it stopped. Not on the green goes back to a normal shot. Tapped Made it by mistake? Switch it off in the review to keep putting.',
   },
   hero,
   card,
@@ -98,8 +98,13 @@ export const PAST_STEPS: CoachStep[] = [
   },
   {
     id: 'past.modes',
-    title: 'Ball · Aim · Pin',
-    body: 'Pick what a tap on the map moves: the shot, where you aimed it, or the flag.',
+    title: 'What a tap moves',
+    body: 'Pick what a tap on the map moves: the shot, where you aimed it, or the flag. With a green map, move the flag in the green view.',
+  },
+  {
+    id: 'past.green',
+    title: 'Green',
+    body: 'The green with the pin. Tap it for slope and height, or drag the flag to move the pin. If the outline looks off, tap Look off? Fix it.',
   },
   {
     id: 'past.footer',
@@ -116,6 +121,11 @@ export const PAST_CARD_STEPS: CoachStep[] = [
     id: 'past.totals',
     title: 'Score and strokes gained',
     body: 'Your score against par, and strokes gained against golfers of your handicap — then where they came from: off the tee, approach, around the green, putting.',
+  },
+  {
+    id: 'past.fix',
+    title: 'Greens to fix',
+    body: 'Greens you said looked off during the round. Redraw one here in about 30 seconds.',
   },
   {
     id: 'past.card',

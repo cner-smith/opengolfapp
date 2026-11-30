@@ -19,6 +19,9 @@ export const offlineKeys = {
     `oga.holeShots.${userId}.${roundId}.${holeScoreId}`,
   /** The last course's green_maps rows (#1381): outlines + bytea grids, ~50 KB. */
   greenMaps: (userId: string) => `oga.greenMaps.${userId}`,
+  /** Home's last recent-rounds read, shown when a cold start has no signal. */
+  homeRounds: (userId: string) => `oga.homeRounds.${userId}`,
+  homeProfile: (userId: string) => `oga.homeProfile.${userId}`,
 }
 
 // postgrest-js resolves a failed fetch in-band as status 0 with message
@@ -29,6 +32,15 @@ export function isNetworkFailure(err: unknown, status?: number): boolean {
   if (status === 0) return true
   const message = (err as { message?: unknown } | null)?.message
   return typeof message === 'string' && /Network request (failed|timed out)|^AbortError/.test(message)
+}
+
+// No signal is normal on course: a dropped read warns, so dev LogBox doesn't
+// cover the screen; anything else is a real error.
+export function logReadError(tag: string, err: { message: string }, status?: number): void {
+  /* eslint-disable no-console -- dev diagnostic; mobile has no logger or toast primitive */
+  if (isNetworkFailure(err, status)) console.warn(tag, err.message)
+  else console.error(tag, err.message)
+  /* eslint-enable no-console */
 }
 
 export async function readCache<T>(key: string): Promise<T | null> {

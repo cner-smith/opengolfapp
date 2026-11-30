@@ -13,8 +13,7 @@ const TITLES: [string, string][] = [
   ['/rounds/new', 'New round'],
   ['/rounds/import', 'Import'],
   ['/rounds', 'Rounds'],
-  ['/stats', 'Stats'],
-  ['/patterns', 'Patterns'],
+  ['/insights', 'Insights'],
   ['/practice/drills', 'Drills'],
   ['/practice', 'Practice'],
   ['/learn', 'Learn'],
@@ -180,7 +179,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               OpenStreetMap
             </a>{' '}
-            contributors (ODbL)
+            contributors (ODbL).{' '}
+            <Link to="/data-sources" style={{ textDecoration: 'underline' }}>
+              All data sources
+            </Link>
           </footer>
           {/* Clears the fixed bottom tab bar (mobile only). */}
           <div

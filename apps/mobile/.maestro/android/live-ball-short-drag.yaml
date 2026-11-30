@@ -18,7 +18,7 @@ onFlowComplete:
 - runFlow:
     file: subflows/start-round.yaml
     env: { MODE: "Just track my round" }
-# Recentering frames the ball mid-map, about 5.4 px a yard.
+# Recentering frames the ball mid-map, about 22 px a yard since the GPS key zooms in (#1525).
 - tapOn: "Put the ball on my GPS spot"
 - copyTextFrom: ".* yd to the pin"
 - evalScript: ${output.atTee = maestro.copiedText}
@@ -36,5 +36,5 @@ onFlowComplete:
 - evalScript: ${output.before = maestro.copiedText}
 - runFlow:
     file: subflows/drag.yaml
-    env: { X: "540", Y: "1432", DX: "0", DY: "-11" }
+    env: { X: "540", Y: "1432", DX: "0", DY: "-45" }
 - assertNotVisible: ${output.before}

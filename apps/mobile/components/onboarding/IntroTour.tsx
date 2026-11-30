@@ -23,7 +23,7 @@ const CARDS = [
   },
   {
     title: 'On the course, keep it light',
-    body: 'Before the shot: aim, then drop your ball. Details like club and lie come later, in a quick end-of-hole summary — always optional.',
+    body: 'At each shot: mark your ball, then set your aim — or just let GPS follow you. Details like club and lie come later, in a quick end-of-hole summary — always optional.',
   },
   {
     title: "Then see where you're losing strokes",

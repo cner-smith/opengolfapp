@@ -1,4 +1,4 @@
-export { decodeGreenGrid, encodeGreenGrid, GREEN_CELL_M, type GreenGrid } from './codec'
+export { decodeGreenGrid, encodeGreenGrid, GREEN_CELL_M, greenGridCells, type GreenGrid } from './codec'
 export { decodePolyline, encodePolyline } from './polyline'
 export { pinSheet, type PinSheet } from './pin-sheet'
 export {
@@ -22,8 +22,36 @@ export {
   type SteepnessTerm,
 } from './words'
 export { greenShape, shapePhrase, type GreenShape } from './shape'
-export { greenApproach, greenFrame, greenMiddle, gridCorners, gridPointGeo, type GreenFrame } from './frame'
+export {
+  clipGreenGrid,
+  decodeOutline,
+  fitRing,
+  greenApproach,
+  greenFrame,
+  greenIdleOrder,
+  greenMiddle,
+  gridCorners,
+  gridPointGeo,
+  MAX_OUTLINE_AREA_M2,
+  MIN_OUTLINE_COVERAGE,
+  MIN_OUTLINE_POINTS,
+  outlineCoverage,
+  redrawStatus,
+  type GreenFrame,
+  type RedrawStatus,
+} from './frame'
 export { greenContours, type GreenContours, type GreenPoint } from './contours'
 export { paceLines } from './pace-lines'
 export { ellipsePoint, nearestTurn, viewPoint, wayfinder, WAYFINDER_MIN_ZOOM, type MapCamera, type ScreenBox, type Wayfinder, type WayfinderEllipse } from './wayfinder'
-export { greenLayersVisible, type GreenLayers } from './layers'
+export {
+  greenGridWanted,
+  greenLayersVisible,
+  greenSurvey,
+  heatMapHideReason,
+  HIDE_TILT_PCT,
+  MAX_GREEN_GRID_CELLS,
+  playerOutlineHideReason,
+  playerOutlineSurvey,
+  type GreenLayers,
+  type GreenSurveyRead,
+} from './layers'

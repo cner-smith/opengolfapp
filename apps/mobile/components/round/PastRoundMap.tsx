@@ -17,22 +17,22 @@ import {
   shotLegReadout,
   summarizeShotStep,
   holeTeeBox,
+  PUTTING_RADIUS_YARDS,
   type DistanceUnit,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { distanceYards } from '../../lib/maps'
-import { Icon } from '../paper/icons'
 import { MARGIN, P } from '../paper/tokens'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { HoleMap, type LatLng } from './HoleMap'
 import type { HoleMapPhase, PastCrumbs, PlateSide } from './HoleMap.types'
-import { PUTTING_RADIUS_YARDS } from './hole/types'
-import { Em, NoPinVoice, Primary, Secondary, SmallKey, Voice } from '../paper/Dock'
-import { ButtonRow, ModeRocker, PastFooter, ShotStepperRow } from './past/PastFooter'
+import { ModeRocker, PastControls } from './past/PastFooter'
 import { CoachTarget } from '../help/CoachMarks'
 import { PastHoleBlock, type HoleResult } from './past/PastHoleBlock'
 import { ShotCallout, type Projector } from './past/ShotCallout'
+import { useGreenView } from './green/GreenView'
+import { useAuth } from '../../hooks/useAuth'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
 type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
@@ -295,7 +295,7 @@ export function PastRoundMap({
   // review stepper walks this list; an un-placed trailing draft (while
   // adding) is excluded so "Shot N of M" counts only real shots.
   const placedReal = useMemo(
-    () => placed.map((s, i) => ({ s, i })).filter((x) => x.s.start != null),
+    () => placed.flatMap((s, i) => (s.start ? [{ s, i, start: s.start }] : [])),
     [placed],
   )
   const activePos = placedReal.findIndex((x) => x.i === activeIdx)
@@ -724,7 +724,7 @@ export function PastRoundMap({
         club: clubOf(s.id),
         plate: plateSides[ci],
       })),
-      path: placedReal.map((x) => x.s.start!),
+      path: placedReal.map((x) => x.start),
       segment: active?.start && segEnd ? [active.start, segEnd] : null,
       selectedN: active?.start ? active.shotNumber : null,
       onSelect: selectCrumbs ? (ci) => others[ci] && setActiveIdx(others[ci].i) : undefined,
@@ -771,7 +771,34 @@ export function PastRoundMap({
 
   const n = active?.shotNumber ?? 1
 
-  const wayfinderClear = completed ? 36 : ROCKER_BOTTOM + 51
+  // The green view (#1504 follow-up, owner pick A): the live round's key, view
+  // and map layers. On a course with green maps it replaces the rocker's Pin.
+  const { offline } = useAuth()
+  const green = useGreenView({
+    courseId: holes[0]?.course_id,
+    holes,
+    hole: currentHole,
+    holeNumber,
+    roundId,
+    askWhen: false,
+    pin: effectivePin,
+    ball: active?.start ?? null,
+    previousShots: placedReal.slice(0, Math.max(0, activePos)).map((x) => x.start),
+    tee,
+    userId,
+    offline,
+    unit,
+    pinPlacementOpen: mode === 'PIN',
+    onSetPin: handleSetPin,
+    onStartPinPlacement: () => setMode('PIN'),
+    onCancelPinPlacement: () => setMode('PLACE_BALL'),
+  })
+  // Bottom-left over the map: the rocker while logging, the green key above it.
+  const keyBottom = completed ? ROCKER_BOTTOM : ROCKER_BOTTOM + 47 + 8
+  const cornerH = green.hasGreens ? keyBottom + 103 : ROCKER_BOTTOM + 47
+  const cornerW = green.hasGreens ? 124 : 186
+
+  const wayfinderClear = completed && !green.hasGreens ? 36 : cornerH + 4
 
   return (
     <View style={{ flex: 1, backgroundColor: P.chrome }}>
@@ -806,7 +833,7 @@ export function PastRoundMap({
           onCameraChanged={onCameraChanged}
           // REVIEW is always flat top-down (PLACE_BALL) so the selected marker
           // drags; LOGGING follows the Ball/Aim/Pin rocker.
-          phase={completed ? 'PLACE_BALL' : mode}
+          phase={completed && mode !== 'PIN' ? 'PLACE_BALL' : mode}
           // Review: tap-to-place only while adding a new shot (otherwise
           // drag-only so stray taps don't move the selected shot). Logging:
           // always tap-to-place.
@@ -829,6 +856,7 @@ export function PastRoundMap({
           arcWidthYards={0}
           circleRadiusYards={0}
           handicap={handicap}
+          greenLayers={green.mapLayers}
         />
         {callout && active?.start && mode !== 'PIN' && (
           <ShotCallout
@@ -841,7 +869,7 @@ export function PastRoundMap({
             crumbCount={pastCrumbs.crumbs.length}
             plateWidths={plateWidths}
             onPlates={onPlates}
-            avoidCorner={completed ? undefined : { w: MARGIN + 186 + 4, h: ROCKER_BOTTOM + 47 + 4 }}
+            avoidCorner={completed && !green.hasGreens ? undefined : { w: MARGIN + cornerW + 4, h: cornerH + 4 }}
             value={callout.value}
             unit={callout.unit}
             sub={callout.sub}
@@ -851,110 +879,36 @@ export function PastRoundMap({
           // Bottom-left over the map, lifted clear of the Mapbox logo (ToS).
           <View style={{ position: 'absolute', left: MARGIN, bottom: ROCKER_BOTTOM }}>
             <CoachTarget id="past.modes">
-              <ModeRocker value={mode} onChange={setMode} aimDisabled={!active?.start} />
+              <ModeRocker value={mode} onChange={setMode} aimDisabled={!active?.start} noPin={green.hasGreens} />
             </CoachTarget>
           </View>
         )}
+        {green.hasGreens && <View style={{ position: 'absolute', left: MARGIN, bottom: keyBottom }}><CoachTarget id="past.green">{green.key}</CoachTarget></View>}
       </View>
 
-      <CoachTarget id="past.footer">
-      <PastFooter>
-        {!completed ? (
-          /* ───────── LOGGING (§19.4) ───────── */
-          <>
-            {mode === 'PIN' ? (
-              <Voice
-                trailing={
-                  <SmallKey label="Cancel" a11y="Cancel pin placement" onPress={() => setMode('PLACE_BALL')} />
-                }
-              >
-                <Em>Where’s the flag?</Em> Tap it on the map.
-              </Voice>
-            ) : !effectivePin ? (
-              <NoPinVoice onPress={() => setMode('PIN')} />
-            ) : mode === 'SET_AIM' ? (
-              <Voice>
-                <Em>Tap where you aimed shot {n}.</Em>
-              </Voice>
-            ) : !active?.start ? (
-              startedCount === 0 ? (
-                <Voice>
-                  <Em>Tap the map where you hit shot {n}.</Em>
-                </Voice>
-              ) : (
-                <Voice>
-                  Shot {n - 1} is on the map. <Em>Tap where you hit shot {n}.</Em>
-                </Voice>
-              )
-            ) : (
-              <Voice>
-                {/* The primary below says "Add shot N+1"; repeating it here
-                    orphaned the number onto a second line. */}
-                Shot {n} is on the map. <Em>Drag to fine-tune.</Em>
-              </Voice>
-            )}
-            <ButtonRow>
-              <Secondary
-                // Broken on purpose: at maxWidth 120 it wrapped as "Remove shot / 1".
-                label={`Remove\nshot ${n}`}
-                a11y="Remove this shot"
-                onPress={handleRemoveShot}
-                disabled={!active?.start && placed.length <= 1}
-              />
-              <Primary
-                plus
-                label={`Add shot ${n + 1}`}
-                a11y="Add another shot"
-                onPress={handleAddShot}
-                disabled={!active?.start}
-              />
-            </ButtonRow>
-          </>
-        ) : adding ? (
-          /* ───────── REVIEW: placing a newly added shot ───────── */
-          <Voice trailing={<SmallKey label="Cancel" a11y="Cancel adding shot" onPress={handleCancelAdd} />}>
-            <Em>Tap the map where you hit shot {active?.shotNumber ?? placedReal.length + 1}.</Em>
-          </Voice>
-        ) : placedReal.length === 0 ? (
-          /* ───────── REVIEW: finalized hole with no shots ───────── */
-          <>
-            <Voice>No shots logged for this hole.</Voice>
-            <ButtonRow>
-              <Primary plus label="Add shot" a11y="Add the first shot" onPress={handleStartAddShot} />
-            </ButtonRow>
-          </>
-        ) : (
-          /* ───────── REVIEW: shot stepper (§19.5) ───────── */
-          <>
-            <ShotStepperRow
-              pos={activePos}
-              count={placedReal.length}
-              summary={summarizeShot(activeShotRow, activeShotNext, unit)}
-              onPrev={() => stepTo(activePos - 1)}
-              onNext={() => stepTo(activePos + 1)}
-            />
-            <ButtonRow>
-              <Secondary label="Remove" a11y="Remove this shot" color={P.neg} onPress={handleRemoveShot} />
-              {/* Adding is only offered off the last shot (#593). */}
-              {isLastSelected && (
-                <Secondary
-                  label="Add shot"
-                  a11y="Add another shot"
-                  icon={<Icon.plus size={18} />}
-                  onPress={handleStartAddShot}
-                />
-              )}
-              <Primary
-                label={`Edit shot ${activePos + 1}`}
-                a11y="Edit this shot's details"
-                disabled={!active?.id}
-                onPress={() => active?.id && onEditShot(active.id)}
-              />
-            </ButtonRow>
-          </>
-        )}
-      </PastFooter>
-      </CoachTarget>
+      <PastControls
+        completed={completed}
+        mode={mode}
+        hasPin={effectivePin != null}
+        n={n}
+        placedNow={active?.start != null}
+        startedCount={startedCount}
+        onlyDraft={placed.length <= 1}
+        adding={adding}
+        addingNumber={active?.shotNumber ?? placedReal.length + 1}
+        count={placedReal.length}
+        pos={activePos}
+        summary={summarizeShot(activeShotRow, activeShotNext, unit)}
+        isLast={isLastSelected}
+        canEdit={active?.id != null}
+        onMode={setMode}
+        onRemove={handleRemoveShot}
+        onAdd={handleAddShot}
+        onStartAdd={handleStartAddShot}
+        onCancelAdd={handleCancelAdd}
+        onStep={stepTo}
+        onEdit={() => active?.id && onEditShot(active.id)}
+      />
 
       {/* "On the green?" — mirrors the live round prompt. Yes → it's a putt
           (no aim, details on the scorecard); No → aim as a chip/bunker shot
@@ -968,6 +922,7 @@ export function PastRoundMap({
         onConfirm={handleGreenYes}
         onCancel={handleGreenNo}
       />
+      {green.view}
     </View>
   )
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, Outlet, ScrollRestoration, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, ScrollRestoration, type RouteObject } from 'react-router-dom'
 import { AuthGuard } from './components/auth/AuthGuard'
 import { ProfileGuard } from './components/auth/ProfileGuard'
 import { AppShell } from './components/layout/AppShell'
@@ -27,11 +27,8 @@ import { BagPage } from './pages/settings/BagPage'
 //
 // Pages use named exports, so the .then adapter wraps each module to
 // the { default } shape React.lazy expects.
-const StrokesGainedPage = lazy(() =>
-  import('./pages/stats/StrokesGainedPage').then((m) => ({ default: m.StrokesGainedPage })),
-)
-const ShotPatternsPage = lazy(() =>
-  import('./pages/patterns/ShotPatternsPage').then((m) => ({ default: m.ShotPatternsPage })),
+const InsightsPage = lazy(() =>
+  import('./pages/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })),
 )
 const RoundDetailPage = lazy(() =>
   import('./pages/rounds/RoundDetailPage').then((m) => ({ default: m.RoundDetailPage })),
@@ -49,6 +46,9 @@ const LearnArticlePage = lazy(() =>
 )
 const PrivacyPage = lazy(() =>
   import('./pages/landing/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+)
+const DataSourcesPage = lazy(() =>
+  import('./pages/landing/DataSourcesPage').then((m) => ({ default: m.DataSourcesPage })),
 )
 const SupportPage = lazy(() =>
   import('./pages/landing/SupportPage').then((m) => ({ default: m.SupportPage })),
@@ -108,6 +108,7 @@ const routes: RouteObject[] = [
       { path: '/', element: <LandingPage />, errorElement },
       { path: '/privacy', element: <PrivacyPage />, errorElement },
       { path: '/support', element: <SupportPage />, errorElement },
+      { path: '/data-sources', element: <DataSourcesPage />, errorElement },
     ],
   },
   // Learn — same URLs for crawlers + signed-out readers, but signed-in
@@ -140,8 +141,10 @@ const routes: RouteObject[] = [
       { path: '/rounds/new', element: <NewRoundPage />, errorElement },
       { path: '/rounds/import', element: <ImportDataPage />, errorElement },
       { path: '/rounds/:id', element: <RoundDetailPage />, errorElement },
-      { path: '/stats', element: <StrokesGainedPage />, errorElement },
-      { path: '/patterns', element: <ShotPatternsPage />, errorElement },
+      { path: '/insights', element: <InsightsPage />, errorElement },
+      // Stats and Shot patterns live under Insights now (#1535).
+      { path: '/stats', element: <Navigate to="/insights?view=scoring" replace />, errorElement },
+      { path: '/patterns', element: <Navigate to="/insights?view=patterns" replace />, errorElement },
       { path: '/practice', element: <PracticePlanPage />, errorElement },
       { path: '/practice/drills', element: <DrillLibraryPage />, errorElement },
       { path: '/plan', element: <CoursePlanPage />, errorElement },

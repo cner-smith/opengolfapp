@@ -28,18 +28,26 @@ onFlowComplete:
     visible: "Did this shot go out of bounds\\?"
     timeout: 10000
 - assertVisible: "1[45][0-9]\\.[0-9] yd to the pin"
-- tapOn: "Place pin"
+- copyTextFrom: ".* yd to the pin"
+- evalScript: ${output.before = maestro.copiedText}
+# On an outlined green the pin moves in the green view (#1385): open it from the green key, drag
+# the flag toward the green's far right end, then Done. The default pin sits at the same spot on
+# every run (fixed course data, fixed panel), so the flag's touch target is at a fixed point.
+- tapOn: "Green: .*"
 - runFlow: subflows/skip-tips.yaml
-- assertVisible: "Cancel pin placement"
-# Pin mode zooms onto the green; tap a new pin spot there (placing it closes pin mode).
-- tapOn:
-    point: "65%,45%"
 - extendedWaitUntil:
-    notVisible: "Cancel pin placement"
+    visible: "Pin: drag to move"
     timeout: 5000
-# The pin really moved (closing pin mode any other way would leave the camera alone). The hero
-# readout is fixed chrome; the tapped pin reads ~164-167 yd, outside the 140-159 band from before.
-- assertNotVisible: "1[45][0-9]\\.[0-9] yd to the pin"
+- runFlow:
+    file: subflows/drag.yaml
+    env: { X: "567", Y: "1137", DX: "190", DY: "140" }
+- tapOn: "Done"
+- extendedWaitUntil:
+    notVisible: "Pin: drag to move"
+    timeout: 5000
+# The pin really moved: the hero readout (fixed chrome) no longer reads what it did. The whole
+# green sits inside 140-159 yd from here, so the old band can't tell a move apart.
+- assertNotVisible: ${output.before}
 # Give a camera fly-away time to land (the edge prompt then shows); returns early if it does.
 - extendedWaitUntil:
     visible: ".*Did shot 2 go out of bounds\\?"

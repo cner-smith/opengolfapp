@@ -79,6 +79,9 @@ export interface HoleReviewSheetProps {
   shotIds: string[]
   /** Delete a shot by id; resolves true on success, false on failure. */
   onDeleteShot: (shotId: string) => Promise<boolean>
+  /** Live round: the last putt's "Made it" switched off means the hole isn't
+   *  done. Resolves false when it couldn't, and the switch stays a plain edit. */
+  onUnhole?: (shotId: string) => Promise<boolean>
 }
 
 type EditableRow = ReviewedShotRow & { _shotId: string | undefined }
@@ -119,6 +122,7 @@ export function HoleReviewSheet({
   onEditOnMap,
   shotIds,
   onDeleteShot,
+  onUnhole,
 }: HoleReviewSheetProps): JSX.Element | null {
   const insets = useSafeAreaInsets()
   const [rows, setRows] = useState<EditableRow[]>([])
@@ -178,6 +182,18 @@ export function HoleReviewSheet({
   const setRow = (idx: number, nextRow: ReviewedShotRow) => {
     // Transition-driven, so a hand-set ticker is kept (#839, #1039).
     const prevRow = rows[idx]
+    const shotId = prevRow?._shotId
+    if (onUnhole && shotId && idx === rows.length - 1 && prevRow.puttMade && !nextRow.puttMade && !saving) {
+      // A mis-tapped "Made it": back to the map for the next putt (owner, 2026-11-28).
+      void onUnhole(shotId).then((ok) => {
+        if (!ok) applyEdit(idx, prevRow, nextRow)
+      })
+      return
+    }
+    applyEdit(idx, prevRow, nextRow)
+  }
+
+  const applyEdit = (idx: number, prevRow: EditableRow | undefined, nextRow: ReviewedShotRow) => {
     if (prevRow) setTally((t) => applyReviewRowEdit(t, prevRow, nextRow))
     setRows((prev) => reviewRowsAfterEdit(prev, idx, { ...nextRow, _shotId: prev[idx]?._shotId }))
   }

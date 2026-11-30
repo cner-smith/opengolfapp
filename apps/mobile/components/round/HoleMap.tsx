@@ -25,6 +25,7 @@ import { AimTag, RemainingTag } from './markers/DistanceTags'
 import { DispersionLayers, RING_MIN_SHOTS } from './markers/DispersionLayers'
 import { AimCrosshair, AimOverlay, AimReticle } from './markers/AimOverlay'
 import { dragPoint, Magnifier, type MagnifierHandle } from './Magnifier'
+import { HoldBall, useHoldToMark, type HoldBallHandle } from './HoldToMark'
 import { AimPath } from './markers/AimPath'
 import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
 import { headingUpTheHole, useHoleCamera } from './hooks/useHoleCamera'
@@ -300,7 +301,8 @@ export function HoleMap({
     try {
       cameraRef.current.setCamera({
         centerCoordinate: toCoord(target),
-        zoomLevel: 17,
+        // "Show me me": a close-up for marking the ball, never a zoom-out (owner, 2026-11-28).
+        zoomLevel: 19,
         pitch: 0,
         ...(upHole ? { heading: headingUpTheHole(target, upHole) } : {}),
         animationDuration: 600,
@@ -498,9 +500,11 @@ export function HoleMap({
     }
   }, [showAim, aim?.lat, aim?.lng, effectivePin?.lat, effectivePin?.lng])
 
-  // The live aim drag's magnifier (#1356); the past round's drags come later.
+  // The live aim drag's magnifier (#1356), also under a live hold-to-mark; the past round's drags come later.
   const loupe = useRef<MagnifierHandle>(null)
-  const loupeLive = isAimPhase && !pastCrumbs
+  const holdLive = isPlaceBallPhase && tapToPlaceBall && !pastCrumbs
+  const loupeLive = (isAimPhase && !pastCrumbs) || holdLive
+  const holdBall = useRef<HoldBallHandle>(null)
 
   // Wall-clock gate for the aim-drag throttle (see AIM_DRAG_THROTTLE_MS).
   const lastAimDragRef = useRef(0)
@@ -597,8 +601,29 @@ export function HoleMap({
   const pastCrumbObs = useMemo(() => pastCrumbs?.crumbs.map((c) => c.ob), [pastCrumbs?.crumbs])
 
   function handleTap(feature: unknown) {
+    lastTouchRef.current = null
     const c = extractCoord(feature)
-    if (!c) return
+    if (c) applyTap(c)
+  }
+
+  // A PointAnnotation (flag, tee, aim disc) swallows the map tap, so marking a
+  // ball on one did nothing. Its onSelected/onDeselected carry the marker's own
+  // spot, not the finger's, so replay the finger's spot as a map tap. Consumed
+  // once: a tap that swaps the selection fires both events.
+  const lastTouchRef = useRef<[number, number] | null>(null)
+  const tapThrough = async () => {
+    const t = lastTouchRef.current
+    lastTouchRef.current = null
+    if (!t || !mapViewRef.current) return
+    try {
+      const [lng, lat] = await mapViewRef.current.getCoordinateFromView(t)
+      if (Number.isFinite(lat) && Number.isFinite(lng)) applyTap({ lat, lng })
+    } catch {
+      // map released mid-tap
+    }
+  }
+
+  function applyTap(c: LatLng) {
     if (isPinMode) {
       onPlacePin?.(c)
       return
@@ -613,11 +638,19 @@ export function HoleMap({
     if (isAimPhase && tapToSetAim) onSetAim(c)
   }
 
+  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, keepBall: isPlaceBallPhase ? ball : null, onPlace: applyTap })
+  const mapGestures = useMemo(() => Gesture.Race(longPress, hold), [longPress, hold])
+
   return (
-    <GestureDetector gesture={longPress}>
+    <GestureDetector gesture={mapGestures}>
       <View
         style={{ flex: 1, position: 'relative' }}
-        onTouchStart={loupeLive && aim ? () => loupe.current?.warm(aim) : undefined}
+        onTouchStart={(e) => {
+          // Over a GL marker the touch target is the MapView, which fills this view.
+          lastTouchRef.current = [e.nativeEvent.locationX, e.nativeEvent.locationY]
+          const warmAt = isAimPhase ? aim : ball ?? center
+          if (loupeLive && warmAt) loupe.current?.warm(warmAt)
+        }}
         onLayout={(e) =>
           setMapSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
         }
@@ -742,16 +775,16 @@ export function HoleMap({
           {/* Past round: the numbered shot-1 crumb marks the tee (§19.3). */}
           {!isPinMode && !pastCrumbs && teeBox && (
             <>
-              <Mapbox.PointAnnotation id="teeL" coordinate={toCoord(teeBox[0])}>
+              <Mapbox.PointAnnotation id="teeL" coordinate={toCoord(teeBox[0])} onSelected={tapThrough} onDeselected={tapThrough}>
                 <View style={TEE_DOT} />
               </Mapbox.PointAnnotation>
-              <Mapbox.PointAnnotation id="teeR" coordinate={toCoord(teeBox[1])}>
+              <Mapbox.PointAnnotation id="teeR" coordinate={toCoord(teeBox[1])} onSelected={tapThrough} onDeselected={tapThrough}>
                 <View style={TEE_DOT} />
               </Mapbox.PointAnnotation>
             </>
           )}
           {!isPinMode && !pastCrumbs && !teeBox && tee && (
-            <Mapbox.PointAnnotation id="tee" coordinate={toCoord(tee)}>
+            <Mapbox.PointAnnotation id="tee" coordinate={toCoord(tee)} onSelected={tapThrough} onDeselected={tapThrough}>
               <TeeBadge />
             </Mapbox.PointAnnotation>
           )}
@@ -772,6 +805,8 @@ export function HoleMap({
               ref={flagRef}
               anchor={FLAG_ANCHOR}
               draggable={isPinMode}
+              onSelected={tapThrough}
+              onDeselected={tapThrough}
               onDragStart={() => haptic('grab')}
               onDragEnd={(e: unknown) => {
                 if (!isPinMode) return
@@ -799,6 +834,8 @@ export function HoleMap({
               id="aim"
               coordinate={aimCoordMemo}
               draggable={isAimPhase}
+              onSelected={tapThrough}
+              onDeselected={tapThrough}
               onDragStart={(e) => {
                 haptic('grab')
                 const p = loupeLive ? dragPoint(e) : null
@@ -932,6 +969,7 @@ export function HoleMap({
           lefty={lefty}
           ornamentsTop={ornamentsTop}
         />
+        <HoldBall ref={holdBall} />
       </View>
     </GestureDetector>
   )
