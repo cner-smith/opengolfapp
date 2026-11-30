@@ -26,10 +26,15 @@
 // without shots (scorecard-only, imported, seeded) and any other mismatch are
 // reported and left alone.
 //
+// --current-handicap (#1541): rounds no previous engine reproduces (mostly a
+// handicap that moved since, which snapped brackets can't recover) are
+// recomputed outright at the player's current handicap, every hole with shots
+// stamped as the finish flow would. Putt-length repairs stay proven-only.
+//
 // Dry run by default: prints each round whose SG would change and logs old +
 // new values to docs/internal/data-repair/ (the rollback).
 //
-//   DOTENV_CONFIG_PATH=apps/web/.env.test.local tsx scripts/recompute-round-sg.ts [--apply]
+//   DOTENV_CONFIG_PATH=apps/web/.env.test.local tsx scripts/recompute-round-sg.ts [--current-handicap] [--apply]
 import { execSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,6 +60,7 @@ type HoleTeeRow = Database['public']['Tables']['hole_tees']['Row']
 const SG = ['sg_off_tee', 'sg_approach', 'sg_around_green', 'sg_putting'] as const
 
 const apply = process.argv.includes('--apply')
+const atCurrentHandicap = process.argv.includes('--current-handicap')
 const host = new URL(process.env.SUPABASE_URL ?? '').host
 const round2 = (n: number) => Math.round(n * 100) / 100
 const stamp = (b: { offTee: number; approach: number; aroundGreen: number; putting: number; total: number }) => ({
@@ -182,6 +188,30 @@ async function main() {
       })
     const strict = runs.find(({ out }) => matches(out))
     const found = strict ?? runs.find(({ out }) => holesFit(out))
+    if (!found && atCurrentHandicap) {
+      const out = computeRoundSG(input)
+      const next = roundSGPatch({ counted: out.counted, round: out.round })
+      const holes = Object.entries(out.perHoleScore).flatMap(([id, sg]) => {
+        const stored = holeScores.find((h) => h.id === id)
+        if (!stored) return []
+        const nextHole = sgCategoryColumns(sg, out.perHoleCounted[id]!)
+        const was = Object.fromEntries(SG.map((k) => [k, stored[k]]))
+        return SG.some((k) => stored[k] !== nextHole[k]) ? [{ id, old: was, next: nextHole }] : []
+      })
+      const roundChanged = (Object.keys(next) as (keyof typeof next)[]).some((k) => r[k] !== next[k])
+      if (!roundChanged && holes.length === 0) continue
+      console.log(`${r.id}  [current-handicap ${input.handicap}]  sg_total ${r.sg_total} → ${next.sg_total}  (${holes.length} holes)`)
+      changes.push({ round: r.id, engine: 'current-handicap', handicap: input.handicap, old: r, next, holes, putts: [] })
+      if (apply) {
+        const u = await supabase.from('rounds').update(next).eq('id', r.id)
+        if (u.error) throw u.error
+        for (const h of holes) {
+          const hu = await supabase.from('hole_scores').update(h.next).eq('id', h.id)
+          if (hu.error) throw hu.error
+        }
+      }
+      continue
+    }
     if (!found) {
       skipped.notReproduced.push({ round: r.id, stored: r })
       continue
