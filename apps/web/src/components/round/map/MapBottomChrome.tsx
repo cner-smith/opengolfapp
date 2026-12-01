@@ -45,7 +45,8 @@ interface MapBottomChromeProps {
 
 // Logging chrome over the map, in the #611 paper system: a raised paper tag
 // for the instruction (pointer-events:none so taps reach the Mapbox canvas)
-// over a row of letterpress keys (.key in index.css).
+// over a row of letterpress keys (.key in index.css). The card and the key row
+// are the chrome the wayfinder keeps off, not the full-width strip around them.
 const wrapperStyle = {
   position: 'absolute' as const,
   left: 12,
@@ -127,8 +128,8 @@ export function MapBottomChrome({
     const targetLabel =
       placementMode === 'tee' ? 'tee box' : 'pin'
     return (
-      <div data-map-chrome style={wrapperStyle}>
-        <div style={cardStyle}>
+      <div style={wrapperStyle}>
+        <div data-map-chrome style={cardStyle}>
           <div style={kickerStyle}>
             Place {targetLabel}
           </div>
@@ -137,7 +138,7 @@ export function MapBottomChrome({
           </div>
         </div>
         {onCancelPlacement && (
-          <div style={buttonRowStyle}>
+          <div data-map-chrome style={buttonRowStyle}>
             <button
               type="button"
               onClick={onCancelPlacement}
@@ -161,8 +162,8 @@ export function MapBottomChrome({
       </>
     ) : null
   return (
-    <div data-map-chrome style={wrapperStyle}>
-      <div style={cardStyle}>
+    <div style={wrapperStyle}>
+      <div data-map-chrome style={cardStyle}>
         {editing ? (
           <>
             <div style={kickerStyle}>
@@ -216,7 +217,7 @@ export function MapBottomChrome({
       </div>
       {(shotsPlaced > 0 || editing || placeButtons ||
         (shotDragUndoLabel && onApplyShotDragUndo)) && (
-        <div style={buttonRowStyle}>
+        <div data-map-chrome style={buttonRowStyle}>
           {editing ? (
             <>
               {placeButtons}

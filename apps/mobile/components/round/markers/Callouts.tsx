@@ -4,7 +4,7 @@ import Mapbox from '@rnmapbox/maps'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Path, Text as SvgText, TSpan } from 'react-native-svg'
 import { nearestTurn, type Wayfinder, type WayfinderEllipse } from '@oga/core'
-import { useWayfinder, WAYFINDER_ARROW } from '../hooks/useWayfinder'
+import { useWayfinder, WAYFINDER_ARROW, WAYFINDER_LABEL as LABEL } from '../hooks/useWayfinder'
 import type { LatLng, OffscreenArrow } from '../HoleMap.types'
 import { FONT, TYPE } from '../../../lib/typography'
 import { Key } from '../../paper/Paper'
@@ -103,7 +103,6 @@ export function WayfinderLayer(props: Parameters<typeof useWayfinder>[0]) {
   return <WayfinderKey wf={useWayfinder(props)} />
 }
 
-const LABEL = { width: 80, height: 26 }
 const TURN = { duration: 200 }
 const FADE = { duration: 150 }
 

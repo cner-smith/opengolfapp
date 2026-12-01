@@ -1,13 +1,14 @@
-import { useMemo } from 'react'
+import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { Text, View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
 import { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import { bunkerSpan, bunkerTagSpot, pinToBunkers, sandStipple, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
+import { bunkerSpan, bunkerTagSize, bunkerTagSpot, pinToBunkers, sandStipple, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
 import { FONT, TYPE } from '../../../lib/typography'
 import { HardShadow } from '../../paper/Paper'
 import { P, R } from '../../paper/tokens'
 import type { ScreenFrame } from './GreenDrawing'
 import { BELOW } from './GreenMapLayers'
+import { MapTagsContext } from '../hooks/useWayfinder'
 
 // Greenside bunkers (#457, owner picks on #457): A, sand on the green view's
 // paper; B, the bunkers on the live map with near–far from the ball; C (off by
@@ -93,8 +94,13 @@ const ANCHOR: Record<TagSide, { x: number; y: number }> = {
   short: { x: 0.5, y: -0.15 },
 }
 
+const noSub = () => () => {}
+const NO_PLACES = () => null
+
 /**
  * B: the bunkers on the live map; each gets a near–far tag from the ball when there is one.
+ * The live map's wayfinder places the tags (MapTagsContext): pushed back inside the map,
+ * hidden on chrome or under its arrow (the outline stays).
  * `held`: the green view's flag is held, so they hide like the other green layers (#1385); hidden, not unmounted.
  */
 export function BunkersOnMap({
@@ -120,10 +126,19 @@ export function BunkersOnMap({
   const tags = useMemo(
     () =>
       ball && !held
-        ? bunkers.map((b) => ({ ...bunkerSpan(ball, b, unit), ...bunkerTagSpot(ball, greenMiddle, b) }))
+        ? bunkers.map((b) => {
+            const span = bunkerSpan(ball, b, unit)
+            return { ...span, ...bunkerTagSpot(ball, greenMiddle, b), size: bunkerTagSize(span.near, span.far) }
+          })
         : [],
     [bunkers, ball?.lat, ball?.lng, greenMiddle.lat, greenMiddle.lng, unit, held],
   )
+  const store = useContext(MapTagsContext)
+  useEffect(() => {
+    store?.setTags(tags.map((t) => ({ at: t.at, side: t.side, size: t.size })))
+  }, [store, tags])
+  useEffect(() => () => store?.setTags([]), [store])
+  const places = useSyncExternalStore(store?.subscribePlaces ?? noSub, store?.getPlaces ?? NO_PLACES)
   const visibility = held ? ('none' as const) : ('visible' as const)
   return (
     <>
@@ -131,8 +146,14 @@ export function BunkersOnMap({
         <Mapbox.LineLayer id="green-bunkers-halo" belowLayerID={BELOW} style={{ lineColor: P.ink, lineOpacity: 0.55, lineWidth: 3.4, lineJoin: 'round', visibility }} />
         <Mapbox.LineLayer id="green-bunkers-line" belowLayerID={BELOW} style={{ lineColor: SAND, lineWidth: 1.8, lineJoin: 'round', visibility }} />
       </Mapbox.ShapeSource>
-      {tags.map((t, i) => (
-        <Mapbox.MarkerView key={i} id={`green-bunker-tag-${i}`} coordinate={coord(t.at)} anchor={ANCHOR[t.side]} allowOverlap>
+      {tags.map((t, i) => {
+        // Placed for these tags: hidden, or its anchor moved by the push inside.
+        const place = places && places.length === tags.length ? places[i] : undefined
+        if (place === null) return null
+        const a = ANCHOR[t.side]
+        const anchor = place ? { x: a.x - place.dx / t.size.width, y: a.y - place.dy / t.size.height } : a
+        return (
+        <Mapbox.MarkerView key={i} id={`green-bunker-tag-${i}`} coordinate={coord(t.at)} anchor={anchor} allowOverlap>
           <View style={{ paddingRight: 2, paddingBottom: 2 }} pointerEvents="none">
             <HardShadow>
               <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 5, paddingBottom: 1 }}>
@@ -146,7 +167,8 @@ export function BunkersOnMap({
             </HardShadow>
           </View>
         </Mapbox.MarkerView>
-      ))}
+        )
+      })}
     </>
   )
 }
