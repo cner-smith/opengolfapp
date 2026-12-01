@@ -76,7 +76,7 @@ type MineRow = { hole_id: string; outline: string }
 type SharedRow = { hole_id: string; outline: string; players: number }
 type Cached = { courseId: string; outlines: OutlineRow[]; grids: Record<string, GridRow>; mine?: MineRow[]; shared?: SharedRow[] }
 
-const NOTE_SUSPECT = 'The slope survey may not match this green'
+const NOTE_SUSPECT = 'The slope survey may not match this green.'
 
 async function loadCourse(courseId: string, holeIds: string[], key: string | null, offline: boolean): Promise<Cached> {
   const saved = key ? await readCache<Cached>(key) : null
@@ -130,7 +130,7 @@ function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Jud
     const s = greenSurvey(byteaBytes(row.grid), row.grid_lng0, row.grid_lat0, ring, judge)
     if ('hidden' in s) {
       if (s.hidden === 'too_large') return { lidar: 'none' }
-      return { lidar: 'none', note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of this outline' : NOTE_SUSPECT }
+      return { lidar: 'none', note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of this outline.' : NOTE_SUSPECT }
     }
     return { lidar: {
       ...s,
@@ -280,7 +280,7 @@ export function useGreenMaps(
           if (!retried.has(id)) {
             retried.add(id)
             queue.push(id)
-          } else settle(id, { lidar: 'none', note: 'Height and slope load with signal' })
+          } else settle(id, { lidar: 'none', note: 'Height and slope load with signal.' })
           return void setTimeout(next, 16)
         }
         const g = start.get(id)!
@@ -314,7 +314,7 @@ export function useGreenMaps(
     if (g.lidar !== 'pending') return null
     const grid = await loadGrid(holeId, cur.c, cur.key, live.current.offline).catch(() => null)
     // A new file name: the map and the view would keep showing a cached picture under the old one.
-    settle(holeId, grid ? prepareLidar(holeId, grid, ring, judgeOf(row), `-p${Date.now()}`) : { lidar: 'none', note: 'Height and slope load with signal' })
+    settle(holeId, grid ? prepareLidar(holeId, grid, ring, judgeOf(row), `-p${Date.now()}`) : { lidar: 'none', note: 'Height and slope load with signal.' })
     return null
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gridOf } from './__fixtures__/grids'
 import { greenCollar, type SlopeField } from './slope'
-import { bothEndsWords, falseFront, falseFrontWords, slopeKey, steepnessTerm } from './words'
+import { bothEndsWords, falseFront, falseFrontWords, greenReadLines, greenSourceLine, outlineOnlyWords, slopeKey, steepnessTerm } from './words'
 
 describe('steepnessTerm', () => {
   it.each([
@@ -137,5 +137,39 @@ describe('slopeKey', () => {
   it('colours each band at its middle on a ramp full at fullPct; the open band is full', () => {
     expect(slopeKey(5).map((b) => b.t)).toEqual([0.1, 0.3, 0.5, 0.7, 1])
     expect(slopeKey(10).map((b) => b.t)).toEqual([0.05, 0.15, 0.25, 0.35, 1])
+  })
+})
+
+describe('greenSourceLine', () => {
+  const base = { gridSource: '3dep:x', mine: false, players: null, outlineSource: 'model', bunkers: false }
+  it('credits the survey, the outline, the bunkers, then the pace, in that order', () => {
+    expect(greenSourceLine({ ...base, players: 2, bunkers: true }, 'yards')).toBe('USGS 3DEP lidar · Player outline · 2 players · OSM bunkers · 1 pace = 1 yd')
+  })
+  it('drops the survey when no slope map shows; names our own outline', () => {
+    expect(greenSourceLine({ ...base, gridSource: null }, 'yards')).toBe('Traced outline · 1 pace = 1 yd')
+  })
+  it('your outline beats a shared one; OSM and hand-drawn outlines say so; metres', () => {
+    expect(greenSourceLine({ ...base, mine: true, players: 3 }, 'meters')).toBe('USGS 3DEP lidar · your outline · 1 pace ≈ 0.9 m')
+    expect(greenSourceLine({ ...base, outlineSource: 'osm' }, 'yards')).toContain('OSM outline')
+    expect(greenSourceLine({ ...base, outlineSource: 'manual' }, 'yards')).toContain('Outline drawn by hand')
+  })
+})
+
+describe('outlineOnlyWords', () => {
+  it('loading, failed, and hidden by a note', () => {
+    expect(outlineOnlyWords('loading', null)).toEqual(['Loading the slope survey…', 'The outline is ready; slope follows.'])
+    expect(outlineOnlyWords('error', null)[0]).toBe('Outline only')
+    expect(outlineOnlyWords('none', 'The slope survey may not match this green.')).toEqual(['Outline only', 'The slope survey may not match this green.'])
+    expect(outlineOnlyWords('none', null)).toEqual(['Outline only', 'No slope survey covers this green yet.'])
+  })
+})
+
+describe('greenReadLines', () => {
+  const ff = { depthM: 1.5, pct: 4.2 } as never
+  it('shape then false front; no shape says whether there is a false front', () => {
+    expect(greenReadLines('Crown, back left', null, 'yards')).toEqual(['Crown, back left'])
+    expect(greenReadLines(null, null, 'yards')).toEqual(['No false front'])
+    expect(greenReadLines('Crown, back left', ff, 'yards')).toEqual(['Crown, back left', 'False front · First 5 ft fall back at 4.2%'])
+    expect(greenReadLines(null, ff, 'meters')).toEqual(['False front · First 1.5 m fall back at 4.2%'])
   })
 })

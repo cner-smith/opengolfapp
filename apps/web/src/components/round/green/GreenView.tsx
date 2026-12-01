@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import {
   bothEndsWords,
   falseFront,
-  falseFrontWords,
   greenFrame,
   greenHeightWords,
   greenMiddle,
@@ -18,8 +17,10 @@ import {
   type DistanceUnit,
   type GeoPoint,
   type PinSheet,
-  lidarCredit,
-  playersOutline,
+  greenDepthPaces,
+  greenReadLines,
+  greenSourceLine,
+  outlineOnlyWords,
 } from '@oga/core'
 import { reportGreen } from '@oga/supabase'
 import { Rocker } from '../../ui/Rocker'
@@ -65,6 +66,9 @@ export interface GreenViewProps {
   unit: DistanceUnit
   view: GreenViewMode
   onView: (v: GreenViewMode) => void
+  /** The view's colours on the live map too (off by default, as on the phone). */
+  colourOnMap: boolean
+  onColourOnMap: (on: boolean) => void
   paceLines: boolean
   onPaceLines: (on: boolean) => void
   /** B (#457): bunkers on the map, on by default. */
@@ -113,7 +117,7 @@ export function GreenView(p: GreenViewProps) {
   const mode: GreenViewMode = green.lidar === 'ready' ? p.view : 'plain'
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <ReadLine green={green} approachDeg={p.approachDeg} unit={p.unit} onRedraw={p.onRedraw} />
+      <div style={{ ...serif, fontSize: 21 }}>Green &middot; {greenDepthPaces(green.outline, p.approachDeg)} paces deep</div>
       <Rocker
         label="Green view"
         className="rocker-tight"
@@ -154,8 +158,12 @@ export function GreenView(p: GreenViewProps) {
           </span>
         </div>
       )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ display: 'grid', gap: 6 }}>
+      <ReadLine green={green} approachDeg={p.approachDeg} unit={p.unit} onRedraw={p.onRedraw} />
+      {mode !== 'plain' && <Legend green={green} mode={mode} unit={p.unit} />}
+      <div style={{ display: 'grid', gap: 6 }}>
+          {mode !== 'plain' && (
+            <Check label={`${mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.colourOnMap} onChange={p.onColourOnMap} />
+          )}
           <Check label="Pace lines on the map" on={p.paceLines} onChange={p.onPaceLines} />
           {green.bunkers.length > 0 && (
             <>
@@ -163,15 +171,10 @@ export function GreenView(p: GreenViewProps) {
               <Check label="Paces to bunkers" on={p.bunkerPaces} onChange={p.onBunkerPaces} />
             </>
           )}
-        </div>
-        {mode !== 'plain' && <Legend green={green} mode={mode} unit={p.unit} />}
       </div>
       <div style={{ ...sans, fontSize: 11.5, lineHeight: 1.45, color: P.inkDim }}>
         {p.pin && sheet ? 'Drag the flag to set this round’s pin. ' : ''}
-        {p.unit === 'meters' ? '1 pace ≈ 0.9 m' : '1 pace = 1 yd'}
-        {green.lidar === 'ready' && green.gridSource ? ` · ${lidarCredit(green.gridSource)}` : ''}
-        {green.mine ? ' · your outline' : green.players != null ? ` · ${playersOutline(green.players)}` : green.outlineSource === 'osm' ? ' · OSM outline' : ''}
-        {green.bunkers.length > 0 ? ' · OSM bunkers' : ''}
+        {greenSourceLine({ ...green, gridSource: green.lidar === 'ready' ? green.gridSource : null, bunkers: green.bunkers.length > 0 }, p.unit)}
       </div>
       <LookOff greenId={green.greenId} holeNumber={p.holeNumber} onRedraw={p.onRedraw} />
     </div>
@@ -181,7 +184,7 @@ export function GreenView(p: GreenViewProps) {
 function Check({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 8, ...sans, fontSize: 13, cursor: 'pointer' }}>
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} style={{ accentColor: P.ink }} />
       {label}
     </label>
   )
@@ -234,15 +237,10 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
   const [pct, setPct] = useState(false)
   const s = green.survey
   if (green.lidar !== 'ready' || !s || !s.tilt) {
-    const [head, sub] =
-      green.lidar === 'loading'
-        ? ['Loading the slope survey…', 'The outline is ready; slope follows.']
-        : green.lidar === 'error'
-          ? ['Outline only', 'The slope survey didn’t load. Check your connection and reopen the hole.']
-          : ['Outline only', green.gridNote ?? 'No slope survey covers this green yet.']
+    const [head, sub] = outlineOnlyWords(green.lidar === 'ready' ? 'none' : green.lidar, green.gridNote)
     return (
       <div>
-        <div style={{ ...serif, fontSize: 18, lineHeight: 1.25 }}>{head}</div>
+        <div style={{ ...sans, fontSize: 15, lineHeight: 1.35 }}>{head}</div>
         <div style={{ ...sans, fontSize: 13, color: P.inkDim }}>{sub}</div>
         {/* Our check hid the heat map: the fix is one button here (#1504). */}
         {green.lidar === 'none' && green.gridNote && !green.mine && (
@@ -254,21 +252,21 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
     )
   }
   const ff = falseFront(s.g, s.field, approachDeg)
-  const ffWords = ff ? `False front · ${falseFrontWords(ff, unit)}` : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
   const shapeWords = s.shape ? shapePhrase(s.shape, approachDeg, unit) : null
-  const lines = shapeWords ? [shapeWords, ffWords] : [ffWords ?? 'No false front']
+  const lines = greenReadLines(shapeWords, ff, unit)
   return (
     <div>
-      <div style={{ ...serif, fontSize: 18, lineHeight: 1.25 }}>
+      <div style={{ ...sans, fontSize: 15, lineHeight: 1.35 }}>
         {bothEndsWords(s.tilt.downhillDeg, s.tilt.tiltPct, approachDeg)} &middot;{' '}
         <button
           type="button"
           onClick={() => setPct((v) => !v)}
           title="Show the word or the %"
           style={{
-            ...serif,
-            fontSize: 18,
+            ...sans,
+            fontSize: 15,
+            fontWeight: 600,
             background: 'none',
             border: 'none',
             padding: 0,
@@ -487,7 +485,7 @@ function GreenDrawing({
         width={size}
         height={size}
         viewBox={`${vbx} ${vby} ${span} ${span}`}
-        style={{ display: 'block', background: P.raised, touchAction: 'none' }}
+        style={{ display: 'block', touchAction: 'none' }}
         onPointerMove={(e) => {
           if (!dragging.current) return
           pending.current = toGeo(e)

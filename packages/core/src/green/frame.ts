@@ -218,3 +218,10 @@ export function greenIdleOrder(ids: string[], numberOf: ReadonlyMap<string, numb
   const away = (id: string) => ((((numberOf.get(id) ?? n) - firstHoleNumber) % n) + n) % n
   return [...ids].sort((a, b) => away(a) - away(b))
 }
+
+/** How deep the green is along the player's line, in whole paces (1 pace = 1 yd): the green view's heading. */
+export function greenDepthPaces(ring: GeoPoint[], approachDeg: number): number {
+  const f = greenFrame(greenMiddle(ring), approachDeg)
+  const ys = ring.map((q) => f.toLocal(q).y)
+  return Math.round((Math.max(...ys) - Math.min(...ys)) / YARDS_TO_METERS)
+}
