@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { Text, View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
 import { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import { bunkerSpan, bunkerTagSize, bunkerTagSpot, pinToBunkers, sandStipple, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
+import { bunkerSpan, bunkerTagSize, bunkerTagSpot, pinToBunkers, sandStipple, tagBox, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
 import { FONT, TYPE } from '../../../lib/typography'
 import { HardShadow } from '../../paper/Paper'
 import { P, R } from '../../paper/tokens'
@@ -87,11 +87,20 @@ export function PinToSand({ frame, bunkers, pin, u }: { frame: ScreenFrame; bunk
 }
 
 const coord = (p: GeoPoint): [number, number] => [p.lng, p.lat]
-const ANCHOR: Record<TagSide, { x: number; y: number }> = {
-  right: { x: -0.06, y: 0.5 },
-  left: { x: 1.06, y: 0.5 },
-  long: { x: 0.5, y: 1.15 },
-  short: { x: 0.5, y: -0.15 },
+// A tag's MarkerView: core tagBox's box (the one the wayfinder avoids, the gap
+// web's marker offsets give), moved by any push inside the map. The view spans
+// the bunker point and the tag, the gap as transparent padding, so the anchor
+// (the point) stays within 0..1, as rnmapbox wants.
+function tagFrame(side: TagSide, size: { width: number; height: number }, shift: { dx: number; dy: number }) {
+  const b = tagBox([shift.dx, shift.dy], side, size)
+  const x0 = Math.min(0, b.left)
+  const x1 = Math.max(0, b.right)
+  const y0 = Math.min(0, b.top)
+  const y1 = Math.max(0, b.bottom)
+  return {
+    anchor: { x: x1 > x0 ? -x0 / (x1 - x0) : 0.5, y: y1 > y0 ? -y0 / (y1 - y0) : 0.5 },
+    pad: { paddingLeft: b.left - x0, paddingRight: x1 - b.right, paddingTop: b.top - y0, paddingBottom: y1 - b.bottom },
+  }
 }
 
 const noSub = () => () => {}
@@ -150,21 +159,22 @@ export function BunkersOnMap({
         // Placed for these tags: hidden, or its anchor moved by the push inside.
         const place = places && places.length === tags.length ? places[i] : undefined
         if (place === null) return null
-        const a = ANCHOR[t.side]
-        const anchor = place ? { x: a.x - place.dx / t.size.width, y: a.y - place.dy / t.size.height } : a
+        const { anchor, pad } = tagFrame(t.side, t.size, place ?? { dx: 0, dy: 0 })
         return (
           <Mapbox.MarkerView key={i} id={`green-bunker-tag-${i}`} coordinate={coord(t.at)} anchor={anchor} allowOverlap>
-            <View style={{ paddingRight: 2, paddingBottom: 2 }} pointerEvents="none">
-              <HardShadow>
-                <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 5, paddingBottom: 1 }}>
-                  {/* The trailing space keeps Android from clipping the italic's last figure. */}
-                  <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 13, lineHeight: 17, color: P.ink }]}>
-                    {t.near}
-                    <Text style={{ color: P.inkDim }}>–</Text>
-                    {t.far}{' '}
-                  </Text>
-                </View>
-              </HardShadow>
+            <View style={pad} pointerEvents="none">
+              <View style={{ paddingRight: 2, paddingBottom: 2 }}>
+                <HardShadow>
+                  <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 5, paddingBottom: 1 }}>
+                    {/* The trailing space keeps Android from clipping the italic's last figure. */}
+                    <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 13, lineHeight: 17, color: P.ink }]}>
+                      {t.near}
+                      <Text style={{ color: P.inkDim }}>–</Text>
+                      {t.far}{' '}
+                    </Text>
+                  </View>
+                </HardShadow>
+              </View>
             </View>
           </Mapbox.MarkerView>
         )
