@@ -119,6 +119,8 @@ export type Database = {
           address: string | null
           approved_at: string | null
           city: string | null
+          closed_hides_greens: boolean
+          closed_reason: string | null
           country: string | null
           created_at: string
           created_by: string | null
@@ -141,6 +143,8 @@ export type Database = {
           address?: string | null
           approved_at?: string | null
           city?: string | null
+          closed_hides_greens?: boolean
+          closed_reason?: string | null
           country?: string | null
           created_at?: string
           created_by?: string | null
@@ -163,6 +167,8 @@ export type Database = {
           address?: string | null
           approved_at?: string | null
           city?: string | null
+          closed_hides_greens?: boolean
+          closed_reason?: string | null
           country?: string | null
           created_at?: string
           created_by?: string | null
@@ -1042,6 +1048,8 @@ export type Database = {
         Returns: {
           address: string | null
           city: string | null
+          closed_hides_greens: boolean
+          closed_reason: string | null
           country: string | null
           created_at: string
           created_by: string | null

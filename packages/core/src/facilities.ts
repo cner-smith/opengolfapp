@@ -37,3 +37,20 @@ export async function resolveFacilityResults<
   )
   return { standalone, facilities }
 }
+
+/** The search line under a course with a closed reason (#1508); the same words on web and mobile. */
+export const MAY_BE_CLOSED = 'May be closed'
+
+/**
+ * Search results split for listing (#1508): courses that may be closed (a
+ * closed reason is set) go last, after every other result; each part keeps
+ * the search's order. Nothing is dropped: a closed course stays findable.
+ */
+export function splitMayBeClosed<C extends { closed_reason?: string | null }>(
+  rows: C[],
+): { open: C[]; mayBeClosed: C[] } {
+  return {
+    open: rows.filter((c) => !c.closed_reason),
+    mayBeClosed: rows.filter((c) => !!c.closed_reason),
+  }
+}
