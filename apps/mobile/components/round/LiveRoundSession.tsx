@@ -16,6 +16,7 @@ import {
   holeTeeBox,
   tapToMarkNearPin,
   type CaptureMode,
+  type ScreenBox,
 } from '@oga/core'
 import { getProfile } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -262,6 +263,8 @@ export default function LiveRoundSession({
   ])
   // Wind (#462): one forecast per round; the key turns with the map.
   const [mapHeading, setMapHeading] = useState(0)
+  // The wind key over the map (6 dp of air): the wayfinder and bunker tags keep off it.
+  const [windBox, setWindBox] = useState<ScreenBox | null>(null)
   const wind = useWind(user?.id, isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
 
   // Tee box: core holeTeeBox, the same rule as web and the past-round map
@@ -730,10 +733,15 @@ export default function LiveRoundSession({
             return actions.persistRoundPin(c)
           }}
           greenLayers={green.mapLayers}
+          chrome={wind && !isPastMode && windBox ? [windBox] : undefined}
           onHeading={setMapHeading}
         />
         {wind && !isPastMode && (
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 40, right: 10 }, windFade]}>
+          <Animated.View
+            pointerEvents="none"
+            style={[{ position: 'absolute', top: 40, right: 10 }, windFade]}
+            onLayout={({ nativeEvent: { layout: l } }) => setWindBox({ left: l.x - 6, top: l.y - 6, right: l.x + l.width + 6, bottom: l.y + l.height + 6 })}
+          >
             <WindKey wind={wind} heading={mapHeading} unit={unit} />
           </Animated.View>
         )}

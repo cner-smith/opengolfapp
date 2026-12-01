@@ -1,5 +1,5 @@
-import { useEffect, useRef, type CSSProperties, type MutableRefObject } from 'react'
-import { bunkerSpan, bunkerTagSpot, pinToBunkers, sandStipple, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react'
+import { bunkerSpan, bunkerTagSize, bunkerTagSpot, pinToBunkers, sandStipple, type DistanceUnit, type GeoPoint, type TagSide } from '@oga/core'
 import { mapboxgl } from '../../../lib/mapbox'
 import { P } from '../map/PaperChrome'
 
@@ -62,7 +62,9 @@ export function PinToSand({ pin, bunkers, svg, px }: { pin: GeoPoint; bunkers: G
 }
 
 // B on the map: an ink halo under a sand line, and a paper tag per bunker on the
-// side core's bunkerTagSpot picks (the app's anchors as Mapbox anchors + a gap).
+// side core's bunkerTagSpot picks (the app's anchors as Mapbox anchors + core
+// tagBox's gap). The wayfinder (RoundMap) hides or nudges each tag off the
+// chrome and itself, through `TagMarker`.
 const LAYERS = ['green-bunkers-halo', 'green-bunkers-line']
 const SOURCE = 'green-bunkers'
 const TAG_ANCHOR: Record<TagSide, { anchor: 'left' | 'right' | 'top' | 'bottom'; offset: [number, number] }> = {
@@ -70,6 +72,15 @@ const TAG_ANCHOR: Record<TagSide, { anchor: 'left' | 'right' | 'top' | 'bottom';
   left: { anchor: 'right', offset: [-4, 0] },
   long: { anchor: 'bottom', offset: [0, -3] },
   short: { anchor: 'top', offset: [0, 3] },
+}
+
+/** A drawn tag, for the wayfinder to place: its marker, bunker point, side and core's size. */
+export interface TagMarker {
+  marker: mapboxgl.Marker
+  at: GeoPoint
+  side: TagSide
+  size: { width: number; height: number }
+  offset: [number, number]
 }
 
 function makeTag(near: number, far: number): HTMLElement {
@@ -123,6 +134,7 @@ export function useBunkerLayers({
   const heldRef = useRef(held)
   heldRef.current = held
   const markersRef = useRef<mapboxgl.Marker[]>([])
+  const [tags, setTags] = useState<TagMarker[]>([])
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapLoaded || !show || bunkers.length === 0) return
@@ -164,17 +176,21 @@ export function useBunkerLayers({
     const map = mapRef.current
     if (!map || !mapLoaded || !show || ballLat == null || ballLng == null || !greenMiddle) return
     const from = { lat: ballLat, lng: ballLng }
-    const markers = bunkers.map((b) => {
+    const drawn = bunkers.map((b): TagMarker => {
       const { near, far } = bunkerSpan(from, b, unit)
       const { at, side } = bunkerTagSpot(from, greenMiddle, b)
       const el = makeTag(near, far)
       if (heldRef.current) el.style.visibility = 'hidden'
-      return new mapboxgl.Marker({ element: el, ...TAG_ANCHOR[side] }).setLngLat([at.lng, at.lat]).addTo(map)
+      const marker = new mapboxgl.Marker({ element: el, ...TAG_ANCHOR[side] }).setLngLat([at.lng, at.lat]).addTo(map)
+      return { marker, at, side, size: bunkerTagSize(near, far), offset: TAG_ANCHOR[side].offset }
     })
+    const markers = drawn.map((t) => t.marker)
     markersRef.current = markers
+    setTags(drawn)
     return () => {
       markers.forEach((m) => m.remove())
       markersRef.current = []
+      setTags([])
     }
   }, [mapRef, mapLoaded, show, bunkers, ballLat, ballLng, greenMiddle, unit])
 
@@ -185,4 +201,5 @@ export function useBunkerLayers({
     for (const id of LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', held ? 'none' : 'visible')
     for (const m of markersRef.current) (m.getElement() as HTMLElement).style.visibility = held ? 'hidden' : ''
   }, [mapRef, mapLoaded, held, show, bunkers])
+  return tags
 }

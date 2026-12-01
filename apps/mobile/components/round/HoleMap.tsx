@@ -29,7 +29,7 @@ import { HoldBall, useHoldToMark, type HoldBallHandle } from './HoldToMark'
 import { AimPath } from './markers/AimPath'
 import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
 import { headingUpTheHole, useHoleCamera } from './hooks/useHoleCamera'
-import type { WayfinderFeed } from './hooks/useWayfinder'
+import { MapTagsContext, useMapTags, type WayfinderFeed } from './hooks/useWayfinder'
 import { TeeBadge } from './HoleMapOverlays'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
 
@@ -99,6 +99,7 @@ export function HoleMap({
   plateClearBottom,
   tagClearDrawer,
   wayfinderBottom,
+  chrome,
   gpsPosition,
   courseCenter,
   holeNumber,
@@ -203,10 +204,11 @@ export function HoleMap({
   // The wayfinder renders in its own layer, fed the camera from here.
   const wayfinderFeed = useRef<WayfinderFeed | null>(null)
   const [aimPlate, setAimPlate] = useState<MapPlate | null>(null)
-  const wayfinderAvoid: ScreenBox[] =
-    legTagClamp?.drawer && mapSize
-      ? [{ left: legTagClamp.drawer.x0, top: legTagClamp.drawer.maxY, right: legTagClamp.drawer.x1, bottom: mapSize.h }]
-      : []
+  const mapTags = useMapTags()
+  const wayfinderAvoid: ScreenBox[] = [
+    ...(legTagClamp?.drawer && mapSize ? [{ left: legTagClamp.drawer.x0, top: legTagClamp.drawer.maxY, right: legTagClamp.drawer.x1, bottom: mapSize.h }] : []),
+    ...(chrome ?? []),
+  ]
 
   const userGesturedRef = useRef(false)
   const lastHeadingRef = useRef<number | null>(null)
@@ -728,7 +730,7 @@ export function HoleMap({
               pause the native GPS subscription — see HoleMapProps.showLocationPuck. */}
           {showLocationPuck && <Mapbox.LocationPuck visible />}
 
-          {styleLoaded && !isPinMode && greenLayers}
+          {styleLoaded && !isPinMode && <MapTagsContext.Provider value={mapTags}>{greenLayers}</MapTagsContext.Provider>}
 
           {pastCrumbs ? (
             <BreadcrumbLayers
@@ -971,6 +973,7 @@ export function HoleMap({
           plates={aimPlate ? [aimPlate] : []}
           ornamentsTop={ornamentsTop}
           unit={unit}
+          tags={mapTags}
         />
         <Magnifier
           ref={loupe}

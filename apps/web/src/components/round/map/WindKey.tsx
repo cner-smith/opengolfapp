@@ -26,6 +26,7 @@ export function WindKey({ mapRef, wind }: { mapRef: MutableRefObject<mapboxgl.Ma
   const gust = windGustText(wind, unit)
   return (
     <div
+      data-wind-key
       role="img"
       aria-label={`Wind ${speed}${gust ? `, gusts ${gust}` : ''}. Weather data by Open-Meteo.com`}
       style={{ position: 'absolute', top: 44, right: 10, zIndex: 5, pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}

@@ -1,6 +1,6 @@
 import type { SharedValue } from 'react-native-reanimated'
 import type { ReactNode } from 'react'
-import type { PlateSide } from '@oga/core'
+import type { PlateSide, ScreenBox } from '@oga/core'
 import type { PatternOverlay } from './markers/DispersionLayers'
 
 export interface LatLng {
@@ -191,6 +191,8 @@ export interface HoleMapProps {
   teeShot?: boolean
   /** The green's map layers (#1381), drawn under the crumbs and aim. */
   greenLayers?: ReactNode
+  /** The caller's chrome over the map (the wind key), map dp: the wayfinder and bunker tags keep off it. */
+  chrome?: ScreenBox[]
 }
 
 /** Which side of its dot a crumb's number plate sits (core's fanPlates picks it). */

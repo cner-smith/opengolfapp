@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { DEFAULT_HANDICAP, ellipsePoint, greenMiddle, nearestTurn, wayfinder, type DistanceUnit, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
+import { DEFAULT_HANDICAP, ellipsePoint, greenMiddle, greenOverlays, nearestTurn, tagBox, type DistanceUnit, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
 import type mapboxgl from 'mapbox-gl'
 import { useUnits } from '../../hooks/useUnits'
 import { MAPBOX_TOKEN_PRESENT } from '../../lib/mapbox'
 import { useMapSetup } from './map/useMapSetup'
 import { useMapLayers, type ClubPick } from './map/useMapLayers'
 import { useGreenLayers } from './map/useGreenLayers'
-import { useBunkerLayers } from './green/Bunkers'
+import { useBunkerLayers, type TagMarker } from './green/Bunkers'
 import { WindKey } from './map/WindKey'
 import type { GreenData, GreenViewMode } from './green/useGreenMap'
 
@@ -306,7 +306,7 @@ export function RoundMap({
   })
   const outline = green.data?.outline
   const middle = useMemo(() => (outline ? greenMiddle(outline) : null), [outline])
-  useBunkerLayers({
+  const bunkerTags = useBunkerLayers({
     mapRef,
     mapLoaded,
     bunkers: green.data?.bunkers ?? NO_BUNKERS,
@@ -327,7 +327,7 @@ export function RoundMap({
           background: '#1C211C',
         }}
       />
-      {mapLoaded && <WayfinderKey mapRef={mapRef} ball={ball} pin={effectivePin} />}
+      {mapLoaded && <WayfinderKey mapRef={mapRef} ball={ball} pin={effectivePin} tags={bunkerTags} />}
       {mapLoaded && wind && <WindKey mapRef={mapRef} wind={wind} />}
       {(!MAPBOX_TOKEN_PRESENT || mapFailed) && (
         // One message for a missing token and a runtime failure (owner,
@@ -351,6 +351,8 @@ export function RoundMap({
 // with its distance to the pin on the inner side. Ink with a paper halo, no
 // backdrop. Not a control: taps go through to the map. Re-measured on map
 // moves at most once a frame, in its own component so a pan re-renders only it.
+// It also places the bunker tags (#457): pushed back inside the map, hidden on
+// chrome or where the arrow can't get clear of them (core greenOverlays).
 const WAYFINDER_ARROW = 20 // half the arrow's box: what it keeps clear of chrome
 const WAYFINDER_INSET = 24
 const WAYFINDER_LABEL = { width: 84, height: 26 }
@@ -365,10 +367,12 @@ function WayfinderKey({
   mapRef,
   ball,
   pin,
+  tags,
 }: {
   mapRef: MutableRefObject<mapboxgl.Map | null>
   ball: PlacedPoint | null
   pin: PlacedPoint | null
+  tags: TagMarker[]
 }) {
   const { unit } = useUnits()
   const [wf, setWf] = useState<Wayfinder | null>(null)
@@ -384,10 +388,11 @@ function WayfinderKey({
       frame = 0
       const el = map.getContainer()
       const box = el.getBoundingClientRect()
-      // The keys and chrome over the map (MapView marks the area and them), and Mapbox's
-      // own logo and attribution corners.
+      // The keys and chrome over the map (MapView marks the area and them), the
+      // wind key (not data-map-chrome: useMapSetup frames the hole off the first
+      // of those), and Mapbox's own logo and attribution corners.
       const chrome = [
-        ...(el.closest('[data-map-area]')?.querySelectorAll('[data-map-chrome]') ?? []),
+        ...(el.closest('[data-map-area]')?.querySelectorAll('[data-map-chrome], [data-wind-key]') ?? []),
         ...el.querySelectorAll('.mapboxgl-ctrl-bottom-left, .mapboxgl-ctrl-bottom-right'),
       ]
       const avoid = chrome.map((c) => {
@@ -399,22 +404,32 @@ function WayfinderKey({
           bottom: r.bottom - box.top + CHROME_GAP,
         }
       })
-      const next = wayfinder({
+      const project = (p: { lat: number; lng: number }): [number, number] => {
+        const q = map.project([p.lng, p.lat])
+        return [q.x, q.y]
+      }
+      const o = greenOverlays({
         ball: ballLat != null && ballLng != null ? { lat: ballLat, lng: ballLng } : null,
         pin: pinLat != null && pinLng != null ? { lat: pinLat, lng: pinLng } : null,
         zoom: map.getZoom(),
-        project: (p) => {
-          const q = map.project([p.lng, p.lat])
-          return [q.x, q.y]
-        },
+        project,
         // The whole map: a ball anywhere on it is in view. The ellipse keeps
         // 8 px further in than the inset, clear of the map's rounded edge.
         area: { left: 0, top: 0, right: box.width, bottom: box.height },
         inset: WAYFINDER_INSET + 8,
         arrow: WAYFINDER_ARROW,
+        label: WAYFINDER_LABEL,
+        from: poseRef.current?.theta,
         avoid,
         unit,
+      }, tags.map((t) => tagBox(project(t.at), t.side, t.size)))
+      o.tags.forEach((place, k) => {
+        const t = tags[k]!
+        const el = t.marker.getElement()
+        el.style.display = place ? '' : 'none'
+        if (place) t.marker.setOffset([t.offset[0] + place.dx, t.offset[1] + place.dy])
       })
+      const next = o.wayfinder
       setWf((cur) =>
         next && cur && Math.abs(next.x - cur.x) < 0.5 && Math.abs(next.y - cur.y) < 0.5 &&
         Math.abs(next.rotate - cur.rotate) < 0.5 && next.distance === cur.distance
@@ -433,7 +448,7 @@ function WayfinderKey({
       map.off('resize', schedule)
       cancelAnimationFrame(frame)
     }
-  }, [mapRef, ballLat, ballLng, pinLat, pinLng, unit])
+  }, [mapRef, ballLat, ballLng, pinLat, pinLng, unit, tags])
 
   // The arrow travels the curve: its angle on the ellipse eases over 200 ms
   // (the short way round), never its x/y, and the label rides it. It fades
