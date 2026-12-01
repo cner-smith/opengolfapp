@@ -8,6 +8,7 @@ import {
   greenIdleOrder,
   greenSurvey,
   MIN_OUTLINE_POINTS,
+  softRing,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -56,6 +57,8 @@ export interface PreparedGreen {
   gridNote: string | null
   /** 'pending' until the idle pass reaches it; 'none' with no usable grid. */
   lidar: GreenLidar | 'pending' | 'none'
+  /** Greenside OSM bunkers (#457), softened once here: every drawing of them uses the soft ring. */
+  bunkers: GeoPoint[][]
 }
 
 type OutlineRow = {
@@ -65,6 +68,8 @@ type OutlineRow = {
   grid_source: string | null
   grid_flagged: boolean
   grid_flag_reason: string | null
+  /** Absent in a cache written before 0072. */
+  bunkers?: string[] | null
 }
 type GridRow = { grid: string | null; grid_lng0: number | null; grid_lat0: number | null }
 type MineRow = { hole_id: string; outline: string }
@@ -183,6 +188,10 @@ function greenFrom(row: OutlineRow, ours: GeoPoint[], mine: GeoPoint[] | null, s
     gridSource: row.grid_source,
     gridNote: !usable && row.grid_flagged ? NOTE_SUSPECT : null,
     lidar: usable ? 'pending' : 'none',
+    bunkers: (row.bunkers ?? []).flatMap((b) => {
+      const ring = decodeOutline(b)
+      return ring ? [softRing(ring)] : []
+    }),
   }
 }
 

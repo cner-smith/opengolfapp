@@ -15,7 +15,7 @@ const PACE_M = 0.9144
 // Under the layer @rnmapbox draws every PointAnnotation into (the flag, the
 // ball, the crumbs' plates), named per platform in its RNMBXMapView. Mounted
 // layers wait for it; the live map always has the ball or tee on it.
-const BELOW = Platform.OS === 'ios' ? 'RNMBX-mapview-point-annotations' : 'RNMBX-mapview-annotations'
+export const BELOW = Platform.OS === 'ios' ? 'RNMBX-mapview-point-annotations' : 'RNMBX-mapview-annotations'
 
 const coord = (p: GeoPoint): [number, number] => [p.lng, p.lat]
 

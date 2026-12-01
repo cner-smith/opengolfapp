@@ -42,6 +42,7 @@ import { fitGreen, GreenDrawing, screenFrame, type ScreenFrame, type GreenMode }
 import { keyColor, sendGreenReport, SLOPE_FULL_PCT, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
+import { BunkersOnMap, withSand } from './Bunkers'
 
 // The green view (#1381, design locked on #1379). Nothing is on the map
 // until the player asks: a mini green key sits at the top of the key column,
@@ -108,6 +109,9 @@ export function useGreenView(i: GreenViewInput): {
   const [flipped, setFlipped] = useState(false)
   const [mapOn, setMapOn] = useState(false)
   const [paceOn, setPaceOn] = useState(false)
+  // Greenside bunkers (#457): B on the map by default, C (pin-to-bunker paces) off.
+  const [sandMapOn, setSandMapOn] = useState(true)
+  const [sandPacesOn, setSandPacesOn] = useState(false)
   // The view's flag is held: the map sets its other green effects aside too (#1385).
   const [held, setHeld] = useState(false)
 
@@ -212,6 +216,10 @@ export function useGreenView(i: GreenViewInput): {
       onMapOn={setMapOn}
       paceOn={paceOn}
       onPaceOn={setPaceOn}
+      sandMapOn={sandMapOn}
+      onSandMapOn={setSandMapOn}
+      sandPacesOn={sandPacesOn}
+      onSandPacesOn={setSandPacesOn}
       onSetPin={i.onSetPin}
       onStartPinPlacement={i.onStartPinPlacement}
       onHold={setHeld}
@@ -230,9 +238,16 @@ export function useGreenView(i: GreenViewInput): {
   ) : view
 
   const lidar = green && typeof green.lidar === 'object' ? green.lidar : null
+  const greenOn = (mapOn && lidar && mode !== 'plain') || paceOn
+  // B: on the map whenever this green has bunkers, view open or not.
+  const sandOn = sandMapOn && (green?.bunkers.length ?? 0) > 0
+  const middle = useMemo(() => (green ? greenMiddle(green.ring) : null), [green?.ring])
   const mapLayers =
-    green && !i.pinPlacementOpen && ((mapOn && lidar && mode !== 'plain') || paceOn) ? (
-      <GreenMapLayers green={green} mode={mapOn && lidar ? mode : 'plain'} approach={approach} pin={i.pin} paceLines={paceOn} held={held} />
+    green && middle && !i.pinPlacementOpen && (greenOn || sandOn) ? (
+      <>
+        {greenOn && <GreenMapLayers green={green} mode={mapOn && lidar ? mode : 'plain'} approach={approach} pin={i.pin} paceLines={paceOn} held={held} />}
+        {sandOn && <BunkersOnMap bunkers={green.bunkers} ball={i.ball} greenMiddle={middle} unit={i.unit} held={held} />}
+      </>
     ) : null
 
   return { key, view: shown, mapLayers, open, close, hasGreens: greens.size > 0 }
@@ -291,7 +306,8 @@ function GreenKey({
     )
   }
 
-  const layout = fitGreen(frame, MINI.w, MINI.h, 0.88)
+  const drawn = withSand(frame, green.bunkers)
+  const layout = fitGreen(drawn, MINI.w, MINI.h, 0.88)
   // The flag grows with the drawing, so it never hides a small green.
   const flagH = Math.max(12, Math.min(24, 0.45 * Math.min(MINI.w, (frame.box.y1 - frame.box.y0) * layout.s)))
   return (
@@ -326,7 +342,7 @@ function GreenKey({
       >
         <GreenDrawing
           green={green}
-          frame={frame}
+          frame={drawn}
           layout={layout}
           width={MINI.w}
           height={MINI.h}
@@ -368,6 +384,10 @@ function GreenDetail(p: {
   onMapOn: (on: boolean) => void
   paceOn: boolean
   onPaceOn: (on: boolean) => void
+  sandMapOn: boolean
+  onSandMapOn: (on: boolean) => void
+  sandPacesOn: boolean
+  onSandPacesOn: (on: boolean) => void
   onSetPin: (pin: GeoPoint) => unknown
   onStartPinPlacement: () => void
   onHold: (held: boolean) => void
@@ -398,7 +418,8 @@ function GreenDetail(p: {
   const H = box?.h ?? 0
   const noOutline = p.loaded && !p.green
   const panel = { x: 10, y: 10, w: W - 20, h: noOutline ? 240 : H - 20 - insets.bottom }
-  const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - 340))
+  // Room under the green for the read and the checks; the bunker checks take two more rows.
+  const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - 340 - (p.green?.bunkers.length ? 76 : 0)))
   const gsq = { x: panel.x + (panel.w - G0) / 2, y: panel.y + 92 }
   // The key's rect in this view's coordinates.
   const fr = box ? { x: p.from.x - box.x, y: p.from.y - box.y, w: p.from.w, h: p.from.h } : p.from
@@ -525,7 +546,10 @@ function Detail(
   const sheet = useMemo(() => (pin ? pinSheet(green.ring, pin, p.approach) : null), [green.ring, pin, p.approach])
   const ff = useMemo(() => (lidar ? falseFront(lidar.grid, lidar.field, p.approach) : null), [lidar, p.approach])
 
-  const layout = fitGreen(frame, G0, G0, 0.64)
+  const sand = green.bunkers.length > 0
+  // The view zooms out to take in the bunkers; the pin-sheet bars sit past them.
+  const drawn = useMemo(() => withSand(frame, green.bunkers), [frame, green.bunkers])
+  const layout = fitGreen(drawn, G0, G0, sand ? 0.7 : 0.64)
   const flagPin = pin ?? greenMiddle(green.ring)
   const [fx, fy] = frame.to(flagPin)
   const flagPx = [(fx - layout.vx) * layout.s, (fy - layout.vy) * layout.s] as const
@@ -581,6 +605,7 @@ function Detail(
           : green.outlineSource === 'manual'
             ? 'Outline drawn by hand'
             : 'Traced outline',
+    sand ? 'OSM bunkers' : null,
     '1 pace = 1 yd',
   ]
     .filter(Boolean)
@@ -605,7 +630,7 @@ function Detail(
       <Animated.View style={[{ position: 'absolute', left: gsq.x, top: gsq.y, width: G0, height: G0 }, p.greenStyle]}>
         <GreenDrawing
           green={green}
-          frame={frame}
+          frame={drawn}
           layout={layout}
           width={G0}
           height={G0}
@@ -616,6 +641,7 @@ function Detail(
           flagHeight={30}
           dashed={green.lidar === 'pending'}
           rails={layers.rails}
+          pinToSand={p.sandPacesOn}
         />
         <GestureDetector gesture={pan}>
           <View
@@ -662,6 +688,8 @@ function Detail(
             <Check label={`${p.mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.mapOn} onChange={p.onMapOn} />
           )}
           <Check label="Pace lines on the map" on={p.paceOn} onChange={p.onPaceOn} />
+          {sand && <Check label="Bunkers on the map" on={p.sandMapOn} onChange={p.onSandMapOn} />}
+          {sand && <Check label="Paces to bunkers" on={p.sandPacesOn} onChange={p.onSandPacesOn} />}
         </View>
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
