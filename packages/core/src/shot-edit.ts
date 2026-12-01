@@ -1,6 +1,6 @@
 import type { Database } from '@oga/supabase'
 import { destinationYards } from './shot-dispersion-geo'
-import { aimOffsetInchesToYards, bearingDegrees, haversineYards } from './units'
+import { FEET_PER_YARD, aimOffsetInchesToYards, bearingDegrees, haversineYards } from './units'
 import { isPuttShot, type DraftShot } from './round'
 import { combinedBreakDirection, combinedPuttResult, legacyShotResult } from './types'
 
@@ -40,7 +40,7 @@ export function projectShotMove(args: {
   } else {
     distanceToTarget = undefined
   }
-  const feet = isPutt && toPinYards !== undefined ? Math.round(toPinYards * 3) : undefined
+  const feet = isPutt && toPinYards !== undefined ? Math.round(toPinYards * FEET_PER_YARD) : undefined
   const puttDistanceFt = feet !== undefined && feet > 999 ? null : feet
   return { startLat: newStart.lat, startLng: newStart.lng, distanceToTarget, puttDistanceFt }
 }

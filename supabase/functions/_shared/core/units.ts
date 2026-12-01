@@ -7,6 +7,7 @@ import type { DistanceUnit } from './types.ts'
 
 export const YARDS_TO_METERS = 0.9144
 export const METERS_TO_YARDS = 1.09361
+export const FEET_PER_YARD = 3
 export const FEET_TO_YARDS = 0.333333
 export const FEET_TO_METERS = 0.3048
 export const FEET_TO_CM = 30.48

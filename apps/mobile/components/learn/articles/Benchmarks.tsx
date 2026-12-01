@@ -5,6 +5,7 @@ import {
   DEFAULT_HANDICAP,
   type DetailedRound,
   type DetailedStats,
+  FEET_PER_YARD,
 } from '@oga/core'
 import { getProfile, getRoundsWithDetails } from '@oga/supabase'
 import { ArticleFooter, ArticleHeader, C, Link, P, Sources, Subhead } from '../primitives'
@@ -209,7 +210,7 @@ export function BenchmarksArticle() {
       values: [37, 55, 65, 75, 88, 105, 125],
       format: (v) => toDisplayFt(v),
       lowerIsBetter: true,
-      meValue: ball?.proximityAvg != null ? ball.proximityAvg * 3 : null,
+      meValue: ball?.proximityAvg != null ? ball.proximityAvg * FEET_PER_YARD : null,
     },
   ]
 

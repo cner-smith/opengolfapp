@@ -3,7 +3,7 @@ import { shotRowToShot } from './sg'
 import { NEAR_GREEN_YARDS } from './constants'
 import type { LieSlopeForward, LieSlopeSide, LieType, ShotCategory, ShotResult } from './constants'
 import { isPartialRound, isPuttShot } from './round'
-import { METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
+import { FEET_PER_YARD, METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
 import { RESULT_QUALITY } from './types'
 import type { DistanceUnit } from './types'
 import type { Database } from '@oga/supabase'
@@ -515,7 +515,7 @@ export function ballStrikingStats(rounds: DetailedRound[]): BallStrikingStats {
           if (prox == null) {
             const next = shots[i + 1]
             if (next && isPuttShot(next.lie_type) && next.putt_distance_ft != null) {
-              prox = next.putt_distance_ft / 3
+              prox = next.putt_distance_ft / FEET_PER_YARD
             }
           }
           if (prox != null && prox < 100) {

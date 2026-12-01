@@ -5,6 +5,7 @@
 
 import type { LieType } from './constants'
 import { isRoundHoleCount } from './round'
+import { FEET_PER_YARD } from './units'
 
 export interface GolfPadFiles {
   rounds: string
@@ -270,7 +271,7 @@ export function planGolfPadImport(files: GolfPadFiles): GolfPadPlan {
                   lie_type: lie,
                   club: club(s['club'] ?? ''),
                   distance_to_target: yards,
-                  putt_distance_ft: lie === 'green' && yards != null ? yards * 3 : null,
+                  putt_distance_ft: lie === 'green' && yards != null ? yards * FEET_PER_YARD : null,
                   penalty: s['outcome'] === 'Penalty',
                 }
               }),

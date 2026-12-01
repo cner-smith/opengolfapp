@@ -7,7 +7,7 @@ import {
   teeBaseline,
   type HandicapBracket,
 } from './sg-baselines.ts'
-import { haversineYards } from './units.ts'
+import { FEET_PER_YARD, haversineYards } from './units.ts'
 import type { SGBreakdown, Shot } from './types.ts'
 
 export function getShotCategory(
@@ -77,7 +77,7 @@ export function expectedFromBall(
  * 2026-11-15). Null when neither is known.
  */
 export function puttLengthFt(savedFt: number | null, toPinYards: number | null): number | null {
-  return savedFt ?? (toPinYards == null ? null : toPinYards * 3)
+  return savedFt ?? (toPinYards == null ? null : toPinYards * FEET_PER_YARD)
 }
 
 /**
@@ -95,7 +95,7 @@ export function shotLegReadout(args: {
 }): { yards: number; puttFt: number | null } {
   const { legYards, toPin, putt, savedPuttFt } = args
   if (!putt) return { yards: legYards, puttFt: null }
-  return { yards: legYards, puttFt: toPin ? puttLengthFt(savedPuttFt, legYards)! : legYards * 3 }
+  return { yards: legYards, puttFt: toPin ? puttLengthFt(savedPuttFt, legYards)! : legYards * FEET_PER_YARD }
 }
 
 export interface BallReadout {

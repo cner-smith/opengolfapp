@@ -14,6 +14,7 @@ import {
   tapToMarkNearPin,
   type CaptureMode,
   type ScreenBox,
+  FEET_PER_YARD,
 } from '@oga/core'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -45,7 +46,6 @@ import { PuttDrop, PUTT_DROP_SHEET_DELAY_MS, ROLL_MS } from './markers/PuttDrop'
 import Animated, { useReducedMotion } from 'react-native-reanimated'
 import { P } from '../paper/tokens'
 
-const FEET_PER_YARD = 3
 // Aim framing (#611 §13): the ball sits this far above the dock top, so its
 // 44 dp grab disc clears the footer by 12.
 const BALL_ABOVE_DOCK = 34
@@ -322,11 +322,6 @@ export default function LiveRoundSession({
     setOverlayMode(teeShot ? 'tee' : 'appr')
   }, [holeNumber, data.shotNumber, holePar, editMode, activeShotIdx])
 
-  // The dots' club is chosen by the SHOT distance (ball→pin), not ball→aim —
-  // so nudging the aim doesn't swap clubs and make the pattern flicker. The
-  // dots are still PLACED around the aim (in HoleMap); only WHICH club's
-  // pattern shows is pinned to the shot you're facing. Null (no pin / tee
-  // shot) → selectClub falls back to the longest club.
   const { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
     editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: finalState.roundState === 'PUTTING',
@@ -354,6 +349,11 @@ export default function LiveRoundSession({
 
   const totalShotsThisHole = data.shotCount
 
+  // The dots' club is chosen by the SHOT distance (ball→pin), not ball→aim —
+  // so nudging the aim doesn't swap clubs and make the pattern flicker. The
+  // dots are still PLACED around the aim (in HoleMap); only WHICH club's
+  // pattern shows is pinned to the shot you're facing. Null (no pin / tee
+  // shot) → selectClub falls back to the longest club.
   const { wheelRows, autoClub, wheelClub, setClubOverride, wheelOpen, setWheelOpen } =
     useClubWheel({ bag, byClub, selectClub, ballToPinYards, holeNumber, totalShotsThisHole })
   autoClubYardsRef.current = wheelRows.find((r) => r.club === autoClub)?.typicalYards ?? null
