@@ -17,6 +17,7 @@ import {
   type DistanceUnit,
   type GeoPoint,
   type PinSheet,
+  greenDepthPaces,
   greenReadLines,
   greenSourceLine,
   outlineOnlyWords,
@@ -65,6 +66,9 @@ export interface GreenViewProps {
   unit: DistanceUnit
   view: GreenViewMode
   onView: (v: GreenViewMode) => void
+  /** The view's colours on the live map too (off by default, as on the phone). */
+  colourOnMap: boolean
+  onColourOnMap: (on: boolean) => void
   paceLines: boolean
   onPaceLines: (on: boolean) => void
   /** B (#457): bunkers on the map, on by default. */
@@ -113,7 +117,7 @@ export function GreenView(p: GreenViewProps) {
   const mode: GreenViewMode = green.lidar === 'ready' ? p.view : 'plain'
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <ReadLine green={green} approachDeg={p.approachDeg} unit={p.unit} onRedraw={p.onRedraw} />
+      <div style={{ ...serif, fontSize: 21 }}>Green &middot; {greenDepthPaces(green.outline, p.approachDeg)} paces deep</div>
       <Rocker
         label="Green view"
         className="rocker-tight"
@@ -154,8 +158,12 @@ export function GreenView(p: GreenViewProps) {
           </span>
         </div>
       )}
+      <ReadLine green={green} approachDeg={p.approachDeg} unit={p.unit} onRedraw={p.onRedraw} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'grid', gap: 6 }}>
+          {mode !== 'plain' && (
+            <Check label={`${mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.colourOnMap} onChange={p.onColourOnMap} />
+          )}
           <Check label="Pace lines on the map" on={p.paceLines} onChange={p.onPaceLines} />
           {green.bunkers.length > 0 && (
             <>
@@ -234,7 +242,7 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
     const [head, sub] = outlineOnlyWords(green.lidar === 'ready' ? 'none' : green.lidar, green.gridNote)
     return (
       <div>
-        <div style={{ ...serif, fontSize: 18, lineHeight: 1.25 }}>{head}</div>
+        <div style={{ ...sans, fontSize: 15, lineHeight: 1.35 }}>{head}</div>
         <div style={{ ...sans, fontSize: 13, color: P.inkDim }}>{sub}</div>
         {/* Our check hid the heat map: the fix is one button here (#1504). */}
         {green.lidar === 'none' && green.gridNote && !green.mine && (
@@ -251,15 +259,16 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
   const lines = greenReadLines(shapeWords, ff, unit)
   return (
     <div>
-      <div style={{ ...serif, fontSize: 18, lineHeight: 1.25 }}>
+      <div style={{ ...sans, fontSize: 15, lineHeight: 1.35 }}>
         {bothEndsWords(s.tilt.downhillDeg, s.tilt.tiltPct, approachDeg)} &middot;{' '}
         <button
           type="button"
           onClick={() => setPct((v) => !v)}
           title="Show the word or the %"
           style={{
-            ...serif,
-            fontSize: 18,
+            ...sans,
+            fontSize: 15,
+            fontWeight: 600,
             background: 'none',
             border: 'none',
             padding: 0,
@@ -478,7 +487,7 @@ function GreenDrawing({
         width={size}
         height={size}
         viewBox={`${vbx} ${vby} ${span} ${span}`}
-        style={{ display: 'block', background: P.raised, touchAction: 'none' }}
+        style={{ display: 'block', touchAction: 'none' }}
         onPointerMove={(e) => {
           if (!dragging.current) return
           pending.current = toGeo(e)

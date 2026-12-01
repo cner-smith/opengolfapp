@@ -31,6 +31,7 @@ export {
   decodeOutline,
   fitRing,
   greenApproach,
+  greenDepthPaces,
   greenFrame,
   greenIdleOrder,
   greenMiddle,

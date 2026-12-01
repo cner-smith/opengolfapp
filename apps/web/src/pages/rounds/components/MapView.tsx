@@ -223,6 +223,7 @@ export function MapView({
   const [greenOn, setGreenOn] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [paceLinesOn, setPaceLinesOn] = useState(false)
+  const [colourOnMap, setColourOnMap] = useState(false)
   // Greenside bunkers (#457): B on the map on by default, C paces off.
   const [bunkersOnMap, setBunkersOnMap] = useState(true)
   const [bunkerPaces, setBunkerPaces] = useState(false)
@@ -357,8 +358,8 @@ export function MapView({
     [paceLinesOn, green, pinLat, pinLng, approachDeg],
   )
   const greenMap = useMemo(
-    () => ({ data: green, mode: greenView, show: greenOn, paceLines: greenPaceLines, approachDeg, held: pinHeld, bunkers: bunkersOnMap, unit }),
-    [green, greenView, greenOn, greenPaceLines, approachDeg, pinHeld, bunkersOnMap, unit],
+    () => ({ data: green, mode: colourOnMap ? greenView : 'plain', show: greenOn, paceLines: greenPaceLines, approachDeg, held: pinHeld, bunkers: bunkersOnMap, unit }),
+    [green, greenView, colourOnMap, greenOn, greenPaceLines, approachDeg, pinHeld, bunkersOnMap, unit],
   )
   const greenPanel = (size: number) => (
     <GreenView
@@ -371,6 +372,8 @@ export function MapView({
       onView={setGreenView}
       paceLines={paceLinesOn}
       onPaceLines={setPaceLinesOn}
+      colourOnMap={colourOnMap}
+      onColourOnMap={setColourOnMap}
       bunkersOnMap={bunkersOnMap}
       onBunkersOnMap={setBunkersOnMap}
       bunkerPaces={bunkerPaces}

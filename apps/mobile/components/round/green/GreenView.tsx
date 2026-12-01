@@ -644,7 +644,7 @@ function Detail(
       >
         <Text style={[TYPE.serif, { fontSize: 19, color: P.ink }]}>
           {sheet
-            ? `${Math.round(sheet.onPaces)} paces on · ${Math.round(sheet.sidePaces)} from the ${sheet.side} edge`
+            ? `Pin ${Math.round(sheet.onPaces)} paces on · ${Math.round(sheet.sidePaces)} from the ${sheet.side} edge`
             : 'Set pin'}
         </Text>
         {!sheet && <Small style={{ marginTop: 2 }}>Drag the flag to where the cup is.</Small>}
