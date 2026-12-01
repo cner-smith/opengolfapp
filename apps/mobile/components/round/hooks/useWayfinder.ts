@@ -8,8 +8,9 @@ import type { KeyColumn, LatLng, MapPlate } from '../HoleMap.types'
 export const WAYFINDER_ARROW = 20
 /** dp the arrow's ellipse keeps in from the map's open edges. */
 export const WAYFINDER_INSET = 24
-/** The distance label's box, dp, on the arrow's inner side (Callouts draws it). */
-export const WAYFINDER_LABEL = { width: 80, height: 26 }
+/** The distance label's box, dp, on the arrow's inner side (Callouts draws it). Same as web
+ *  (RoundMap WAYFINDER_LABEL), so both keep the same things clear. */
+export const WAYFINDER_LABEL = { width: 84, height: 26 }
 
 /** A bunker tag on the map (#457): its bunker point, side and core's size. */
 export interface MapTag {
@@ -177,7 +178,7 @@ export function useWayfinder({
         return { left, top: y - t.height / 2 - 6, right, bottom: y + t.height / 2 + 6 }
       })
     })
-    const o = greenOverlays({
+    return greenOverlays({
       ball: hidden ? null : ball ?? null,
       pin: pin ?? null,
       zoom: cam.zoom,
@@ -192,10 +193,10 @@ export function useWayfinder({
       avoid: [...avoid, ...pinned, ...columns, ...ornaments],
       unit,
     }, tags.map((t) => tagBox(viewPoint(t.at, cam), t.side, t.size)))
-    from.current = o.wayfinder?.theta
-    return o
   }, [bottom?.clear, bottom?.columns, cam, mapSize, hidden, ball?.lat, ball?.lng, pin?.lat, pin?.lng, avoidKey, platesKey, ornamentsTop, unit, tags])
   useEffect(() => {
+    // Remembered once committed: a render React throws away never moves it.
+    if (placed) from.current = placed.wayfinder?.theta
     tagStore?.setPlaces(placed?.tags ?? null)
   }, [tagStore, placed])
   return placed?.wayfinder ?? null

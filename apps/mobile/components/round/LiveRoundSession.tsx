@@ -8,19 +8,14 @@ import type { KeyColumn, OffscreenArrow } from './HoleMap.types'
 import { HoleReviewSheet } from './HoleReviewSheet'
 import { ShotStepper } from './ShotStepper'
 import {
-  DEFAULT_HANDICAP,
-  ballReadout,
   insertedShotStart,
-  isPuttShot,
   isTeeLineShot,
   holeTeeBox,
   tapToMarkNearPin,
   type CaptureMode,
   type ScreenBox,
 } from '@oga/core'
-import { getProfile } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
-import { distanceYards } from '../../lib/maps'
 import { useAuth } from '../../hooks/useAuth'
 import { useClubDispersion } from './hole/useClubDispersion'
 import { useClubWheel } from './hole/useClubWheel'
@@ -31,6 +26,7 @@ import { WindKey } from './WindKey'
 import { getLeftHand } from '../../lib/leftHand'
 import { FALLBACK_CENTER, type ActiveDialog } from './hole/types'
 import { useHoleData } from './hole/useHoleData'
+import { useHeroReadout } from './hooks/useHeroReadout'
 import { useHoleState } from './hole/useHoleState'
 import { useShotActions } from './hole/useShotActions'
 import { useSummaryRows } from './hole/useSummaryRows'
@@ -297,29 +293,8 @@ export default function LiveRoundSession({
   // club. Clubs with too little data simply produce no overlay (null).
   const { selectClub, byClub } = useClubDispersion(user?.id)
   const { bag } = useUserBag({ seedIfEmpty: true })
-  // The dots' club is chosen by the SHOT distance (ball→pin), not ball→aim —
-  // so nudging the aim doesn't swap clubs and make the pattern flicker. The
-  // dots are still PLACED around the aim (in HoleMap); only WHICH club's
-  // pattern shows is pinned to the shot you're facing. Null (no pin / tee
-  // shot) → selectClub falls back to the longest club.
   // In edit mode the hero reads the selected shot's start (#1115).
   const heroBall = editMode ? data.shots[activeShotIdx]?.start ?? null : finalState.ball
-  const ballToPinYards = useMemo(() => {
-    const pinPt = data.roundPin ?? data.storedPin
-    if (!heroBall || !pinPt) return null
-    return distanceYards(heroBall, pinPt)
-  }, [
-    heroBall?.lat,
-    heroBall?.lng,
-    data.roundPin?.lat,
-    data.roundPin?.lng,
-    data.storedPin?.lat,
-    data.storedPin?.lng,
-  ])
-  // Putt distance in feet (yards × 3). Feeds both the on-green make-% pill and the
-  // persisted putt_distance_ft on Made/Missed.
-  const puttDistanceFt =
-    ballToPinYards != null ? Math.round(ballToPinYards * 3) : null
 
   // Overlay sizing from the ruler. At rest it's the preset; while a finger
   // drags the ruler it's a fractional ruler position for the active mode. Circle radius = diameter-ft ÷ 2 ÷ 3.
@@ -347,46 +322,15 @@ export default function LiveRoundSession({
     setOverlayMode(teeShot ? 'tee' : 'appr')
   }, [holeNumber, data.shotNumber, holePar, editMode, activeShotIdx])
 
-  // Handicap for the live expected-strokes / SG readouts. Read once from the
-  // canonical profiles.handicap_index (player-entered, refined by the web
-  // round-complete recompute); falls back to DEFAULT_HANDICAP until it loads
-  // or if unset. NOTE: mobile does not yet recompute the index after rounds —
-  // it consumes whatever web/onboarding last wrote.
-  const [handicap, setHandicap] = useState(DEFAULT_HANDICAP)
-  useEffect(() => {
-    if (!user?.id) return
-    let active = true
-    getProfile(supabase, user.id).then(({ data }) => {
-      if (!active) return
-      const idx = (data as { handicap_index?: number | null } | null)?.handicap_index
-      if (idx != null) setHandicap(idx)
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
-
-  // Header hero (§3): ball → pin with one decimal, in feet (or metres) while
-  // putting, plus expected strokes to hole out from there.
-  // In played-hole mode, whether the selected shot is a putt (its lie), so a putt reads in feet.
-  const putting = editMode
-    ? isPuttShot(data.shots[activeShotIdx]?.captured.lie_type ?? null)
-    : finalState.roundState === 'PUTTING'
-  // A putt reads its saved length first (played-hole mode); a putt being played has none yet.
-  const savedPuttFt = editMode ? data.shots[activeShotIdx]?.captured.putt_distance_ft ?? null : null
-  const hero = useMemo(
-    () => ballReadout({ toPinYards: ballToPinYards, putt: putting, savedPuttFt, teeShot, handicap }),
-    [ballToPinYards, putting, savedPuttFt, teeShot, handicap],
-  )
-  const heroDistance = useMemo(() => {
-    if (!hero) return null
-    const text =
-      hero.puttFt != null
-        ? unit !== 'meters' ? `${hero.puttFt.toFixed(1)} ft` : toDisplay(hero.puttFt / FEET_PER_YARD, 1)
-        : toDisplay(hero.yards!, 1)
-    const [value = '', u = ''] = text.split(' ')
-    return { value, unit: u }
-  }, [hero, unit, toDisplay])
+  // The dots' club is chosen by the SHOT distance (ball→pin), not ball→aim —
+  // so nudging the aim doesn't swap clubs and make the pattern flicker. The
+  // dots are still PLACED around the aim (in HoleMap); only WHICH club's
+  // pattern shows is pinned to the shot you're facing. Null (no pin / tee
+  // shot) → selectClub falls back to the longest club.
+  const { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
+    userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
+    editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: finalState.roundState === 'PUTTING',
+  })
 
   // "Made it" (#611 §15): the ball rolls into the cup over the committed
   // state; the review sheet waits until 100 ms after the drop. Skipped under
@@ -740,7 +684,11 @@ export default function LiveRoundSession({
           <Animated.View
             pointerEvents="none"
             style={[{ position: 'absolute', top: 40, right: 10 }, windFade]}
-            onLayout={({ nativeEvent: { layout: l } }) => setWindBox({ left: l.x - 6, top: l.y - 6, right: l.x + l.width + 6, bottom: l.y + l.height + 6 })}
+            onLayout={({ nativeEvent: { layout: l } }) => {
+              const n = { left: l.x - 6, top: l.y - 6, right: l.x + l.width + 6, bottom: l.y + l.height + 6 }
+              // Same box: keep the old object, so nothing re-renders.
+              setWindBox((b) => (b && b.left === n.left && b.top === n.top && b.right === n.right && b.bottom === n.bottom ? b : n))
+            }}
           >
             <WindKey wind={wind} heading={mapHeading} unit={unit} />
           </Animated.View>

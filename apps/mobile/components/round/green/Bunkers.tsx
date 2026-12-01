@@ -153,20 +153,20 @@ export function BunkersOnMap({
         const a = ANCHOR[t.side]
         const anchor = place ? { x: a.x - place.dx / t.size.width, y: a.y - place.dy / t.size.height } : a
         return (
-        <Mapbox.MarkerView key={i} id={`green-bunker-tag-${i}`} coordinate={coord(t.at)} anchor={anchor} allowOverlap>
-          <View style={{ paddingRight: 2, paddingBottom: 2 }} pointerEvents="none">
-            <HardShadow>
-              <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 5, paddingBottom: 1 }}>
-                {/* The trailing space keeps Android from clipping the italic's last figure. */}
-                <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 13, lineHeight: 17, color: P.ink }]}>
-                  {t.near}
-                  <Text style={{ color: P.inkDim }}>–</Text>
-                  {t.far}{' '}
-                </Text>
-              </View>
-            </HardShadow>
-          </View>
-        </Mapbox.MarkerView>
+          <Mapbox.MarkerView key={i} id={`green-bunker-tag-${i}`} coordinate={coord(t.at)} anchor={anchor} allowOverlap>
+            <View style={{ paddingRight: 2, paddingBottom: 2 }} pointerEvents="none">
+              <HardShadow>
+                <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 5, paddingBottom: 1 }}>
+                  {/* The trailing space keeps Android from clipping the italic's last figure. */}
+                  <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 13, lineHeight: 17, color: P.ink }]}>
+                    {t.near}
+                    <Text style={{ color: P.inkDim }}>–</Text>
+                    {t.far}{' '}
+                  </Text>
+                </View>
+              </HardShadow>
+            </View>
+          </Mapbox.MarkerView>
         )
       })}
     </>
