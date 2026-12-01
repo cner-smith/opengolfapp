@@ -436,13 +436,18 @@ export function attachDragFx(opts: {
   })
   // Only the main button drags. Mapbox's Marker starts a drag on any
   // mousedown over it (no button check), so a right-drag to turn the map that
-  // started on the flag carried the pin off. This listener runs before the
-  // map's (on its container), so the marker sits this press out and is
-  // draggable again once it's dispatched; the map still turns.
+  // started on the flag carried the pin off. The map hears mousedown through a
+  // bubbling listener on its container (mapbox-gl 3.23 HandlerManager), and
+  // the marker's drag hangs off that, so this listener on the marker's own
+  // element runs first: the marker sits this press out and is draggable again
+  // once it's dispatched; the map still turns. A marker removed meanwhile
+  // (its element leaves the page) stays as it was.
   outer.addEventListener('mousedown', (e) => {
     if (e.button === 0 || !marker.isDraggable()) return
     marker.setDraggable(false)
-    setTimeout(() => marker.setDraggable(true))
+    setTimeout(() => {
+      if (outer.isConnected) marker.setDraggable(true)
+    })
   })
   marker.on('dragstart', () => {
     dragging = true

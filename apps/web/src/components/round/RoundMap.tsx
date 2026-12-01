@@ -355,7 +355,7 @@ export function RoundMap({
 // chrome or where the arrow can't get clear of them (core greenOverlays).
 const WAYFINDER_ARROW = 20 // half the arrow's box: what it keeps clear of chrome
 const WAYFINDER_INSET = 24
-const WAYFINDER_LABEL = { width: 84, height: 26 }
+const WAYFINDER_LABEL = { width: 84, height: 26 } // same as mobile (useWayfinder)
 // A solid paper outline: the text's shadow 2.5px out in eight directions, then a soft edge.
 const PAPER_HALO = [0, 45, 90, 135, 180, 225, 270, 315]
   .map((d) => `${(2.5 * Math.cos((d * Math.PI) / 180)).toFixed(2)}px ${(2.5 * Math.sin((d * Math.PI) / 180)).toFixed(2)}px 0 #fbf8f1`)

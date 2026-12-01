@@ -153,6 +153,12 @@ describe('greenSourceLine', () => {
     expect(greenSourceLine({ ...base, outlineSource: 'osm' }, 'yards')).toContain('OSM outline')
     expect(greenSourceLine({ ...base, outlineSource: 'manual' }, 'yards')).toContain('Outline drawn by hand')
   })
+  it('a survey from a source it does not know is credited as Lidar', () => {
+    expect(greenSourceLine({ ...base, gridSource: 'wadnr:x' }, 'yards')).toBe('Lidar · Traced outline · 1 pace = 1 yd')
+  })
+  it('OSM bunkers beside an OSM outline', () => {
+    expect(greenSourceLine({ ...base, outlineSource: 'osm', bunkers: true }, 'yards')).toBe('USGS 3DEP lidar · OSM outline · OSM bunkers · 1 pace = 1 yd')
+  })
 })
 
 describe('outlineOnlyWords', () => {
