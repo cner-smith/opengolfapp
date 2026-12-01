@@ -5,7 +5,7 @@ import { supabase } from '../../../lib/supabase'
 import { distanceYards } from '../../../lib/maps'
 import type { LatLng } from '../HoleMap.types'
 
-const FEET_PER_YARD = 3
+export const FEET_PER_YARD = 3
 
 // The live round's ball → pin readouts: the header hero, the putt length the
 // dock saves, and the handicap they are read against.
@@ -44,7 +44,7 @@ export function useHeroReadout({
   // Putt distance in feet (yards × 3). Feeds both the on-green make-% pill and the
   // persisted putt_distance_ft on Made/Missed.
   const puttDistanceFt =
-    ballToPinYards != null ? Math.round(ballToPinYards * 3) : null
+    ballToPinYards != null ? Math.round(ballToPinYards * FEET_PER_YARD) : null
 
   // Handicap for the live expected-strokes / SG readouts. Read once from the
   // canonical profiles.handicap_index (player-entered, refined by the web
