@@ -184,7 +184,7 @@ export function GreenView(p: GreenViewProps) {
 function Check({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 8, ...sans, fontSize: 13, cursor: 'pointer' }}>
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} style={{ accentColor: P.ink }} />
       {label}
     </label>
   )
