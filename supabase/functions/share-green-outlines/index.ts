@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
   const now = new Date().toISOString()
   for (const [holeId, drawings] of byHole) {
     const pin = pins.get(holeId) ?? null
-    const s = sharedGreenOutline(drawings, (ring) => soloOutlineOk(ring, pin, tiltOf(holeId, ring)))
+    const s = sharedGreenOutline(drawings, (ring) => soloOutlineOk(ring, pin, tiltOf(holeId, ring)), pin)
     if (s) rows.push({ hole_id: holeId, outline: encodePolyline(s.ring), players: s.players, updated_at: now })
   }
 

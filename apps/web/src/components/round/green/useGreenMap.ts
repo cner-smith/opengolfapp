@@ -92,7 +92,7 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
   const sharedQ = useQuery({
     queryKey: ['shared-green-outlines', ids],
     enabled: ids.length > 0,
-    staleTime: Infinity,
+    staleTime: 15 * 60_000, // the share job runs hourly
     queryFn: async () => {
       const { data, error } = await getSharedGreenOutlines(supabase, ids)
       if (error) throw error

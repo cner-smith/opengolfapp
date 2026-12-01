@@ -134,8 +134,10 @@ export interface PlayerDrawing {
 export function sharedGreenOutline(
   all: PlayerDrawing[],
   soloOk: (ring: GeoPoint[]) => boolean,
+  /** When the hole has a pin, every drawing must hold it, matched or alone (two accounts can't publish an off-green outline). */
+  pin: GeoPoint | null = null,
 ): { ring: GeoPoint[]; players: number } | null {
-  const drawings = all.filter((d) => saneOutline(d.ring))
+  const drawings = all.filter((d) => saneOutline(d.ring) && (!pin || pointInRing(pin, d.ring)))
   const matches = drawings.map((d, i) => drawings.filter((e, j) => j !== i && outlinesMatch(d.ring, e.ring)).length)
   let best = -1
   drawings.forEach((d, i) => {
