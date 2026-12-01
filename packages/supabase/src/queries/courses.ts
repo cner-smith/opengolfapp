@@ -13,9 +13,10 @@ type FacilityInsert = Database['public']['Tables']['facilities']['Insert']
 type FacilityUpdate = Database['public']['Tables']['facilities']['Update']
 
 // Cards / pickers only ever render name + city/state and need lat/lng for
-// the hole-map fallback; external_id keeps the OpenGolfAPI link reachable.
+// the hole-map fallback; external_id keeps the OpenGolfAPI link reachable;
+// closed_reason drives the "May be closed" line (#1508, 0073).
 const COURSE_COLUMNS =
-  'id, name, city, state, lat, lng, external_id, facility_id, unit_name, unit_order'
+  'id, name, city, state, lat, lng, external_id, facility_id, unit_name, unit_order, closed_reason'
 
 const FACILITY_COLUMNS = 'id, name, city, state, lat, lng'
 

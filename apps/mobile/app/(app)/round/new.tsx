@@ -355,7 +355,9 @@ function NewRoundScreen() {
       return
     }
     setFacilityError(false)
-    setUnits((data ?? []) as unknown as CourseRow[])
+    // Units that may be closed (#1508) list last, as in search.
+    const { open, mayBeClosed } = splitMayBeClosed((data ?? []) as unknown as CourseRow[])
+    setUnits([...open, ...mayBeClosed])
   }
 
   async function startWith(
@@ -699,6 +701,11 @@ function NewRoundScreen() {
                 <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_TITLE}>
                   {unit.unit_name ?? unit.name}
                 </Text>
+                {unit.closed_reason ? (
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[ROW_SUB, { color: P.warn }]}>
+                    {MAY_BE_CLOSED}
+                  </Text>
+                ) : null}
               </PressableTouch>
             ))}
             {units.length === 0 && (

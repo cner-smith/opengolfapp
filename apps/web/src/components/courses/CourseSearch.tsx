@@ -125,7 +125,9 @@ export function CourseSearch({
       return
     }
     setFacilityError(false)
-    setUnits((data ?? []) as unknown as CourseRow[])
+    // Units that may be closed (#1508) list last, as in search.
+    const { open, mayBeClosed } = splitMayBeClosed((data ?? []) as unknown as CourseRow[])
+    setUnits([...open, ...mayBeClosed])
   }
 
   // Capture GPS once when the parent has opted in (live-round mode) so
@@ -214,6 +216,7 @@ export function CourseSearch({
                   key={unit.id}
                   selected={selectedCourseId === unit.id}
                   title={unit.unit_name ?? unit.name}
+                  note={unit.closed_reason ? MAY_BE_CLOSED : undefined}
                   onClick={() => {
                     onSelect(unit.id, `${facility.name} — ${unit.unit_name ?? unit.name}`)
                     setQuery('')
