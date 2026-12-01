@@ -18,8 +18,8 @@ import {
   type DistanceUnit,
   type GeoPoint,
   type PinSheet,
-  lidarCredit,
-  playersOutline,
+  greenSourceLine,
+  outlineOnlyWords,
 } from '@oga/core'
 import { reportGreen } from '@oga/supabase'
 import { Rocker } from '../../ui/Rocker'
@@ -168,10 +168,7 @@ export function GreenView(p: GreenViewProps) {
       </div>
       <div style={{ ...sans, fontSize: 11.5, lineHeight: 1.45, color: P.inkDim }}>
         {p.pin && sheet ? 'Drag the flag to set this round’s pin. ' : ''}
-        {p.unit === 'meters' ? '1 pace ≈ 0.9 m' : '1 pace = 1 yd'}
-        {green.lidar === 'ready' && green.gridSource ? ` · ${lidarCredit(green.gridSource)}` : ''}
-        {green.mine ? ' · your outline' : green.players != null ? ` · ${playersOutline(green.players)}` : green.outlineSource === 'osm' ? ' · OSM outline' : ''}
-        {green.bunkers.length > 0 ? ' · OSM bunkers' : ''}
+        {greenSourceLine({ ...green, gridSource: green.lidar === 'ready' ? green.gridSource : null, bunkers: green.bunkers.length > 0 }, p.unit)}
       </div>
       <LookOff greenId={green.greenId} holeNumber={p.holeNumber} onRedraw={p.onRedraw} />
     </div>
@@ -234,12 +231,7 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
   const [pct, setPct] = useState(false)
   const s = green.survey
   if (green.lidar !== 'ready' || !s || !s.tilt) {
-    const [head, sub] =
-      green.lidar === 'loading'
-        ? ['Loading the slope survey…', 'The outline is ready; slope follows.']
-        : green.lidar === 'error'
-          ? ['Outline only', 'The slope survey didn’t load. Check your connection and reopen the hole.']
-          : ['Outline only', green.gridNote ?? 'No slope survey covers this green yet.']
+    const [head, sub] = outlineOnlyWords(green.lidar === 'ready' ? 'none' : green.lidar, green.gridNote)
     return (
       <div>
         <div style={{ ...serif, fontSize: 18, lineHeight: 1.25 }}>{head}</div>

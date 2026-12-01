@@ -17,6 +17,8 @@ export {
   falseFront,
   falseFrontWords,
   greenHeightWords,
+  greenSourceLine,
+  outlineOnlyWords,
   slopeKey,
   steepnessTerm,
   type FalseFront,

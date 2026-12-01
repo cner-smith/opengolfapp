@@ -30,7 +30,8 @@ import {
   type GeoPoint,
   type PinSheet,
   lidarCredit,
-  playersOutline,
+  greenSourceLine,
+  outlineOnlyWords,
 } from '@oga/core'
 import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
@@ -594,22 +595,8 @@ function Detail(
   // The shape first; a false front gets its own line rather than hiding it (#1402).
   const shapeWords = lidar?.shape ? shapePhrase(lidar.shape, p.approach, p.unit) : null
   const lines = lidar ? [shapeWords, ff ? falseFrontWords(ff, p.unit) : null] : []
-  const source = [
-    lidar ? lidarCredit(green.gridSource) ?? 'Lidar' : null,
-    green.mine
-      ? 'your outline'
-      : green.players != null
-        ? playersOutline(green.players)
-        : green.outlineSource === 'osm'
-          ? 'OSM outline'
-          : green.outlineSource === 'manual'
-            ? 'Outline drawn by hand'
-            : 'Traced outline',
-    sand ? 'OSM bunkers' : null,
-    '1 pace = 1 yd',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const source = greenSourceLine({ ...green, gridSource: lidar ? green.gridSource : null, bunkers: !!sand }, p.unit)
+  const [noMapHead, noMapLine] = outlineOnlyWords(green.lidar === 'pending' ? 'loading' : 'none', green.gridNote ?? null)
 
   return (
     <>
@@ -672,9 +659,8 @@ function Detail(
           </>
         ) : (
           <>
-            <Small style={{ marginTop: 8, fontSize: 13 }}>
-              {green.lidar === 'pending' ? 'Reading the green…' : green.gridNote ?? 'No slope survey covers this green yet'}
-            </Small>
+            <Text style={[TYPE.body, { fontSize: 15, color: P.ink, marginTop: 8 }]}>{noMapHead}</Text>
+            <Small style={{ marginTop: 3, fontSize: 13 }}>{noMapLine}</Small>
             {/* Our check hid the heat map: the fix is one button here (#1504). */}
             {green.lidar === 'none' && green.gridNote && !green.mine && (
               <View style={{ flexDirection: 'row', marginTop: 10 }}>
