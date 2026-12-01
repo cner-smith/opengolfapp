@@ -159,8 +159,8 @@ export function GreenView(p: GreenViewProps) {
         </div>
       )}
       <ReadLine green={green} approachDeg={p.approachDeg} unit={p.unit} onRedraw={p.onRedraw} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ display: 'grid', gap: 6 }}>
+      {mode !== 'plain' && <Legend green={green} mode={mode} unit={p.unit} />}
+      <div style={{ display: 'grid', gap: 6 }}>
           {mode !== 'plain' && (
             <Check label={`${mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.colourOnMap} onChange={p.onColourOnMap} />
           )}
@@ -171,8 +171,6 @@ export function GreenView(p: GreenViewProps) {
               <Check label="Paces to bunkers" on={p.bunkerPaces} onChange={p.onBunkerPaces} />
             </>
           )}
-        </div>
-        {mode !== 'plain' && <Legend green={green} mode={mode} unit={p.unit} />}
       </div>
       <div style={{ ...sans, fontSize: 11.5, lineHeight: 1.45, color: P.inkDim }}>
         {p.pin && sheet ? 'Drag the flag to set this round’s pin. ' : ''}
