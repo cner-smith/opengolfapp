@@ -43,7 +43,7 @@ export {
 } from './frame'
 export { greenContours, type GreenContours, type GreenPoint } from './contours'
 export { paceLines } from './pace-lines'
-export { ellipsePoint, nearestTurn, viewPoint, wayfinder, WAYFINDER_MIN_ZOOM, type MapCamera, type ScreenBox, type Wayfinder, type WayfinderEllipse } from './wayfinder'
+export { bunkerTagSize, ellipsePoint, greenOverlays, nearestTurn, placeTags, tagBox, viewPoint, wayfinder, wayfinderLabelBox, WAYFINDER_MIN_ZOOM, type MapCamera, type ScreenBox, type TagPlace, type Wayfinder, type WayfinderEllipse } from './wayfinder'
 export {
   greenGridWanted,
   greenLayersVisible,

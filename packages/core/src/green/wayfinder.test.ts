@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GeoPoint } from '../shot-dispersion-geo'
-import { ellipsePoint, nearestTurn, viewPoint, wayfinder, type WayfinderInput } from './wayfinder'
+import { bunkerTagSize, ellipsePoint, greenOverlays, nearestTurn, placeTags, tagBox, viewPoint, wayfinder, type ScreenBox, type WayfinderInput } from './wayfinder'
 
 const LAT0 = 35.6
 const LNG0 = -97.6
@@ -156,6 +156,71 @@ describe('wayfinder', () => {
     expect(w.rotate).toBeCloseTo(176.535, 2)
   })
 
+  // The label: 80 × 26 on the inner side. For a ball behind the view the arrow
+  // sits at (200, 580), inward (0, −1): reach 14 + 2 + 26 / 2 = 29, so the
+  // label's box is x 160–240, y 538–564.
+  const LABEL = { width: 80, height: 26 }
+  const overlap = (a: ScreenBox, b: ScreenBox) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+  it('gives the boxes it keeps clear: the arrow and its label', () => {
+    const w = wayfinder(base(geo(0, -YD150), { label: LABEL }))!
+    const want = [
+      [186, 566, 214, 594],
+      [160, 538, 240, 564],
+    ]
+    expect(w.boxes.map((b) => [b.left, b.top, b.right, b.bottom].map((n) => Math.round(n * 1e6) / 1e6))).toEqual(want)
+  })
+
+  it('slides along the ellipse until its label is clear of chrome the arrow alone misses', () => {
+    // A key over x 150–260, y 400–545: the arrow's grown box stops at y 559,
+    // above it at 580, but the label (y 538–564) runs into it. The label lags
+    // the arrow round the curve (it sits on the inner side), so it clears the
+    // key's left edge 26.5° round to the left, before its right edge clears
+    // x 260 some 30° round to the right: the label's right edge meets x 150.
+    const key = { left: 150, top: 400, right: 260, bottom: 545 }
+    const old = wayfinder(base(geo(0, -YD150), { avoid: [key] }))!
+    expect(old.x).toBeCloseTo(200, 6)
+    const w = wayfinder(base(geo(0, -YD150), { avoid: [key], label: LABEL }))!
+    expect(w.x).toBeLessThan(200)
+    expect(w.boxes[1]!.right).toBeCloseTo(150, 2)
+    expect(overlap(w.boxes[1]!, key)).toBe(false)
+  })
+
+  it('stays on its side of a key in its way while the map turns, until the other side is clearly nearer', () => {
+    // A key straight under the centre, x 140–260 (symmetric), y 440–600: the
+    // ball straight below wants the ellipse's bottom. Grown by the arrow the
+    // key's sides are x 126 and 274, crossing the curve at 106.2° and 73.8°:
+    // the same 16.2° each way, so it stays on whichever side it is.
+    const key = { left: 140, top: 440, right: 260, bottom: 600 }
+    const right = wayfinder(base(geo(0, -YD150), { avoid: [key], from: Math.PI / 2 - 0.5 }))!
+    expect(right.x).toBeCloseTo(274, 6)
+    expect(wayfinder(base(geo(0, -YD150), { avoid: [key], from: Math.PI / 2 + 0.5 }))!.x).toBeCloseTo(126, 6)
+    // The ball swung 10° toward the left (ray at 100°): left 6.2° away but on
+    // the far side (+20°), right 26.2°: it stays right.
+    const swung = geo(-YD150 * Math.tan(Math.PI / 18), -YD150)
+    expect(wayfinder(base(swung, { avoid: [key], from: right.theta }))!.x).toBeCloseTo(274, 6)
+    // Without a side it would take the left there.
+    expect(wayfinder(base(swung, { avoid: [key] }))!.x).toBeCloseTo(126, 6)
+    // 15° (ray at 105°): left 1.2° + 20° beats right 31.2°: it goes round.
+    const far = geo(-YD150 * Math.tan(Math.PI / 12), -YD150)
+    expect(wayfinder(base(far, { avoid: [key], from: right.theta }))!.x).toBeCloseTo(126, 6)
+  })
+
+  it('keeps its label off the flag', () => {
+    // The pin at (200, 540): its flag spans x 188–232, y 502–548. The arrow at
+    // (200, 580) is clear of it grown (y up to 562), the label (y 538–564)
+    // is not. Left, the label's right edge must reach 188 (52 px); right, its
+    // left edge 232 (72 px): it goes left.
+    const low = (p: GeoPoint): [number, number] => {
+      const [x, y] = flat(p)
+      return [x, y + 240]
+    }
+    const flag = { left: 188, top: 502, right: 232, bottom: 548 }
+    expect(overlap(wayfinder(base(geo(0, -YD150), { project: low, label: LABEL }))!.boxes[1]!, flag)).toBe(false)
+    const w = wayfinder(base(geo(0, -YD150), { project: low, label: LABEL }))!
+    expect(w.boxes[1]!.right).toBeCloseTo(188, 2)
+  })
+
   it('on a map turned to the player line, follows the turn', () => {
     // Heading 45: a ball due south of the centre sits down and to the right,
     // 45° off the vertical. On the ellipse: 1 / √(1/180² + 1/280²) = 151.41 px
@@ -217,5 +282,82 @@ describe('viewPoint', () => {
   it('sends a point behind the tilted eye down the screen, not up', () => {
     const [, y] = viewPoint(geo(0, -200), { ...cam, pitch: 60 })
     expect(y).toBeGreaterThan(600)
+  })
+})
+
+describe('bunker tags on the map', () => {
+  const area = { left: 0, top: 0, right: 400, bottom: 600 }
+
+  it('sets a tag beside, past or before its bunker point, a small gap off it', () => {
+    const size = { width: 50, height: 22 }
+    expect(tagBox([100, 100], 'right', size)).toEqual({ left: 104, top: 89, right: 154, bottom: 111 })
+    expect(tagBox([100, 100], 'left', size)).toEqual({ left: 46, top: 89, right: 96, bottom: 111 })
+    expect(tagBox([100, 100], 'long', size)).toEqual({ left: 75, top: 75, right: 125, bottom: 97 })
+    expect(tagBox([100, 100], 'short', size)).toEqual({ left: 75, top: 103, right: 125, bottom: 125 })
+  })
+
+  it('sizes a tag by its figures: 8 a figure, the dash, padding and shadow', () => {
+    // "97–109": 5 figures = 40 + 7 + 14.
+    expect(bunkerTagSize(97, 109)).toEqual({ width: 61, height: 22 })
+    expect(bunkerTagSize(440, 449)).toEqual({ width: 69, height: 22 })
+  })
+
+  it('pushes a tag partly off the map back inside, and drops one wholly off it', () => {
+    const [a, b, c] = placeTags(
+      [
+        { left: 380, top: 100, right: 430, bottom: 122 },
+        { left: -20, top: -5, right: 30, bottom: 17 },
+        { left: 410, top: 100, right: 460, bottom: 122 },
+      ],
+      [],
+      area,
+    )
+    expect(a).toEqual({ dx: -30, dy: 0, box: { left: 350, top: 100, right: 400, bottom: 122 } })
+    expect(b).toEqual({ dx: 20, dy: 5, box: { left: 0, top: 0, right: 50, bottom: 22 } })
+    expect(c).toBeNull()
+  })
+
+  it('hides a tag on chrome, where it would sit once pushed inside', () => {
+    const windDial = { left: 300, top: 40, right: 360, bottom: 95 }
+    const [onDial, clear, edge, pushedOn] = placeTags(
+      [
+        { left: 310, top: 60, right: 350, bottom: 82 },
+        { left: 300, top: 100, right: 350, bottom: 122 },
+        { left: 250, top: 70, right: 300, bottom: 92 }, // touching the dial's edge is not on it
+        { left: 370, top: 60, right: 420, bottom: 82 }, // clear as given; pushed in to x 350–400, on it
+      ],
+      [windDial],
+      area,
+    )
+    expect(onDial).toBeNull()
+    expect(clear).not.toBeNull()
+    expect(edge).not.toBeNull()
+    expect(pushedOn).toBeNull()
+  })
+
+  it('moves the wayfinder off a tag rather than hiding it', () => {
+    // The tag sits where the label would (x 160–240, y 538–564).
+    const tag = { left: 170, top: 540, right: 230, bottom: 560 }
+    const o = greenOverlays(base(geo(0, -YD150), { label: { width: 80, height: 26 } }), [tag])
+    expect(o.tags[0]).toEqual({ dx: 0, dy: 0, box: tag })
+    expect(o.wayfinder!.x).not.toBeCloseTo(200, 0)
+    expect(o.wayfinder!.boxes.some((b) => b.left < tag.right && b.right > tag.left && b.top < tag.bottom && b.bottom > tag.top)).toBe(false)
+  })
+
+  it('hides a tag the wayfinder cannot get clear of: the arrow wins', () => {
+    const everywhere = { left: 0, top: 0, right: 400, bottom: 600 }
+    const o = greenOverlays(base(geo(0, -YD150), { label: { width: 80, height: 26 } }), [everywhere])
+    expect(o.wayfinder).not.toBeNull()
+    expect(o.tags[0]).toBeNull()
+  })
+
+  it('places tags with no wayfinder showing, against the chrome alone', () => {
+    const o = greenOverlays(base(geo(25, -25), { avoid: [{ left: 0, top: 0, right: 100, bottom: 40 }] }), [
+      { left: 50, top: 20, right: 100, bottom: 42 },
+      { left: 150, top: 20, right: 200, bottom: 42 },
+    ])
+    expect(o.wayfinder).toBeNull()
+    expect(o.tags[0]).toBeNull()
+    expect(o.tags[1]).not.toBeNull()
   })
 })
