@@ -68,3 +68,15 @@ export {
   type PlayerDrawing,
 } from './share'
 export { greenWeekSummary, type GreenWeekInput, type WeekGreen } from './week-summary'
+export {
+  bunkerSpan,
+  bunkerTagSpot,
+  GREENSIDE_M,
+  greensideBunkers,
+  PIN_BUNKER_MAX_PACES,
+  pinToBunkers,
+  ringGapM,
+  sandStipple,
+  softRing,
+  type TagSide,
+} from './bunkers'

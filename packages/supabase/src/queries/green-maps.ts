@@ -3,11 +3,11 @@ import type { OgaSupabaseClient } from '../client'
 // green_maps (0067). Outlines are small and come per course; the height grid
 // (≤ 16 KB) is read for one hole at a time when its green is shown.
 
-/** The course's green outlines; `grid_source` says whether a height grid exists. */
+/** The course's green outlines; `grid_source` says whether a height grid exists; `bunkers` = greenside OSM bunkers (0072). */
 export function getGreenOutlines(client: OgaSupabaseClient, holeIds: string[]) {
   return client
     .from('green_maps')
-    .select('hole_id, outline, outline_source, grid_source, grid_flagged, grid_flag_reason, grid_flown_on')
+    .select('hole_id, outline, outline_source, grid_source, grid_flagged, grid_flag_reason, grid_flown_on, bunkers')
     .in('hole_id', holeIds)
 }
 
