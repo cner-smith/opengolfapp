@@ -14,6 +14,7 @@ import {
   tapToMarkNearPin,
   type CaptureMode,
   type ScreenBox,
+  FEET_PER_YARD,
 } from '@oga/core'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -26,7 +27,7 @@ import { WindKey } from './WindKey'
 import { getLeftHand } from '../../lib/leftHand'
 import { FALLBACK_CENTER, type ActiveDialog } from './hole/types'
 import { useHoleData } from './hole/useHoleData'
-import { FEET_PER_YARD, useHeroReadout } from './hooks/useHeroReadout'
+import { useHeroReadout } from './hooks/useHeroReadout'
 import { useHoleState } from './hole/useHoleState'
 import { useShotActions } from './hole/useShotActions'
 import { useSummaryRows } from './hole/useSummaryRows'

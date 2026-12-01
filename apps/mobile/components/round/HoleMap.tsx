@@ -11,6 +11,7 @@ import {
   wholeDistance,
   NEAR_GREEN_YARDS,
   type ScreenBox,
+  FEET_PER_YARD,
 } from '@oga/core'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { runOnJS } from 'react-native-reanimated'
@@ -813,7 +814,7 @@ export function HoleMap({
               at={remainingMidpoint}
               display={
                 aimToPinYards <= NEAR_GREEN_YARDS
-                  ? toDisplayFt(aimToPinYards * 3)
+                  ? toDisplayFt(aimToPinYards * FEET_PER_YARD)
                   : toDisplay(aimToPinYards, 1)
               }
               lefty={lefty}

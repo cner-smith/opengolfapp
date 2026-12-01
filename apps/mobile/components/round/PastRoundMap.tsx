@@ -19,6 +19,7 @@ import {
   holeTeeBox,
   PUTTING_RADIUS_YARDS,
   type DistanceUnit,
+  FEET_PER_YARD,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -495,7 +496,7 @@ export function PastRoundMap({
     }
     const distFt =
       shot.start && effectivePin
-        ? Math.round(distanceYards(shot.start, effectivePin) * 3)
+        ? Math.round(distanceYards(shot.start, effectivePin) * FEET_PER_YARD)
         : null
     const { data, error } = await supabase
       .from('shots')

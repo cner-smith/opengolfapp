@@ -7,6 +7,7 @@ import {
   paceLines,
   haversineYards,
   type ShotMarkerCategory,
+  FEET_PER_YARD,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import {
@@ -55,7 +56,6 @@ type HoleRow = Database['public']['Tables']['holes']['Row']
 // set is a deferred follow-up, matching mobile).
 const TEE_RAIL_YARDS = [95, 85, 75, 65] as const
 const APPR_RAIL_FEET = [50, 36, 30, 24] as const
-const FEET_PER_YARD = 3
 
 interface MapViewProps {
   holes: HoleRow[]

@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { DEFAULT_HANDICAP, ballReadout, isPuttShot, type DistanceUnit } from '@oga/core'
+import { DEFAULT_HANDICAP, FEET_PER_YARD, ballReadout, isPuttShot, type DistanceUnit } from '@oga/core'
 import { getProfile } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
 import { distanceYards } from '../../../lib/maps'
 import type { LatLng } from '../HoleMap.types'
-
-export const FEET_PER_YARD = 3
 
 // The live round's ball → pin readouts: the header hero, the putt length the
 // dock saves, and the handicap they are read against.
