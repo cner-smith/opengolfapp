@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gridOf } from './__fixtures__/grids'
 import { greenCollar, type SlopeField } from './slope'
-import { bothEndsWords, falseFront, falseFrontWords, greenSourceLine, outlineOnlyWords, slopeKey, steepnessTerm } from './words'
+import { bothEndsWords, falseFront, falseFrontWords, greenReadLines, greenSourceLine, outlineOnlyWords, slopeKey, steepnessTerm } from './words'
 
 describe('steepnessTerm', () => {
   it.each([
@@ -161,5 +161,15 @@ describe('outlineOnlyWords', () => {
     expect(outlineOnlyWords('error', null)[0]).toBe('Outline only')
     expect(outlineOnlyWords('none', 'The slope survey may not match this green.')).toEqual(['Outline only', 'The slope survey may not match this green.'])
     expect(outlineOnlyWords('none', null)).toEqual(['Outline only', 'No slope survey covers this green yet.'])
+  })
+})
+
+describe('greenReadLines', () => {
+  const ff = { depthM: 1.5, pct: 4.2 } as never
+  it('shape then false front; no shape says whether there is a false front', () => {
+    expect(greenReadLines('Crown, back left', null, 'yards')).toEqual(['Crown, back left'])
+    expect(greenReadLines(null, null, 'yards')).toEqual(['No false front'])
+    expect(greenReadLines('Crown, back left', ff, 'yards')).toEqual(['Crown, back left', 'False front · First 5 ft fall back at 4.2%'])
+    expect(greenReadLines(null, ff, 'meters')).toEqual(['False front · First 1.5 m fall back at 4.2%'])
   })
 })

@@ -17,7 +17,6 @@ import Svg, { Defs, Line, LinearGradient, Polyline, Rect as SvgRect, Stop } from
 import {
   bothEndsWords,
   falseFront,
-  falseFrontWords,
   greenApproach,
   greenLayersVisible,
   greenMiddle,
@@ -30,6 +29,7 @@ import {
   type GeoPoint,
   type PinSheet,
   lidarCredit,
+  greenReadLines,
   greenSourceLine,
   outlineOnlyWords,
 } from '@oga/core'
@@ -594,7 +594,7 @@ function Detail(
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
   const shapeWords = lidar?.shape ? shapePhrase(lidar.shape, p.approach, p.unit) : null
-  const lines = lidar ? [shapeWords, ff ? falseFrontWords(ff, p.unit) : null] : []
+  const lines = lidar ? greenReadLines(shapeWords, ff ?? null, p.unit) : []
   const source = greenSourceLine({ ...green, gridSource: lidar ? green.gridSource : null, bunkers: !!sand }, p.unit)
   const [noMapHead, noMapLine] = outlineOnlyWords(green.lidar === 'pending' ? 'loading' : 'none', green.gridNote ?? null)
 

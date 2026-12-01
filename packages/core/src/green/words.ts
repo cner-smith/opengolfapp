@@ -169,3 +169,9 @@ export function outlineOnlyWords(state: 'loading' | 'none' | 'error', note: stri
   if (state === 'error') return ['Outline only', 'The slope survey didn’t load. Check your connection and reopen the hole.']
   return ['Outline only', note ?? 'No slope survey covers this green yet.']
 }
+
+/** The lines under the slope words: the green's shape, then any false front; with no shape, say whether there's a false front. */
+export function greenReadLines(shapeWords: string | null, ff: FalseFront | null, unit: DistanceUnit): string[] {
+  const ffLine = ff ? `False front · ${falseFrontWords(ff, unit)}` : null
+  return shapeWords ? [shapeWords, ffLine].filter((l): l is string => l != null) : [ffLine ?? 'No false front']
+}

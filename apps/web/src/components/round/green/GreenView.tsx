@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import {
   bothEndsWords,
   falseFront,
-  falseFrontWords,
   greenFrame,
   greenHeightWords,
   greenMiddle,
@@ -18,6 +17,7 @@ import {
   type DistanceUnit,
   type GeoPoint,
   type PinSheet,
+  greenReadLines,
   greenSourceLine,
   outlineOnlyWords,
 } from '@oga/core'
@@ -246,10 +246,9 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
     )
   }
   const ff = falseFront(s.g, s.field, approachDeg)
-  const ffWords = ff ? `False front · ${falseFrontWords(ff, unit)}` : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
   const shapeWords = s.shape ? shapePhrase(s.shape, approachDeg, unit) : null
-  const lines = shapeWords ? [shapeWords, ffWords] : [ffWords ?? 'No false front']
+  const lines = greenReadLines(shapeWords, ff, unit)
   return (
     <div>
       <div style={{ ...serif, fontSize: 18, lineHeight: 1.25 }}>
