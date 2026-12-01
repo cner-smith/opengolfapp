@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { groupPlayedCourses, planIntroLine, rankPlanCourses, shortPlayedDate } from '@oga/core'
+import { groupPlayedCourses, MAY_BE_CLOSED, planIntroLine, rankPlanCourses, shortPlayedDate, splitMayBeClosed } from '@oga/core'
 import { getHoleCoordsForCourses, getRoundCourseIds } from '@oga/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useCourseSearch, useHolesForCourse } from '../../hooks/useCourses'
@@ -76,9 +76,12 @@ export default function CoursePlanPage() {
   }, [detail.error])
   // Until the counts land (or if they fail) the rows keep the search's order
   // and say nothing about mapping.
-  const rows = detail.data
+  const ranked = detail.data
     ? rankPlanCourses(courses, detail.data.holes, detail.data.played)
     : courses.map((c) => ({ ...c, counts: null }))
+  // Courses that may be closed (#1508) list last, as in the round's course search.
+  const split = splitMayBeClosed<(typeof ranked)[number]>(ranked)
+  const rows = [...split.open, ...split.mayBeClosed]
   const hasQuery = query.trim().length > 0
 
   // Before the player types (#1337): the courses they've played, and an intro
@@ -182,6 +185,11 @@ export default function CoursePlanPage() {
                   <div className={unmapped ? 'text-caddie-ink-mute' : 'text-caddie-ink-dim'} style={{ fontSize: 13, marginTop: 2 }}>
                     {[where, mapped].filter(Boolean).join(' · ')}
                   </div>
+                  {c.closed_reason && (
+                    <div className="text-caddie-warn" style={{ fontSize: 12, marginTop: 2 }}>
+                      {MAY_BE_CLOSED}
+                    </div>
+                  )}
                   {counts?.played && (
                     <div className="font-serif text-caddie-ink" style={{ fontSize: 14, fontStyle: 'italic', marginTop: 2 }}>
                       You&rsquo;ve played here

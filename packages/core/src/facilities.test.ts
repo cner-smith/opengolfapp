@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { resolveFacilityResults } from './facilities'
+import { resolveFacilityResults, splitMayBeClosed } from './facilities'
 
 interface Course {
   id: string
@@ -67,5 +67,20 @@ describe('resolveFacilityResults', () => {
     expect(standalone).toEqual([])
     expect(facilities).toEqual([])
     expect(fetcher).not.toHaveBeenCalled()
+  })
+})
+
+describe('splitMayBeClosed (#1508)', () => {
+  it('puts courses with a closed reason last and keeps the search order in each part', () => {
+    const rows = [
+      { id: 'a', closed_reason: 'photo 2025-08: 16 of 18 greens look like rough' },
+      { id: 'b', closed_reason: null },
+      { id: 'c' },
+      { id: 'd', closed_reason: 'osm: disused:leisure=golf_course' },
+      { id: 'e', closed_reason: '' },
+    ]
+    const { open, mayBeClosed } = splitMayBeClosed(rows)
+    expect(open.map((c) => c.id)).toEqual(['b', 'c', 'e'])
+    expect(mayBeClosed.map((c) => c.id)).toEqual(['a', 'd'])
   })
 })

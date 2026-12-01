@@ -331,10 +331,10 @@ export async function upsertCourse(
   name: string,
   centroidPoint: LatLon,
   updateExisting: boolean,
-): Promise<{ id: string; created: boolean }> {
+): Promise<{ id: string; created: boolean; hidesGreens?: boolean }> {
   const { data: existing, error: lookupErr } = await client
     .from('courses')
-    .select('id')
+    .select('id, closed_hides_greens')
     .eq('name', name)
     .maybeSingle()
   if (lookupErr) throw lookupErr
@@ -344,7 +344,7 @@ export async function upsertCourse(
       .update({ lat: centroidPoint.lat, lng: centroidPoint.lon })
       .eq('id', existing.id)
     if (updateErr) throw updateErr
-    return { id: existing.id, created: false }
+    return { id: existing.id, created: false, hidesGreens: existing.closed_hides_greens }
   }
   // --update-existing means "operate on a known course only" — bail
   // out with a clear error rather than silently inserting a duplicate
@@ -496,14 +496,15 @@ export async function runOsmImport(
   // robust than the query center the caller passed (which is often the
   // clubhouse, not the course).
   const courseCentroid = centroid(matched.flatMap((h) => [h.tee, h.pin]))
-  const { id, created } = await upsertCourse(client, args.name, courseCentroid, args.updateExisting)
+  const { id, created, hidesGreens } = await upsertCourse(client, args.name, courseCentroid, args.updateExisting)
 
   // Holes update in place on (course_id, number), never delete-and-reinsert: a hole
   // delete cascades to green_maps (0067) and churns the hole ids (#1398). A hole
   // no longer in OSM is kept.
   const holeIds = await upsertMatchedHoles(client, id, matched)
   const byNumber = new Map(holeIds.map((h) => [h.number, h.id]))
-  const greenResult = await upsertOsmGreenMaps(
+  // A course hidden as closed (#1508) gets no green outlines back from a re-import.
+  const greenResult = hidesGreens ? { written: 0, flaggedRefs: [], missingRefs: [] } : await upsertOsmGreenMaps(
     client,
     matched.flatMap((hole) => {
       const holeId = byNumber.get(hole.ref)

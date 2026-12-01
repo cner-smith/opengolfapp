@@ -3,12 +3,17 @@ import type { OgaSupabaseClient } from '../client'
 // green_maps (0067). Outlines are small and come per course; the height grid
 // (≤ 16 KB) is read for one hole at a time when its green is shown.
 
-/** The course's green outlines; `grid_source` says whether a height grid exists; `bunkers` = greenside OSM bunkers (0072). */
+/**
+ * The course's green outlines; `grid_source` says whether a height grid exists; `bunkers` = greenside OSM bunkers (0072).
+ * A course hidden as closed (courses.closed_hides_greens, #1508) gets none, so neither app draws its outline or heat map;
+ * the empty `holes!inner(courses!inner())` embed is the join for that filter and adds nothing to the rows.
+ */
 export function getGreenOutlines(client: OgaSupabaseClient, holeIds: string[]) {
   return client
     .from('green_maps')
-    .select('hole_id, outline, outline_source, grid_source, grid_flagged, grid_flag_reason, grid_flown_on, bunkers')
+    .select('hole_id, outline, outline_source, grid_source, grid_flagged, grid_flag_reason, grid_flown_on, bunkers, holes!inner(courses!inner())')
     .in('hole_id', holeIds)
+    .eq('holes.courses.closed_hides_greens', false)
 }
 
 export function getGreenGrid(client: OgaSupabaseClient, holeId: string) {

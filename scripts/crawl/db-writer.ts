@@ -482,14 +482,16 @@ export async function fetchHolesForGreens(
 ): Promise<{ id: string; course_id: string; number: number; pin_lat: number | null; pin_lng: number | null }[]> {
   const out: { id: string; course_id: string; number: number; pin_lat: number | null; pin_lng: number | null }[] = []
   // holes.number is 1..18 and unique per course, so 50 courses = at most 900 rows,
-  // under PostgREST's 1000-row cap.
+  // under PostgREST's 1000-row cap. A course hidden as closed (#1508) gets no green
+  // outline back from a re-crawl: its holes aren't read.
   const CHUNK = 50
   for (let i = 0; i < courseIds.length; i += CHUNK) {
     const { data, error } = await supabase
       .from('holes')
-      .select('id, course_id, number, pin_lat, pin_lng')
+      .select('id, course_id, number, pin_lat, pin_lng, courses!inner()')
       .in('course_id', courseIds.slice(i, i + CHUNK))
       .is('loop_of', null)
+      .eq('courses.closed_hides_greens', false)
     if (error) throw new Error(`holes fetch for greens failed: ${error.message ?? JSON.stringify(error)}`)
     out.push(...(data ?? []))
   }

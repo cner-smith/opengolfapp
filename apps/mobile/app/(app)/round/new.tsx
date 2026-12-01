@@ -16,8 +16,10 @@ import {
   formatLocation,
   getOpenGolfApiCourse,
   isProbableSameCourse,
+  MAY_BE_CLOSED,
   resolveFacilityResults,
   searchOpenGolfApi,
+  splitMayBeClosed,
   todayLocalDate,
   type CaptureMode,
   type OpenGolfApiSearchResult,
@@ -300,6 +302,38 @@ function NewRoundScreen() {
   const gpsCoords = gps.status === 'ok' ? { lat: gps.lat!, lng: gps.lng! } : null
   const hasResults =
     apiResults.length > 0 || localResults.length > 0 || facilityResults.length > 0
+  // Courses that may be closed (#1508) list last, under every other result.
+  const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
+  const courseRow = (c: CourseRow, first: boolean) => {
+    const where = [c.city, c.state].filter((s) => !!s).join(', ')
+    return (
+      <Pressable
+        key={c.id}
+        onPress={() => setPendingCourse({ id: c.id, name: c.name })}
+        disabled={busy}
+        style={{
+          borderTopWidth: first ? 0 : 1,
+          borderColor: P.line,
+          paddingVertical: 14,
+          opacity: busy ? 0.4 : 1,
+        }}
+      >
+        <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_TITLE}>
+          {c.name}
+        </Text>
+        {where ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_SUB}>
+            {where}
+          </Text>
+        ) : null}
+        {c.closed_reason ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[ROW_SUB, { color: P.warn }]}>
+            {MAY_BE_CLOSED}
+          </Text>
+        ) : null}
+      </Pressable>
+    )
+  }
   // Pin "Add it" below the results whenever there's a query to name the
   // course from — not only on an empty search. Near-but-wrong fuzzy
   // matches used to trap the user with no way to add the course they
@@ -321,7 +355,9 @@ function NewRoundScreen() {
       return
     }
     setFacilityError(false)
-    setUnits((data ?? []) as unknown as CourseRow[])
+    // Units that may be closed (#1508) list last, as in search.
+    const { open, mayBeClosed } = splitMayBeClosed((data ?? []) as unknown as CourseRow[])
+    setUnits([...open, ...mayBeClosed])
   }
 
   async function startWith(
@@ -665,6 +701,11 @@ function NewRoundScreen() {
                 <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_TITLE}>
                   {unit.unit_name ?? unit.name}
                 </Text>
+                {unit.closed_reason ? (
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[ROW_SUB, { color: P.warn }]}>
+                    {MAY_BE_CLOSED}
+                  </Text>
+                ) : null}
               </PressableTouch>
             ))}
             {units.length === 0 && (
@@ -718,38 +759,14 @@ function NewRoundScreen() {
             {(localResults.length > 0 || apiResults.length > 0) && (
               <View style={{ marginBottom: 14 }}>
                 <SectionHead title="Courses" />
-                {localResults.map((c, i) => (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => setPendingCourse({ id: c.id, name: c.name })}
-                    disabled={busy}
-                    style={{
-                      borderTopWidth: i === 0 ? 0 : 1,
-                      borderColor: P.line,
-                      paddingVertical: 14,
-                      opacity: busy ? 0.4 : 1,
-                    }}
-                  >
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_TITLE}>
-                      {c.name}
-                    </Text>
-                    {(() => {
-                      const where = [c.city, c.state].filter((s) => !!s).join(', ')
-                      return where ? (
-                        <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_SUB}>
-                          {where}
-                        </Text>
-                      ) : null
-                    })()}
-                  </Pressable>
-                ))}
+                {openResults.map((c, i) => courseRow(c, i === 0))}
                 {apiResults.map((r, i) => (
                   <Pressable
                     key={r.id}
                     onPress={() => startWithApiCourse(r)}
                     disabled={busy}
                     style={{
-                      borderTopWidth: i === 0 && localResults.length === 0 ? 0 : 1,
+                      borderTopWidth: i === 0 && openResults.length === 0 ? 0 : 1,
                       borderColor: P.line,
                       paddingVertical: 14,
                       opacity: busy ? 0.4 : 1,
@@ -765,6 +782,9 @@ function NewRoundScreen() {
                     ) : null}
                   </Pressable>
                 ))}
+                {mayBeClosed.map((c, i) =>
+                  courseRow(c, i === 0 && openResults.length === 0 && apiResults.length === 0),
+                )}
               </View>
             )}
           </>
