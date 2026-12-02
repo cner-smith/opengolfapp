@@ -156,7 +156,7 @@ export function useIdleBlackout({ paused, reading, draggingRef }: {
     black,
     wake,
     // A finger down holds the timer; the last finger up restarts it. A touch
-    // lifts the blackout and goes on to the control under it (#1546).
+    // lifts the blackout; the black overlay swallows that first tap.
     touchProps: {
       onTouchStartCapture: () => {
         stop()
@@ -228,18 +228,23 @@ export function bothTouchProps(a: TouchProps, b: TouchProps): TouchProps {
 }
 
 // Plain black: on OLED those pixels are off, which is the point. Mounted last in
-// the session root, over the review sheet, tips and menu. It never takes a
-// touch: the session's touch capture lifts it and the tap goes on to the
-// control under it, so the waking tap isn't lost (#1546, was #1121's eaten tap).
+// the session root, over the review sheet, tips and menu. Once fully black it
+// takes the waking tap, so a pocket press can't hit a control the player can't
+// see (owner 2026-12-02: wake only); the session's touch capture lifts it.
+// During the fade-in a tap still goes through to the control (#1452).
 export function IdleBlackout() {
   const opacity = useSharedValue(0)
+  const [solid, setSolid] = useState(false)
   useEffect(() => {
     opacity.value = withTiming(1, { duration: FADE_IN_MS })
+    const t = setTimeout(() => setSolid(true), FADE_IN_MS)
+    return () => clearTimeout(t)
   }, [])
   const faded = useAnimatedStyle(() => ({ opacity: opacity.value }))
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={solid ? 'auto' : 'none'}
+      onStartShouldSetResponder={() => true}
       style={[StyleSheet.absoluteFill, { backgroundColor: '#000', zIndex: 200 }, faded]}
     />
   )
