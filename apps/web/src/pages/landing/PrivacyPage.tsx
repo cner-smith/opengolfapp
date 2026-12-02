@@ -85,7 +85,8 @@ export function PrivacyPage() {
             carries no name or account, only how many players' drawings agree
             on it. Once a week we email ourselves a summary of the week's
             reports and drawings by course and hole, never with your name or
-            email.
+            email. An account that draws an unusual number of outlines in a
+            week shows there as a short code, so we can spot misuse.
           </P>
 
           <Hr />
@@ -180,8 +181,8 @@ export function PrivacyPage() {
             account</em>. It removes your profile, rounds, shots, plans,
             clubs, green drawings and green reports, permanently. Courses and
             drills stay because they're shared; a course you added stays, no
-            longer linked to you. A shared green outline is worked out again
-            from the drawings that are left within the hour, so one that
+            longer linked to you. Within about an hour, shared green outlines
+            are worked out again from the drawings that are left, so one that
             rested on your drawing alone comes off.
           </P>
           <P>
