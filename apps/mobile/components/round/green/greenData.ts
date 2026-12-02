@@ -68,6 +68,14 @@ type GridRow = { grid: string | null; grid_lng0: number | null; grid_lat0: numbe
 type MineRow = { hole_id: string; outline: string }
 type Cached = { courseId: string; outlines: OutlineRow[]; grids: Record<string, GridRow>; mine?: MineRow[] }
 
+/**
+ * Off in the last 1.6.0 OTA (ota/rt-1.6.0-update-prompt, #1580): green maps are
+ * 2.0 only, and prod green_maps fills with the 2.0 load. Every green view reads
+ * as a course with no rows: no green_maps call, no cache read. The update
+ * prompt's bundled green uses prepareLidar directly and is unaffected.
+ */
+export const GREEN_MAPS_ON = false
+
 const NOTE_SUSPECT = 'The slope survey may not match this green'
 
 async function loadCourse(courseId: string, holeIds: string[], key: string | null, offline: boolean): Promise<Cached> {
@@ -210,6 +218,11 @@ export function useGreenMaps(
     })
 
   useEffect(() => {
+    if (!GREEN_MAPS_ON) {
+      setGreens(new Map())
+      setLoaded(true)
+      return
+    }
     if (!courseId || !holeKey) return
     let cancelled = false
     setLoaded(false)
@@ -262,6 +275,7 @@ export function useGreenMaps(
   }, [courseId, userId, holeKey])
 
   const saveMine = async (holeId: string, drawn: GeoPoint[]): Promise<string | null> => {
+    if (!GREEN_MAPS_ON) return 'This green isn’t loaded yet.'
     const cur = course.current
     const row = cur?.c.outlines.find((r) => r.hole_id === holeId)
     const ours = decodeOutline(row?.outline)

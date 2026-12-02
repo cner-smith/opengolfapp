@@ -11,7 +11,7 @@ import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
 import { Primary, Secondary } from '../../paper/Dock'
 import { P } from '../../paper/tokens'
-import { saveDrawnOutline } from './greenData'
+import { GREEN_MAPS_ON, saveDrawnOutline } from './greenData'
 
 // Fix this green (#1504, owner pick A: tap points; click path in the
 // fix-green mock). The app's satellite map: one finger taps a point, two move
@@ -254,6 +254,10 @@ export const dropFixLater = (userId: string, roundId: string, holeId: string) =>
 
 /** The round page's card for greens saved for after the round. */
 export function GreenFixCard({ userId, roundId }: { userId: string; roundId: string }) {
+  return GREEN_MAPS_ON ? <FixCard userId={userId} roundId={roundId} /> : null
+}
+
+function FixCard({ userId, roundId }: { userId: string; roundId: string }) {
   const [items, setItems] = useState<FixLater[]>([])
   const [notNow, setNotNow] = useState(false)
   const [error, setError] = useState<string | null>(null)

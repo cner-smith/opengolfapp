@@ -47,7 +47,7 @@ function Launch({ onClose }: { onClose: () => void }) {
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20, lineHeight: 26, marginTop: 16 }]}>{pinLine}</Text>
           ) : null}
           <Body style={{ marginTop: 2 }}>
-            Hole {HERO.hole}, {HERO.course}. Slope and height from public lidar, for greens across the US and Australia. More greens added all the time.
+            Hole {HERO.hole}, {HERO.course}. Slope and height from public lidar, for greens across most of the US and in NSW, ACT, Tasmania and South Australia. More greens added all the time.
           </Body>
         </FadeIn>
         <View style={{ borderTopWidth: 1, borderColor: P.line, marginTop: 16, paddingTop: 12 }}>
