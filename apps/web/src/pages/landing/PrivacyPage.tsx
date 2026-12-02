@@ -65,6 +65,29 @@ export function PrivacyPage() {
             are to list nearby courses first; that isn't saved. A course you
             add may be placed where you are when you add it.
           </P>
+          <P>
+            <strong>Motion, on your phone only.</strong> During a live round
+            the phone app reads your phone's motion sensor while the screen is
+            dimmed, so it can wake when you raise the phone. If you allow it,
+            it also uses your phone's step counter on the green, so a short
+            walk isn't mistaken for GPS drift. Both stay on your phone: we
+            don't keep your steps or movements, and they're never sent to us
+            or anyone else. Outside a live round the app doesn't read either.
+            You can turn the step counter off any time (Motion &amp; Fitness on
+            iPhone, Physical activity on Android); the round works without it.
+          </P>
+          <P>
+            <strong>Green drawings and reports.</strong> If you redraw a
+            green's outline or report a green as wrong, we keep your drawing
+            or report with your account. When another player's drawing
+            matches yours, or yours passes our checks on its own, it becomes
+            the outline every player sees for that green. That shared outline
+            carries no name or account, only how many players' drawings agree
+            on it. Once a week we email ourselves a summary of the week's
+            reports and drawings by course and hole, never with your name or
+            email. An account that draws an unusual number of outlines in a
+            week shows there as a short code, so we can spot misuse.
+          </P>
 
           <Hr />
 
@@ -104,7 +127,8 @@ export function PrivacyPage() {
           </P>
           <P>
             <strong>Resend</strong> sends the round email: your email address,
-            the course, your score and your strokes gained.
+            the course, your score and your strokes gained. It also sends us
+            the weekly greens summary above.
           </P>
           <P>
             <strong>Mapbox</strong> draws the maps, and sees your internet
@@ -154,9 +178,12 @@ export function PrivacyPage() {
           <H2>Deleting your account</H2>
           <P>
             In the app or on the website: <em>Profile → Account → Delete
-            account</em>. It removes your profile, rounds, shots, plans and
-            clubs, permanently. Courses and drills stay because they're
-            shared; a course you added stays, no longer linked to you.
+            account</em>. It removes your profile, rounds, shots, plans,
+            clubs, green drawings and green reports, permanently. Courses and
+            drills stay because they're shared; a course you added stays, no
+            longer linked to you. Within about an hour, shared green outlines
+            are worked out again from the drawings that are left, so one that
+            rested on your drawing alone comes off.
           </P>
           <P>
             Can't sign in? Email{' '}
@@ -194,7 +221,7 @@ export function PrivacyPage() {
         </div>
 
         <Footnote>
-          Last updated: 30 November 2026. If this page changes in a way that
+          Last updated: 1 December 2026. If this page changes in a way that
           matters, we'll say so at the top of it.
         </Footnote>
       </div>
