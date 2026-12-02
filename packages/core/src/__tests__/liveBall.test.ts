@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -145,5 +145,92 @@ describe('tapToMarkNearPin: near the pin the player taps the ball', () => {
     expect(tapToMarkNearPin({ ...base, ballSource: 'hand' })).toBe(false)
     expect(tapToMarkNearPin({ ...base, ball: null })).toBe(false)
     expect(tapToMarkNearPin({ ...base, pin: null })).toBe(false)
+  })
+})
+
+describe('the step counter tells a short walk on the green from GPS drift (#1123)', () => {
+  const PIN = { lat: 43.8481, lng: -87.7311 }
+  // Metres due north/east of the pin (1° lat = 111,194.93 m; 1° lng = that × cos(lat)).
+  const at = (north: number, east = 0) => ({
+    lat: PIN.lat + north / 111194.93,
+    lng: PIN.lng + east / (111194.93 * Math.cos((PIN.lat * Math.PI) / 180)),
+  })
+  const PUTT_1 = at(6) // where the first putt was played from
+  const T0 = 1_000_000 // the save's clock
+  const ctx = (msAfterSave: number) => ({ now: T0 + msAfterSave, pin: PIN })
+  const steps = (total: number, msAfterSave: number): LiveBallEvent => ({ type: 'steps', total, at: T0 + msAfterSave })
+  const savedPutt: LiveBallEvent = { type: 'shotSaved', start: PUTT_1, at: T0 }
+  const onGreen = (more: LiveBallEvent[] = []) => run([{ type: 'stepsOn' }, fix(PUTT_1), savedPutt, ...more])
+
+  it('standing still, GPS drifts 3 m: Mark waits for a drag, however far GPS moved', () => {
+    const s = onGreen([fix(at(6, 3))])
+    expect(awaitingNewSpot(s, ctx(STEP_REPORT_LATENCY_MS))).toBe(true)
+    expect(markSpot(s, ctx(STEP_REPORT_LATENCY_MS))).toBeNull()
+    expect(stepsSayStill(s, ctx(STEP_REPORT_LATENCY_MS))).toBe(true)
+  })
+
+  it('steps since the save but GPS still within 1 m: counts as moved once GPS sends a fix after the steps', () => {
+    const walked = onGreen([steps(5, 3_000)])
+    // No fix since the steps: GPS hasn't caught up yet.
+    expect(markSpot(walked, ctx(4_000))).toBeNull()
+    const caughtUp = run([fix(at(6.5))], walked)
+    expect(markSpot(caughtUp, ctx(4_000))).toEqual(at(6.5))
+    // GPS alone (#1108) would have refused a fix 0.5 m from the saved start.
+    expect(markSpot(run([fix(PUTT_1), savedPutt, fix(at(6.5))]))).toBeNull()
+  })
+
+  it('stood still after walking: Mark uses the average of the fixes since the last step', () => {
+    const s = onGreen([steps(5, 2_000), fix(at(3, 1)), fix(at(3, -1)), fix(at(5, 0))])
+    const spot = markSpot(s, ctx(20_000))!
+    expect(spot.lat).toBeCloseTo(at(11 / 3).lat, 9)
+    expect(spot.lng).toBeCloseTo(PIN.lng, 9)
+  })
+
+  it('the first step resets the average', () => {
+    const s = onGreen([steps(5, 2_000), fix(at(3, 1)), fix(at(3, -1)), steps(7, 9_000), fix(at(2))])
+    expect(markSpot(s, ctx(20_000))).toEqual(at(2))
+  })
+
+  it('a step count that comes in without a new step leaves the average alone', () => {
+    const s = onGreen([steps(5, 2_000), fix(at(3, 1)), steps(5, 6_000), fix(at(3, -1))])
+    expect(markSpot(s, ctx(20_000))!.lng).toBeCloseTo(PIN.lng, 9)
+  })
+
+  it('no steps yet but within the counter\'s report delay: GPS decides, as #1108', () => {
+    const s = onGreen([fix(at(6, 3))])
+    expect(markSpot(s, ctx(STEP_REPORT_LATENCY_MS - 1))).toEqual(at(6, 3))
+    expect(markSpot(onGreen([fix(at(6, 0.5))]), ctx(STEP_REPORT_LATENCY_MS - 1))).toBeNull()
+  })
+
+  it('off the green: unchanged from #1108, steps or not', () => {
+    const far = { lat: PIN.lat + 100 / 111194.93, lng: PIN.lng }
+    const farter = { lat: PIN.lat + 103 / 111194.93, lng: PIN.lng }
+    const s = run([{ type: 'stepsOn' }, fix(far), { type: 'shotSaved', start: far, at: T0 }, fix(farter)])
+    expect(markSpot(s, ctx(60_000))).toEqual(farter)
+    expect(markSpot(run([steps(5, 1_000)], run([{ type: 'stepsOn' }, fix(far), { type: 'shotSaved', start: far, at: T0 }])), ctx(60_000))).toBeNull()
+  })
+
+  it('no step counter (denied, missing, or switched off): unchanged from #1108', () => {
+    const none = run([fix(PUTT_1), savedPutt, fix(at(6, 3))])
+    expect(markSpot(none, ctx(60_000))).toEqual(at(6, 3))
+    const off = onGreen([{ type: 'stepsOff' }, fix(at(6, 3))])
+    expect(markSpot(off, ctx(60_000))).toEqual(at(6, 3))
+    expect(markSpot(run([fix(PUTT_1), savedPutt, fix(at(6, 0.5))]), ctx(60_000))).toBeNull()
+  })
+
+  it('no pin: unchanged from #1108', () => {
+    const s = onGreen([fix(at(6, 3))])
+    expect(markSpot(s, { now: T0 + 60_000, pin: null })).toEqual(at(6, 3))
+  })
+
+  it('a ball the player placed is used as placed, steps or not', () => {
+    const s = onGreen([{ type: 'placed', at: at(2) }])
+    expect(markSpot(s, ctx(60_000))).toEqual(at(2))
+    expect(awaitingNewSpot(s, ctx(60_000))).toBe(false)
+  })
+
+  it('the counter carries over to the next hole, counting from there', () => {
+    const s = run([steps(40, 30_000), { type: 'holeChanged' }], onGreen([steps(12, 5_000)]))
+    expect(s.steps).toEqual({ total: 40, atSave: 40 })
   })
 })
