@@ -42,6 +42,8 @@ const DIMMED_FROM_KEY = 'oga.dimmed-from-v1'
 
 // One at a time, in order: a restore must not run between a dim's read of the
 // player's level and its write, or the dim would land after it and stick.
+// Best effort: a failed call is dropped (the blackout itself still works), and
+// the key is written only after the level was read, so it never holds junk.
 let queue: Promise<void> = Promise.resolve()
 function inOrder(job: () => Promise<void>): Promise<void> {
   queue = queue.then(job).catch(() => {})

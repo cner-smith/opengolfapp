@@ -18,12 +18,11 @@ const FADE_IN_MS = 400
 
 // Raise-to-wake (#1546) reads the accelerometer, from expo-sensors: native and
 // new in the 2.0.0 build. On an older binary importing it throws, so it loads
-// only when its native modules are there; without them only a touch wakes.
+// only when its native module is there; without it only a touch wakes.
 type SensorsApi = typeof import('expo-sensors')
-const Sensors: SensorsApi | null =
-  requireOptionalNativeModule('ExponentAccelerometer') && requireOptionalNativeModule('ExponentPedometer')
-    ? (require('expo-sensors') as SensorsApi)
-    : null
+const Sensors: SensorsApi | null = requireOptionalNativeModule('ExponentAccelerometer')
+  ? (require('expo-sensors') as SensorsApi)
+  : null
 // Android reports the up vector (flat face up z = +1 g); iOS passes Core Motion's
 // raw acceleration, gravity pointing down (flat face up z = -1 g).
 const UP_SIGN = Platform.OS === 'ios' ? -1 : 1
