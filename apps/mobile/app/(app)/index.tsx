@@ -22,6 +22,9 @@ import { AppBar } from '../../components/ui/AppBar'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Entrance } from '../../components/ui/Entrance'
+import { UpdateLaunch } from '../../components/updatePrompt/UpdateLaunch'
+import { UpdateCard } from '../../components/updatePrompt/UpdateCard'
+import { useUpdatePrompt } from '../../components/updatePrompt/useUpdatePrompt'
 import { ResumeRoundBanner } from '../../components/home/ResumeRoundBanner'
 import { SGBreakdown } from '../../components/home/SGBreakdown'
 import { SGTrendChart } from '../../components/home/SGTrendChart'
@@ -73,6 +76,8 @@ export default function Home() {
   // No signal and nothing saved on this phone yet.
   const [offline, setOffline] = useState(false)
   const activeRound = useActiveRound()
+  // The 1.6 -> 2.0 update prompt: nothing until the store has 2.0 (remote flag).
+  const update = useUpdatePrompt(user?.id)
   const [pending, setPending] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -250,6 +255,7 @@ export default function Home() {
           router.push('/(app)/round/new?mode=live')
         }}
       />
+      <UpdateLaunch visible={update.launch && !showTour && !pendingDelete} onClose={update.closeLaunch} />
       <AppBar
         title="Home"
         right={
@@ -295,6 +301,12 @@ export default function Home() {
           </Text>
         </Pressable>
         </Entrance>
+
+        {update.card && (
+          <Entrance index={1}>
+            <UpdateCard kind={update.card} course={update.course} onLater={update.later} />
+          </Entrance>
+        )}
 
         {summary.finding != null && (
           <Entrance index={1}>

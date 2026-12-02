@@ -105,7 +105,7 @@ async function loadGrid(holeId: string, c: Cached, key: string | null, offline: 
 /** A player's outline is judged afresh (#1504): ours was judged by the loader. */
 type Judge = { flagged: boolean; reason: string | null }
 
-function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Judge | null, tag = ''): { lidar: GreenLidar | 'none'; note?: string } {
+export function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Judge | null, tag = ''): { lidar: GreenLidar | 'none'; note?: string } {
   if (!row.grid || row.grid_lng0 == null || row.grid_lat0 == null) return { lidar: 'none' }
   try {
     const s = greenSurvey(byteaBytes(row.grid), row.grid_lng0, row.grid_lat0, ring, judge)
