@@ -239,7 +239,7 @@ const config: ExpoConfig = {
       'expo-sensors',
       {
         motionPermission:
-          'OGA counts your steps during a live round to tell a short walk on the green from GPS drift.',
+          "During a live round, OGA counts your steps so a short walk on the green isn't mistaken for GPS drift. Your steps stay on this iPhone; they're never saved or sent.",
       },
     ],
     [
