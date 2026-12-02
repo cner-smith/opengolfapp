@@ -495,13 +495,12 @@ export function useHoleState({
 
 // The step counter (#1123) is expo-sensors' Pedometer: native and new in the
 // 2.0.0 build. On an older binary importing it throws, so it loads only when
-// its native modules are there; without it Mark is #1108's GPS rule.
+// its native module is there; without it Mark is #1108's GPS rule.
 type SensorsApi = typeof import('expo-sensors')
 type PedometerApi = SensorsApi['Pedometer']
-const Sensors: SensorsApi | null =
-  requireOptionalNativeModule('ExponentPedometer') && requireOptionalNativeModule('ExponentAccelerometer')
-    ? (require('expo-sensors') as SensorsApi)
-    : null
+const Sensors: SensorsApi | null = requireOptionalNativeModule('ExponentPedometer')
+  ? (require('expo-sensors') as SensorsApi)
+  : null
 const STEPS_ASKED_KEY = 'oga.steps-asked-v1'
 
 // Asked once per install and never again after a no: the round goes on
@@ -514,8 +513,10 @@ async function stepsAllowed(Pedometer: PedometerApi): Promise<boolean> {
     const perm = PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION
     if (await PermissionsAndroid.check(perm)) return true
     if (await AsyncStorage.getItem(STEPS_ASKED_KEY)) return false
+    const answer = await PermissionsAndroid.request(perm)
+    // Marked once answered: a dialog the app died under is asked again.
     await AsyncStorage.setItem(STEPS_ASKED_KEY, '1')
-    return (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED
+    return answer === PermissionsAndroid.RESULTS.GRANTED
   }
   const now = await Pedometer.getPermissionsAsync()
   if (now.granted) return true
