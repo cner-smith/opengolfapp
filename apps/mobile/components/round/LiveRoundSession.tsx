@@ -459,7 +459,7 @@ export default function LiveRoundSession({
   // after Leave, and its "Leave round?" Modal would show over Home (#1032).
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (idle.black) { idle.wake(); return true } // like the first tap (#1121)
+      if (idle.black) { idle.wake(); return true } // Back only wakes it (#1121)
       if (data.loading || data.error || !data.round || !data.currentHole || !data.currentHoleScore) return false
       // The review sheet owns Back while it shows. This effect re-subscribes on
       // most renders, and RN runs the newest listener first, so without this
@@ -932,7 +932,7 @@ export default function LiveRoundSession({
         />
       )}
       <CoachOverlay steps={coach.steps} onClose={coach.close} />
-      {idle.black && <IdleBlackout onWake={idle.wake} catching={idle.catching} />}
+      {idle.black && <IdleBlackout />}
     </View>
     </CoachProvider>
   )
