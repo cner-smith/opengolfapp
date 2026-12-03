@@ -335,6 +335,34 @@ describe('bunker tags on the map', () => {
     expect(pushedOn).toBeNull()
   })
 
+  it('moves a tag that lands on an earlier one up or down, the shorter way, just clear of it', () => {
+    // As "249–259" sat over the top of "218–227" on the phone: 14 into it, so up 14 (down would be 30).
+    const first = { left: 100, top: 100, right: 170, bottom: 122 }
+    const [a, b, c] = placeTags(
+      [
+        first,
+        { left: 150, top: 92, right: 219, bottom: 114 },
+        // Overlaps 18 from below: down 18 beats up 26.
+        { left: 120, top: 104, right: 180, bottom: 126 },
+      ],
+      [],
+      area,
+    )
+    expect(a).toEqual({ dx: 0, dy: 0, box: first })
+    expect(b).toEqual({ dx: 0, dy: -14, box: { left: 150, top: 78, right: 219, bottom: 100 } })
+    // Down 18 lands on nothing else (b now sits above): top 122.
+    expect(c).toEqual({ dx: 0, dy: 18, box: { left: 120, top: 122, right: 180, bottom: 144 } })
+  })
+
+  it('hides a tag on an earlier one when neither move is clear: off the map or onto chrome', () => {
+    const first = { left: 100, top: 0, right: 160, bottom: 22 }
+    const key = { left: 0, top: 30, right: 400, bottom: 80 }
+    const [a, b] = placeTags([first, { left: 110, top: 6, right: 170, bottom: 28 }], [key], area)
+    // Up is off the top; down (y 22–44) is on the key.
+    expect(a).not.toBeNull()
+    expect(b).toBeNull()
+  })
+
   it('moves the wayfinder off a tag rather than hiding it', () => {
     // The tag sits where the label would (x 160–240, y 538–564).
     const tag = { left: 170, top: 540, right: 230, bottom: 560 }
