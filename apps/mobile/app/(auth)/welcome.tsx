@@ -27,6 +27,13 @@ const REDUCED_MOTION_HOLD = 1000
 
 export default function Welcome() {
   const router = useRouter()
+  // A Google/Apple or email-link sign-in arrives as a deep link pushed over the
+  // login screen, and replace only swaps the top screen, so login stayed under
+  // Home and Back on Home went to it. Clear the history first.
+  const enter = () => {
+    if (router.canDismiss()) router.dismissAll()
+    router.replace('/(app)')
+  }
   const reducedMotion = useReducedMotion()
 
   const logoOpacity = useSharedValue(0)
@@ -38,7 +45,6 @@ export default function Welcome() {
   useEffect(() => {
     if (started.current) return
     started.current = true
-    const enter = () => router.replace('/(app)')
 
     if (reducedMotion) {
       logoOpacity.value = 1
@@ -68,7 +74,7 @@ export default function Welcome() {
   // popping to the (already-passed, now-authenticated) login screen.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      router.replace('/(app)')
+      enter()
       return true
     })
     return () => sub.remove()
@@ -79,7 +85,7 @@ export default function Welcome() {
     cancelAnimation(logoOpacity)
     cancelAnimation(taglineOpacity)
     cancelAnimation(supportOpacity)
-    router.replace('/(app)')
+    enter()
   }
 
   const logoStyle = useAnimatedStyle(() => ({ opacity: logoOpacity.value }))
