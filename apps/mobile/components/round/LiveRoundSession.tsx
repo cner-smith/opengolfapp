@@ -452,7 +452,9 @@ export default function LiveRoundSession({
     draggingRef: finalState.ballDraggingRef,
   })
   const keysIdle = useMapKeysIdle()
-  const windFade = useKeysFade(keysIdle.awake)
+  // The tips point at the keys, so the keys stay awake while they're open.
+  const keysAwake = keysIdle.awake || coach.steps != null
+  const windFade = useKeysFade(keysAwake)
 
   // Android Back (#915): menu/pin/aim aren't Modals; runs before the router's listener (newest first).
   // Only while this screen is focused: the session stays mounted behind Home
@@ -460,6 +462,7 @@ export default function LiveRoundSession({
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (idle.black) { idle.wake(); return true } // Back only wakes it (#1121)
+      if (coach.steps) return false // the tips' own handler closes them
       if (data.loading || data.error || !data.round || !data.currentHole || !data.currentHoleScore) return false
       // The review sheet owns Back while it shows. This effect re-subscribes on
       // most renders, and RN runs the newest listener first, so without this
@@ -479,7 +482,7 @@ export default function LiveRoundSession({
       return true
     })
     return () => sub.remove()
-  }, [wheelOpen, menuOpen, pinPlacementOpen, finalState, data, holeNumber, furthestHoleReached, editHole, sheetHeld, idle.black, green.open]))
+  }, [wheelOpen, menuOpen, pinPlacementOpen, finalState, data, holeNumber, furthestHoleReached, editHole, sheetHeld, idle.black, green.open, coach.steps]))
 
   const summaryRows = useSummaryRows(finalState.roundState, data, actions.shotObs, bag, byClub)
 
@@ -749,7 +752,7 @@ export default function LiveRoundSession({
             onOpenChange: setWheelOpen,
           }}
           greenKey={green.key}
-          keysAwake={keysIdle.awake}
+          keysAwake={keysAwake}
           onTogglePin={() => setPinPlacementOpen((o) => !o)}
           overlayMode={overlayMode}
           onSetOverlayMode={setOverlayMode}
