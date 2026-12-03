@@ -11,6 +11,8 @@ import {
   insertedShotStart,
   isTeeLineShot,
   holeTeeBox,
+  liveStrokeNumber,
+  standsAtLastStart,
   tapToMarkNearPin,
   type CaptureMode,
   type ScreenBox,
@@ -316,11 +318,16 @@ export default function LiveRoundSession({
   // switch holds for the rest of that shot.
   // Skipped until the hole loads, so a par 3 is never first guessed as a 4.
   const holePar = data.resolvedHole?.par ?? data.currentHoleScore?.par ?? data.currentHole?.par
-  const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : data.shotNumber === 1)
+  // Live, the shot the player stands at: the last saved one while the GPS ball
+  // is still on its start (marked on the tee = still the tee shot), else the next.
+  const atLastStart = finalState.roundState === 'PLACE_BALL' &&
+    standsAtLastStart(finalState.ballSource, finalState.ball, data.shots[data.shots.length - 1]?.start ?? null)
+  // Penalties left out: the shot (row) number, as SG's off-the-tee rule reads it.
+  const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) === 1)
   useEffect(() => {
     if (holePar == null) return
     setOverlayMode(teeShot ? 'tee' : 'appr')
-  }, [holeNumber, data.shotNumber, holePar, editMode, activeShotIdx])
+  }, [holeNumber, teeShot, holePar, editMode, activeShotIdx])
 
   const { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
@@ -571,10 +578,11 @@ export default function LiveRoundSession({
         par={data.resolvedHole?.par ?? data.currentHole.par}
         yardsLabel={data.resolvedHole?.yards ? toDisplay(data.resolvedHole.yards) : null}
         // Strokes, not shots: an OB adds its penalty stroke ("hitting 4"). In
-        // played-hole mode, the selected shot's stroke.
+        // played-hole mode, the selected shot's stroke. Live, the shot the
+        // player stands at.
         shotNumber={editMode
           ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
-          : data.shotNumber + actions.shotObs.filter(Boolean).length}
+          : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
         distance={heroDistance}
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}

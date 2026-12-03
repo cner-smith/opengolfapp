@@ -247,15 +247,29 @@ export interface TagPlace {
 }
 
 /** Each tag pushed back inside the map if it hangs off an edge; null (hidden,
- *  the outline stays) when it is wholly off the map or would sit on chrome. */
+ *  the outline stays) when it is wholly off the map or would sit on chrome.
+ *  A tag on an earlier shown one moves up or down just clear of it, the
+ *  shorter way first; hidden when neither move is clear of the map's edges,
+ *  chrome and the shown tags. */
 export function placeTags(tags: ScreenBox[], chrome: ScreenBox[], area: ScreenBox): (TagPlace | null)[] {
   const into = (lo: number, hi: number, min: number, max: number) => (lo < min ? min - lo : hi > max ? max - hi : 0)
+  const down = (b: ScreenBox, dy: number) => ({ ...b, top: b.top + dy, bottom: b.bottom + dy })
+  const shown: ScreenBox[] = []
+  const clear = (b: ScreenBox) =>
+    b.top >= area.top && b.bottom <= area.bottom && !chrome.some((c) => overlaps(b, c)) && !shown.some((s) => overlaps(b, s))
   return tags.map((t) => {
     if (!overlaps(t, area)) return null
     const dx = into(t.left, t.right, area.left, area.right)
     const dy = into(t.top, t.bottom, area.top, area.bottom)
     const box = { left: t.left + dx, top: t.top + dy, right: t.right + dx, bottom: t.bottom + dy }
-    return chrome.some((c) => overlaps(box, c)) ? null : { dx, dy, box }
+    if (chrome.some((c) => overlaps(box, c))) return null
+    const on = shown.filter((s) => overlaps(box, s))
+    const moves = on.length === 0 ? [0] : on.flatMap((s) => [s.top - box.bottom, s.bottom - box.top]).sort((a, b) => Math.abs(a) - Math.abs(b))
+    const move = moves.find((m) => clear(down(box, m)))
+    if (move == null) return null
+    const placed = down(box, move)
+    shown.push(placed)
+    return { dx, dy: dy + move, box: placed }
   })
 }
 
