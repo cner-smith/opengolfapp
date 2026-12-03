@@ -455,16 +455,26 @@ export function planInsertReplay(
   }
 }
 
+/** GPS drift on a still player stays well inside this (a few metres). */
+export const AT_START_YARDS = 10
+
+/** The GPS ball still stands where the hole's last saved shot was played from:
+ *  the player marked it and hasn't walked off yet. A ball placed by hand or on
+ *  the OB replay spot is the next shot's. */
+export function standsAtLastStart(source: BallSource, ball: LatLng | null, lastStart: LatLng | null): boolean {
+  return source === 'gps' && !!ball && !!lastStart &&
+    haversineYards(ball.lat, ball.lng, lastStart.lat, lastStart.lng) < AT_START_YARDS
+}
+
 /**
  * The live header's "Nth shot": the stroke the player is at, penalty strokes
- * counted. A Mark is the start of the shot about to be played, so once a shot
- * is saved the player is still at that shot (on the tee after marking it,
- * "first shot"); `marking` = a spot marked but not yet saved (the aim or
- * putting step), which is the next shot. After an OB the replay is next.
- * `rows` = the hole's saved shot rows; `obs` = the OB flag of each one with a start.
+ * counted. A Mark is the start of the shot about to be played, so while the
+ * player still stands there (`atLastStart`) it is that saved shot ("first
+ * shot" on the tee after marking it); once they walk off, or mark the next
+ * spot, it is the next one. `rows` = the hole's saved shot rows; `obs` = the
+ * OB flag of each one with a start.
  */
-export function liveStrokeNumber(rows: number, obs: readonly boolean[], marking: boolean): number {
+export function liveStrokeNumber(rows: number, obs: readonly boolean[], atLastStart: boolean): number {
   const strokes = rows + obs.filter(Boolean).length
-  if (marking || rows === 0 || obs[obs.length - 1]) return strokes + 1
-  return strokes
+  return atLastStart && rows > 0 ? strokes : strokes + 1
 }

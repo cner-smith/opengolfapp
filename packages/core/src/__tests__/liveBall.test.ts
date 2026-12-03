@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, liveStrokeNumber, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, liveStrokeNumber, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -236,30 +236,44 @@ describe('the step counter tells a short walk on the green from GPS drift (#1123
 })
 
 describe('liveStrokeNumber: the header\'s "Nth shot"', () => {
-  it('names the shot the player stands at: shot 1 before any Mark, then the last saved one', () => {
+  it('names the shot the player stands at: the saved one until they walk off', () => {
     // On the tee, nothing marked.
     expect(liveStrokeNumber(0, [], false)).toBe(1)
-    // Marked on the tee and aiming: shot 1 is set up but not saved yet.
-    expect(liveStrokeNumber(0, [], true)).toBe(1)
-    // Shot 1 saved, still on the tee (or walking to the ball): shot 1, not "second".
-    expect(liveStrokeNumber(1, [false], false)).toBe(1)
-    // Marked in the fairway and aiming: shot 2.
-    expect(liveStrokeNumber(1, [false], true)).toBe(2)
+    // Shot 1 saved, still on the tee: shot 1, not "second".
+    expect(liveStrokeNumber(1, [false], true)).toBe(1)
+    // Walking to the ball (or marked there, aiming): shot 2.
+    expect(liveStrokeNumber(1, [false], false)).toBe(2)
     // Shot 2 saved at the fairway ball: shot 2, not "third".
-    expect(liveStrokeNumber(2, [false, false], false)).toBe(2)
+    expect(liveStrokeNumber(2, [false, false], true)).toBe(2)
   })
 
   it('counts the OB penalty: after an OB tee shot the replay is stroke 3', () => {
-    // Shot 1 flagged OB: the player re-tees, hitting 3.
+    // Shot 1 flagged OB: the ball sits on the replay spot (not GPS), hitting 3.
     expect(liveStrokeNumber(1, [true], false)).toBe(3)
-    // The replay marked and aimed, then saved: still stroke 3.
-    expect(liveStrokeNumber(1, [true], true)).toBe(3)
-    expect(liveStrokeNumber(2, [true, false], false)).toBe(3)
-    // The shot after the replay: stroke 4.
-    expect(liveStrokeNumber(2, [true, false], true)).toBe(4)
+    // The replay saved, the player still on the tee: stroke 3.
+    expect(liveStrokeNumber(2, [true, false], true)).toBe(3)
+    // Walked off after the replay: stroke 4.
+    expect(liveStrokeNumber(2, [true, false], false)).toBe(4)
   })
 
-  it('counts a saved row without a start (no OB flag known for it)', () => {
-    expect(liveStrokeNumber(2, [false], false)).toBe(2)
+  it('counts a saved row without a start', () => {
+    expect(liveStrokeNumber(2, [false], true)).toBe(2)
+  })
+})
+
+describe('standsAtLastStart: the GPS ball is still on the last saved start', () => {
+  it('holds within GPS drift of the start and lets go once the player walks off', () => {
+    // About 4 yd of drift at the tee.
+    const drift = { lat: TEE.lat + 0.00003, lng: TEE.lng + 0.00002 }
+    expect(standsAtLastStart('gps', drift, TEE)).toBe(true)
+    // The fairway, ~170 yd on.
+    expect(standsAtLastStart('gps', FAIRWAY, TEE)).toBe(false)
+  })
+
+  it('a ball placed by hand or on the OB replay spot is the next shot\'s, as is a hole with no shot', () => {
+    expect(standsAtLastStart('hand', TEE, TEE)).toBe(false)
+    expect(standsAtLastStart('replay', TEE, TEE)).toBe(false)
+    expect(standsAtLastStart('gps', TEE, null)).toBe(false)
+    expect(standsAtLastStart('gps', null, TEE)).toBe(false)
   })
 })
