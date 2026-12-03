@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GreenGrid } from './codec'
 import { encodePolyline } from './polyline'
-import { clipGreenGrid, decodeOutline, fitRing, greenApproach, greenDepthPaces, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus } from './frame'
+import { clipGreenGrid, decodeOutline, fitRing, greenApproach, greenDepthPaces, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus, slideToShow } from './frame'
 
 const LAT0 = 35.6
 const LNG0 = -97.6
@@ -255,5 +255,20 @@ describe('greenDepthPaces', () => {
   it('measures along the player\'s line: 35 paces walking north, 22 walking east (20 m)', () => {
     expect(greenDepthPaces(ring, 0)).toBe(35)
     expect(greenDepthPaces(ring, 90)).toBe(22)
+  })
+})
+
+describe('slideToShow', () => {
+  it('leaves a window that already shows the span', () => {
+    expect(slideToShow(0, 100, 10, 90)).toBe(0)
+  })
+  it('slides back to show a label past the start (the clipped "20", #green-view)', () => {
+    expect(slideToShow(0, 100, -8, 80)).toBe(-8)
+  })
+  it('slides forward to show the far end', () => {
+    expect(slideToShow(0, 100, 30, 120)).toBe(20)
+  })
+  it('shows the start when the span is longer than the window', () => {
+    expect(slideToShow(0, 100, -10, 150)).toBe(-10)
   })
 })

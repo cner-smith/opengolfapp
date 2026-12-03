@@ -209,6 +209,16 @@ export function fitRing(ring: GeoPoint[], size: number, fill: number): (p: GeoPo
 }
 
 /**
+ * Slides a window [`start`, `start + len`] the least it takes to show
+ * [`lo`, `hi`]; when both can't fit, `lo` shows. Returns the new start.
+ * The green view uses it to keep the pin-sheet bar labels inside the drawing.
+ */
+export function slideToShow(start: number, len: number, lo: number, hi: number): number {
+  const s = hi > start + len ? hi - len : start
+  return lo < s ? lo : s
+}
+
+/**
  * The order an idle pass reads greens in: from the hole the player starts on,
  * on round the course. `numberOf` gives each id its hole number; an id without
  * one goes where hole `holeCount` would.

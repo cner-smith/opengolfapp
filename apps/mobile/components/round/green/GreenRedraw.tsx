@@ -11,6 +11,7 @@ import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
 import { Primary, Secondary } from '../../paper/Dock'
 import { P } from '../../paper/tokens'
+import { ConfirmCard } from '../../ui/ConfirmDialog'
 import { saveDrawnOutline } from './greenData'
 
 // Fix this green (#1504, owner pick A: tap points; click path in the
@@ -41,11 +42,30 @@ function pointOf(e: unknown): GeoPoint | null {
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat: lat!, lng: lng! } : null
 }
 
-/** Full screen over the round, in its own modal (Android back = Cancel, or Done once saved). */
-export function GreenRedraw(p: Parameters<typeof Redraw>[0]) {
+/**
+ * Full screen over the round, in its own modal (Android back = Cancel, or Done
+ * once saved). Cancel with points down asks first: a tap away lost the drawing.
+ */
+export function GreenRedraw(p: Omit<Parameters<typeof Redraw>[0], 'onCancel' | 'onDrawn'>) {
+  const [drawn, setDrawn] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const cancel = () => (drawn ? setAsking(true) : p.onClose())
   return (
-    <Modal visible animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={p.onClose}>
-      <Redraw {...p} />
+    <Modal visible animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={asking ? () => setAsking(false) : cancel}>
+      <Redraw {...p} onCancel={cancel} onDrawn={setDrawn} />
+      {asking && (
+        <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 50 }}>
+          <ConfirmCard
+            title="Throw away your outline?"
+            message="The points you've tapped aren't saved."
+            cancelLabel="Keep drawing"
+            confirmLabel="Throw away"
+            destructive
+            onCancel={() => setAsking(false)}
+            onConfirm={p.onClose}
+          />
+        </View>
+      )}
     </Modal>
   )
 }
@@ -57,6 +77,8 @@ function Redraw({
   survey,
   onSave,
   onClose,
+  onCancel,
+  onDrawn,
 }: {
   holeNumber: number
   ours: GeoPoint[]
@@ -65,7 +87,11 @@ function Redraw({
   survey: string | null
   /** Resolves to an error to show, or null once saved. */
   onSave: (drawn: GeoPoint[]) => Promise<string | null>
+  /** Done once saved. */
   onClose: () => void
+  onCancel: () => void
+  /** Whether there are unsaved points to lose. */
+  onDrawn: (drawn: boolean) => void
 }) {
   const insets = useSafeAreaInsets()
   const [pts, setPts] = useState<GeoPoint[]>([])
@@ -73,6 +99,7 @@ function Redraw({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<GeoPoint[] | null>(null)
+  useEffect(() => onDrawn(pts.length > 0 && !saved), [pts.length > 0, saved != null])
 
   const bounds = useMemo(() => {
     const lats = ours.map((p) => p.lat)
@@ -123,7 +150,7 @@ function Redraw({
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: P.raised, zIndex: 40 }}>
       <View style={{ paddingTop: insets.top + 8, paddingBottom: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'flex-start' }}>
-        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12} style={{ width: 70, paddingTop: 4 }}>
+        <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={12} style={{ width: 70, paddingTop: 4 }}>
           <Text style={[TYPE.body, { fontSize: 16, color: P.forest }]}>Cancel</Text>
         </Pressable>
         <View style={{ flex: 1, alignItems: 'center' }}>

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import Svg, { G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import { gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, type GeoPoint, type PinSheet } from '@oga/core'
+import { gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, slideToShow, type GeoPoint, type PinSheet } from '@oga/core'
 import { FONT } from '../../../lib/typography'
 import { P } from '../../paper/tokens'
 import { FlagSvg } from '../markers/FlagMarker'
@@ -70,6 +70,29 @@ export function fitGreen(frame: ScreenFrame, w: number, h: number, fit: number):
   const { x0, x1, y0, y1 } = frame.box
   const s = Math.min((w * fit) / Math.max(x1 - x0, 1), (h * fit) / Math.max(y1 - y0, 1))
   return { s, vx: (x0 + x1) / 2 - w / (2 * s), vy: (y0 + y1) / 2 - h / (2 * s) }
+}
+
+/** Where the pin-sheet bars sit: the front bar left of the box, the side bar above it. */
+function barsAt(box: ScreenFrame['box']) {
+  const span = Math.max(box.x1 - box.x0, box.y1 - box.y0)
+  return { xB: box.x0 - 0.1 * span, yB: box.y0 - 0.08 * span }
+}
+// The bar labels' reach past their bar, px: gap + two digits of 15 px italic, and gap + cap height.
+const LABEL_LEFT_PX = 6 + 20
+const LABEL_TOP_PX = 6 + 14
+
+/**
+ * fitGreen, then slid so the bars' labels stay inside the drawing: a bunker
+ * widening the box left the front bar's "20" past the left edge as "ʼ0".
+ */
+export function fitGreenWithBars(frame: ScreenFrame, w: number, h: number, fit: number): GreenLayout {
+  const l = fitGreen(frame, w, h, fit)
+  const { xB, yB } = barsAt(frame.box)
+  return {
+    s: l.s,
+    vx: slideToShow(l.vx, w / l.s, xB - LABEL_LEFT_PX / l.s, frame.box.x1),
+    vy: slideToShow(l.vy, h / l.s, yB - LABEL_TOP_PX / l.s, frame.box.y1),
+  }
 }
 
 export function GreenDrawing({
@@ -234,9 +257,7 @@ function MarginBars({ frame, pin, sheet, u }: { frame: ScreenFrame; pin: [number
   const [px, py] = pin
   const yFront = py + sheet.onPaces * PACE_M
   const xEdge = px + (sheet.side === 'left' ? -1 : 1) * sheet.sidePaces * PACE_M
-  const span = Math.max(frame.box.x1 - frame.box.x0, frame.box.y1 - frame.box.y0)
-  const xB = frame.box.x0 - 0.1 * span
-  const yB = frame.box.y0 - 0.08 * span
+  const { xB, yB } = barsAt(frame.box)
   const ext = { stroke: P.ink, strokeWidth: 0.8 * u, strokeOpacity: 0.7, strokeDasharray: `${r3(2.5 * u)} ${r3(2.5 * u)}` }
   const ticks = (from: number, to: number) => {
     const out: { at: number; big: boolean }[] = []
