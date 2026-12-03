@@ -11,6 +11,7 @@ import {
   insertedShotStart,
   isTeeLineShot,
   holeTeeBox,
+  liveStrokeNumber,
   tapToMarkNearPin,
   type CaptureMode,
   type ScreenBox,
@@ -571,10 +572,12 @@ export default function LiveRoundSession({
         par={data.resolvedHole?.par ?? data.currentHole.par}
         yardsLabel={data.resolvedHole?.yards ? toDisplay(data.resolvedHole.yards) : null}
         // Strokes, not shots: an OB adds its penalty stroke ("hitting 4"). In
-        // played-hole mode, the selected shot's stroke.
+        // played-hole mode, the selected shot's stroke. Live, the shot the
+        // player stands at: a saved Mark is still that shot until the next one.
         shotNumber={editMode
           ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
-          : data.shotNumber + actions.shotObs.filter(Boolean).length}
+          : liveStrokeNumber(data.shotNumber - 1, actions.shotObs,
+            finalState.roundState === 'SET_AIM' || finalState.roundState === 'PUTTING')}
         distance={heroDistance}
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}

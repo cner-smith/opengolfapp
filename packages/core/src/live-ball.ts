@@ -454,3 +454,17 @@ export function planInsertReplay(
     calls,
   }
 }
+
+/**
+ * The live header's "Nth shot": the stroke the player is at, penalty strokes
+ * counted. A Mark is the start of the shot about to be played, so once a shot
+ * is saved the player is still at that shot (on the tee after marking it,
+ * "first shot"); `marking` = a spot marked but not yet saved (the aim or
+ * putting step), which is the next shot. After an OB the replay is next.
+ * `rows` = the hole's saved shot rows; `obs` = the OB flag of each one with a start.
+ */
+export function liveStrokeNumber(rows: number, obs: readonly boolean[], marking: boolean): number {
+  const strokes = rows + obs.filter(Boolean).length
+  if (marking || rows === 0 || obs[obs.length - 1]) return strokes + 1
+  return strokes
+}
