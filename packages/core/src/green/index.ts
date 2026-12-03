@@ -30,6 +30,7 @@ export {
   clipGreenGrid,
   decodeOutline,
   fitRing,
+  slideToShow,
   greenApproach,
   greenDepthPaces,
   greenFrame,

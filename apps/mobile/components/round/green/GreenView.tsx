@@ -39,7 +39,7 @@ import { Key, KeyText, Rocker } from '../../paper/Paper'
 import { Primary } from '../../paper/Dock'
 import { Icon } from '../../paper/icons'
 import { MAP_KEY, P } from '../../paper/tokens'
-import { fitGreen, GreenDrawing, screenFrame, type ScreenFrame, type GreenMode } from './GreenDrawing'
+import { fitGreen, fitGreenWithBars, GreenDrawing, screenFrame, type ScreenFrame, type GreenMode } from './GreenDrawing'
 import { keyColor, sendGreenReport, SLOPE_FULL_PCT, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
@@ -419,8 +419,12 @@ function GreenDetail(p: {
   const H = box?.h ?? 0
   const noOutline = p.loaded && !p.green
   const panel = { x: 10, y: 10, w: W - 20, h: noOutline ? 240 : H - 20 - insets.bottom }
-  // Room under the green for the read and the checks; the bunker checks take two more rows.
-  const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - 340 - (p.green?.bunkers.length ? 76 : 0)))
+  // Room under the green for the read, the checks and Done, as laid out (it
+  // runs taller in Slope or Height, with bunkers, or with big text). The
+  // tallest seen so far holds, so the green doesn't jump between modes.
+  const [below, setBelow] = useState(0)
+  const room = below ? 92 + 6 + below + 12 : 340 + (p.green?.bunkers.length ? 76 : 0)
+  const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - room))
   const gsq = { x: panel.x + (panel.w - G0) / 2, y: panel.y + 92 }
   // The key's rect in this view's coordinates.
   const fr = box ? { x: p.from.x - box.x, y: p.from.y - box.y, w: p.from.w, h: p.from.h } : p.from
@@ -475,7 +479,17 @@ function GreenDetail(p: {
           {noOutline || !p.green || !p.frame ? (
             <NoOutline panel={panel} style={controlsStyle} loading={!p.loaded} onClose={p.onClose} onStartPinPlacement={p.onStartPinPlacement} />
           ) : (
-            <Detail {...p} green={p.green} frame={p.frame} panel={panel} G0={G0} gsq={gsq} greenStyle={greenStyle} controlsStyle={controlsStyle} />
+            <Detail
+              {...p}
+              green={p.green}
+              frame={p.frame}
+              panel={panel}
+              G0={G0}
+              gsq={gsq}
+              greenStyle={greenStyle}
+              controlsStyle={controlsStyle}
+              onBelow={(h) => setBelow((b) => Math.max(b, Math.ceil(h)))}
+            />
           )}
           {p.ask === 'what' && <WhatsOff holeNumber={p.holeNumber} bottom={insets.bottom} onFix={p.onFix} onReport={p.onReport} />}
           {p.ask === 'when' && <FixWhen holeNumber={p.holeNumber} bottom={insets.bottom} onFix={p.onFix} />}
@@ -530,9 +544,17 @@ function Detail(
     gsq: { x: number; y: number }
     greenStyle: AnimatedStyle<ViewStyle>
     controlsStyle: AnimatedStyle<ViewStyle>
+    /** The height the read, checks and Done take under the green. */
+    onBelow: (h: number) => void
   },
 ) {
   const { green, frame, panel, G0, gsq } = p
+  const heights = useRef({ read: 0, foot: 0 })
+  const measure = (part: 'read' | 'foot', h: number) => {
+    heights.current[part] = h
+    const { read, foot } = heights.current
+    if (read && foot) p.onBelow(read + foot)
+  }
   const lidar = typeof green.lidar === 'object' ? green.lidar : null
   const [pin, setPin] = useState<GeoPoint | null>(p.pin)
   const [dragging, setDragging] = useState(false)
@@ -550,7 +572,7 @@ function Detail(
   const sand = green.bunkers.length > 0
   // The view zooms out to take in the bunkers; the pin-sheet bars sit past them.
   const drawn = useMemo(() => withSand(frame, green.bunkers), [frame, green.bunkers])
-  const layout = fitGreen(drawn, G0, G0, sand ? 0.7 : 0.64)
+  const layout = fitGreenWithBars(drawn, G0, G0, sand ? 0.7 : 0.64)
   const flagPin = pin ?? greenMiddle(green.ring)
   const [fx, fy] = frame.to(flagPin)
   const flagPx = [(fx - layout.vx) * layout.s, (fy - layout.vy) * layout.s] as const
@@ -642,50 +664,54 @@ function Detail(
       <Animated.View
         style={[{ position: 'absolute', left: panel.x + 14, width: panel.w - 28, top: gsq.y + G0 + 6, height: panel.y + panel.h - (gsq.y + G0 + 6) - 12 }, p.controlsStyle]}
       >
-        <Text style={[TYPE.serif, { fontSize: 19, color: P.ink }]}>
-          {sheet
-            ? `Pin ${Math.round(sheet.onPaces)} paces on · ${Math.round(sheet.sidePaces)} from the ${sheet.side} edge`
-            : 'Set pin'}
-        </Text>
-        {!sheet && <Small style={{ marginTop: 2 }}>Drag the flag to where the cup is.</Small>}
-        {lidar && tilt && ends ? (
-          <>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 8, gap: 6 }}>
-              {ends !== 'Level' && <Text style={[TYPE.body, { fontSize: 15, color: P.ink }]}>{ends} ·</Text>}
-              <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
-            </View>
-            {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
-            {p.mode !== 'plain' && <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} />}
-          </>
-        ) : (
-          <>
-            <Text style={[TYPE.body, { fontSize: 15, color: P.ink, marginTop: 8 }]}>{noMapHead}</Text>
-            <Small style={{ marginTop: 3, fontSize: 13 }}>{noMapLine}</Small>
-            {/* Our check hid the heat map: the fix is one button here (#1504). */}
-            {green.lidar === 'none' && green.gridNote && !green.mine && (
-              <View style={{ flexDirection: 'row', marginTop: 10 }}>
-                <Primary label="Redraw the green" sub="about 30 seconds" onPress={() => p.onFix('redraw')} />
+        <View onLayout={(e) => measure('read', e.nativeEvent.layout.height)}>
+          <Text style={[TYPE.serif, { fontSize: 19, color: P.ink }]}>
+            {sheet
+              ? `Pin ${Math.round(sheet.onPaces)} paces on · ${Math.round(sheet.sidePaces)} from the ${sheet.side} edge`
+              : 'Set pin'}
+          </Text>
+          {!sheet && <Small style={{ marginTop: 2 }}>Drag the flag to where the cup is.</Small>}
+          {lidar && tilt && ends ? (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 8, gap: 6 }}>
+                {ends !== 'Level' && <Text style={[TYPE.body, { fontSize: 15, color: P.ink }]}>{ends} ·</Text>}
+                <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
               </View>
-            )}
-          </>
-        )}
-        <View style={{ marginTop: 12, gap: 8 }}>
-          {lidar && p.mode !== 'plain' && (
-            <Check label={`${p.mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.mapOn} onChange={p.onMapOn} />
+              {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
+              {p.mode !== 'plain' && <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} />}
+            </>
+          ) : (
+            <>
+              <Text style={[TYPE.body, { fontSize: 15, color: P.ink, marginTop: 8 }]}>{noMapHead}</Text>
+              <Small style={{ marginTop: 3, fontSize: 13 }}>{noMapLine}</Small>
+              {/* Our check hid the heat map: the fix is one button here (#1504). */}
+              {green.lidar === 'none' && green.gridNote && !green.mine && (
+                <View style={{ flexDirection: 'row', marginTop: 10 }}>
+                  <Primary label="Redraw the green" sub="about 30 seconds" onPress={() => p.onFix('redraw')} />
+                </View>
+              )}
+            </>
           )}
-          <Check label="Pace lines on the map" on={p.paceOn} onChange={p.onPaceOn} />
-          {sand && <Check label="Bunkers on the map" on={p.sandMapOn} onChange={p.onSandMapOn} />}
-          {sand && <Check label="Paces to bunkers" on={p.sandPacesOn} onChange={p.onSandPacesOn} />}
+          <View style={{ marginTop: 12, gap: 8 }}>
+            {lidar && p.mode !== 'plain' && (
+              <Check label={`${p.mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.mapOn} onChange={p.onMapOn} />
+            )}
+            <Check label="Pace lines on the map" on={p.paceOn} onChange={p.onPaceOn} />
+            {sand && <Check label="Bunkers on the map" on={p.sandMapOn} onChange={p.onSandMapOn} />}
+            {sand && <Check label="Paces to bunkers" on={p.sandPacesOn} onChange={p.onSandPacesOn} />}
+          </View>
         </View>
         <View style={{ flex: 1 }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
-          <Small style={{ fontSize: 10.5, flex: 1 }}>{source}</Small>
-          <Pressable accessibilityRole="button" onPress={() => p.onFix('what')} hitSlop={10}>
-            <Text style={[TYPE.bodyBold, { fontSize: 14, color: P.forest }]}>Look off? Fix it ›</Text>
-          </Pressable>
-        </View>
-        <View style={{ flexDirection: 'row' }}>
-          <Primary label="Done" onPress={p.onClose} />
+        <View onLayout={(e) => measure('foot', e.nativeEvent.layout.height)}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+            <Small style={{ fontSize: 10.5, flex: 1 }}>{source}</Small>
+            <Pressable accessibilityRole="button" onPress={() => p.onFix('what')} hitSlop={10}>
+              <Text style={[TYPE.bodyBold, { fontSize: 14, color: P.forest }]}>Look off? Fix it ›</Text>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: 'row' }}>
+            <Primary label="Done" onPress={p.onClose} />
+          </View>
         </View>
       </Animated.View>
     </>
