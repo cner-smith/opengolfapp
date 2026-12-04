@@ -321,7 +321,7 @@ export default function LiveRoundSession({
   // Live, the shot the player stands at: the last saved one while the GPS ball
   // is still on its start (marked on the tee = still the tee shot), else the next.
   const atLastStart = finalState.roundState === 'PLACE_BALL' &&
-    standsAtLastStart(finalState.ballSource, finalState.ball, data.shots[data.shots.length - 1]?.start ?? null)
+    standsAtLastStart(finalState.ballSource, finalState.ball, data.shots[data.shots.length - 1]?.start ?? null, data.lastShotPutt)
   // Penalties left out: the shot (row) number, as SG's off-the-tee rule reads it.
   const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) === 1)
   useEffect(() => {
