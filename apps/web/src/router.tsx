@@ -11,6 +11,7 @@ import { SignupPage } from './pages/auth/SignupPage'
 import { AuthCallbackPage } from './pages/auth/AuthCallbackPage'
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
 import { NotFoundPage } from './pages/errors/NotFoundPage'
+import { AppLinkPage } from './pages/app-link/AppLinkPage'
 import { OnboardingPage } from './pages/onboarding/OnboardingPage'
 import { LandingPage } from './pages/landing/LandingPage'
 import { DashboardPage } from './pages/dashboard/DashboardPage'
@@ -109,6 +110,7 @@ const routes: RouteObject[] = [
       { path: '/privacy', element: <PrivacyPage />, errorElement },
       { path: '/support', element: <SupportPage />, errorElement },
       { path: '/data-sources', element: <DataSourcesPage />, errorElement },
+      { path: '/app', element: <AppLinkPage />, errorElement },
     ],
   },
   // Learn — same URLs for crawlers + signed-out readers, but signed-in
