@@ -329,9 +329,12 @@ export default function LiveRoundSession({
     setOverlayMode(teeShot ? 'tee' : 'appr')
   }, [holeNumber, teeShot, holePar, editMode, activeShotIdx])
 
+  // On the green: putting, or walking to the ball after a missed putt.
+  const onGreenLive = finalState.roundState === 'PUTTING' ||
+    (!editMode && finalState.roundState === 'PLACE_BALL' && data.lastShotPutt && !data.lastShotHoled)
   const { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
-    editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: finalState.roundState === 'PUTTING',
+    editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: onGreenLive,
   })
 
   // "Made it" (#611 §15): the ball rolls into the cup over the committed
@@ -760,6 +763,7 @@ export default function LiveRoundSession({
             onOpenChange: setWheelOpen,
           }}
           greenKey={green.key}
+          onGreen={onGreenLive}
           keysAwake={keysAwake}
           onTogglePin={() => setPinPlacementOpen((o) => !o)}
           overlayMode={overlayMode}

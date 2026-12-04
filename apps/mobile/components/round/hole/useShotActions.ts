@@ -553,11 +553,14 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     // "save the location, never prompt" — auto-popping Made/Missed there breaks
     // it. The explicit "⛳ On the green" chip (opts.toGreen) still works in
     // either mode for a just_track player who wants to log the putt.
+    // A missed putt leaves the ball on the green in either mode: the next Mark
+    // is the next putt, never a plain location (which offered OB on a putt).
     const autoGreen =
-      captureMode === 'track_patterns' &&
-      shots.length > 0 &&
-      pinTarget != null &&
-      distanceYards(ballSnapshot, pinTarget) <= PUTTING_RADIUS_YARDS
+      (data.lastShotPutt && !data.lastShotHoled) ||
+      (captureMode === 'track_patterns' &&
+        shots.length > 0 &&
+        pinTarget != null &&
+        distanceYards(ballSnapshot, pinTarget) <= PUTTING_RADIUS_YARDS)
     // On the green (#791 step 4 rework): the marked ball is the putt's start.
     // Skip aiming entirely — Made/Missed is the action (dock keys, not a
     // modal). persistPutt writes the putt; the detailed read lives in the
