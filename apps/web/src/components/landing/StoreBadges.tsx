@@ -1,8 +1,7 @@
 // App Store + Google Play badges for the landing page. Official-style
 // black badges drawn as inline SVG (no external assets, no CSP change).
 
-const APP_STORE_URL = 'https://apps.apple.com/us/app/oga-open-golf-app/id6785314918'
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.opengolf.oga'
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../lib/appLink'
 
 const badgeLink: React.CSSProperties = {
   display: 'inline-flex',
@@ -15,9 +14,13 @@ const badgeLink: React.CSSProperties = {
 export function StoreBadges({
   align = 'left',
   className,
+  appStoreUrl = APP_STORE_URL,
+  playStoreUrl = PLAY_STORE_URL,
 }: {
   align?: 'left' | 'center'
   className?: string
+  appStoreUrl?: string
+  playStoreUrl?: string
 }) {
   return (
     <div
@@ -31,7 +34,7 @@ export function StoreBadges({
       }}
     >
       <a
-        href={APP_STORE_URL}
+        href={appStoreUrl}
         target="_blank"
         rel="noopener noreferrer"
         style={badgeLink}
@@ -40,7 +43,7 @@ export function StoreBadges({
         <AppStoreBadge />
       </a>
       <a
-        href={PLAY_STORE_URL}
+        href={playStoreUrl}
         target="_blank"
         rel="noopener noreferrer"
         style={badgeLink}
