@@ -21,6 +21,9 @@ import {
   greenReadLines,
   greenSourceLine,
   outlineOnlyWords,
+  GREEN_DATA_HELP_LINE,
+  GREEN_DATA_URL,
+  greenDataHelpShown,
 } from '@oga/core'
 import { reportGreen } from '@oga/supabase'
 import { Rocker } from '../../ui/Rocker'
@@ -237,11 +240,17 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
   const [pct, setPct] = useState(false)
   const s = green.survey
   if (green.lidar !== 'ready' || !s || !s.tilt) {
-    const [head, sub] = outlineOnlyWords(green.lidar === 'ready' ? 'none' : green.lidar, green.gridNote)
+    const state = green.lidar === 'ready' ? 'none' : green.lidar
+    const [head, sub] = outlineOnlyWords(state, green.gridNote)
     return (
       <div>
         <div style={{ ...sans, fontSize: 15, lineHeight: 1.35 }}>{head}</div>
         <div style={{ ...sans, fontSize: 13, color: P.inkDim }}>{sub}</div>
+        {greenDataHelpShown(state, green.gridNote) && (
+          <a href={GREEN_DATA_URL} target="_blank" rel="noreferrer noopener" style={{ ...sans, fontSize: 13, color: P.inkDim, textDecoration: 'underline', textUnderlineOffset: 3 }}>
+            {GREEN_DATA_HELP_LINE}
+          </a>
+        )}
         {/* Our check hid the heat map: the fix is one button here (#1504). */}
         {green.lidar === 'none' && green.gridNote && !green.mine && (
           <button type="button" className="key key-primary" onClick={onRedraw} style={{ marginTop: 8 }}>

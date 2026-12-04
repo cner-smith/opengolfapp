@@ -1,0 +1,87 @@
+name: Green data source
+description: Point us at open lidar or terrain data so we can bring green slope maps to your country or region.
+title: 'green data: <country or region>'
+labels: ['needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping. OGA turns public lidar into slope maps of greens and shows them free in the app.
+        Fill in what you know; leave the rest blank. See https://oga.golf/greens for what we already have.
+  - type: input
+    id: region
+    attributes:
+      label: Country or region
+      placeholder: e.g. Ireland, or Bavaria (Germany)
+    validations:
+      required: true
+  - type: input
+    id: portal
+    attributes:
+      label: Download portal
+      description: Where the data can be downloaded or ordered.
+      placeholder: https://
+    validations:
+      required: true
+  - type: input
+    id: licence
+    attributes:
+      label: Licence name and link
+      placeholder: e.g. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    validations:
+      required: true
+  - type: textarea
+    id: clause
+    attributes:
+      label: The words that allow reuse
+      description: Paste the part of the licence or terms that lets us make slope maps from the data and show them in a free app. A reply from the agency counts too.
+    validations:
+      required: false
+  - type: dropdown
+    id: data-type
+    attributes:
+      label: What kind of data
+      options:
+        - Point cloud (LAS/LAZ) with ground points
+        - Bare-earth terrain model (DTM/DEM)
+        - Both
+        - Not sure
+    validations:
+      required: false
+  - type: input
+    id: coverage
+    attributes:
+      label: Coverage
+      description: Whole country, some regions, or a list of areas. Survey years if you know them.
+    validations:
+      required: false
+  - type: input
+    id: resolution
+    attributes:
+      label: Resolution or point density, if known
+      placeholder: e.g. 0.5 m DTM, or 8 points per m²
+    validations:
+      required: false
+  - type: input
+    id: sample
+    attributes:
+      label: Sample tile link
+      description: A download link for one tile that covers a golf course.
+      placeholder: https://
+    validations:
+      required: false
+  - type: dropdown
+    id: affiliated
+    attributes:
+      label: Are you affiliated with the provider?
+      options:
+        - 'No'
+        - 'Yes, I work for or with the provider'
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping test
+      options:
+        - label: I'm willing to check slope maps of greens I know once they're built.

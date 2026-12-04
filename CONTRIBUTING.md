@@ -317,6 +317,17 @@ crawler is resumable via the `crawl_state` table.
 Bug reports for missing or wrong course data are welcome. Include the
 course name, expected city/state, and what's wrong.
 
+## Green data
+
+Green slope maps come from public lidar surveys. They're live in the United
+States, with Australia next. To bring them to another country we need an open
+survey and a licence that allows slope maps made from it to be shown in a free
+app. [oga.golf/greens](https://oga.golf/greens) lists what's live, what's been
+found and where help is wanted. Know a source? Open a
+[green data issue](https://github.com/cner-smith/opengolfapp/issues/new?template=green-data.yml).
+No code needed: mapping greens (`golf=green`) and holes (`golf=hole`) in
+OpenStreetMap helps too.
+
 ## Code style
 
 - TypeScript strict everywhere. Don't add `any` to silence an error —

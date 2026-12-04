@@ -51,6 +51,9 @@ const PrivacyPage = lazy(() =>
 const DataSourcesPage = lazy(() =>
   import('./pages/landing/DataSourcesPage').then((m) => ({ default: m.DataSourcesPage })),
 )
+const GreenDataPage = lazy(() =>
+  import('./pages/landing/GreenDataPage').then((m) => ({ default: m.GreenDataPage })),
+)
 const SupportPage = lazy(() =>
   import('./pages/landing/SupportPage').then((m) => ({ default: m.SupportPage })),
 )
@@ -111,6 +114,7 @@ const routes: RouteObject[] = [
       { path: '/support', element: <SupportPage />, errorElement },
       { path: '/data-sources', element: <DataSourcesPage />, errorElement },
       { path: '/app', element: <AppLinkPage />, errorElement },
+      { path: '/greens', element: <GreenDataPage />, errorElement },
     ],
   },
   // Learn — same URLs for crawlers + signed-out readers, but signed-in

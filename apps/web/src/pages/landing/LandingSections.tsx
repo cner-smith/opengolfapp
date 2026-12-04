@@ -163,6 +163,7 @@ export function Footer() {
           <Link to="/privacy">Privacy</Link>
           <Link to="/support">Support</Link>
           <Link to="/data-sources">Data sources</Link>
+          <Link to="/greens">Green data</Link>
           {!loading && user ? <Link to="/dashboard">Go to app</Link> : <Link to="/login">Sign in</Link>}
         </nav>
         <div className="lb-footer-note">Free and open source, MIT License</div>
