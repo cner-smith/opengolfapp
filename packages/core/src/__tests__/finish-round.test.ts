@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { finishRoundPlan, roundSGPatch, type FinishRoundInput } from '../finish-round'
+import { finishRoundPlan, roundSGPatch, shouldAskForReview, type FinishRoundInput } from '../finish-round'
 import type { Database } from '@oga/supabase'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -478,5 +478,22 @@ describe('roundSGPatch', () => {
       counted: { offTee: true, approach: true, aroundGreen: false, putting: false },
     })
     expect(patch).toEqual({ sg_off_tee: 0, sg_approach: 0, sg_around_green: null, sg_putting: null, sg_total: 0 })
+  })
+})
+
+describe('shouldAskForReview', () => {
+  it('waits for the third ended round', () => {
+    expect(shouldAskForReview({ endedRounds: 0, alreadyAsked: false })).toBe(false)
+    expect(shouldAskForReview({ endedRounds: 2, alreadyAsked: false })).toBe(false)
+    expect(shouldAskForReview({ endedRounds: 3, alreadyAsked: false })).toBe(true)
+  })
+
+  it('asks a player who already had more rounds on their next end', () => {
+    expect(shouldAskForReview({ endedRounds: 12, alreadyAsked: false })).toBe(true)
+  })
+
+  it('never asks twice', () => {
+    expect(shouldAskForReview({ endedRounds: 3, alreadyAsked: true })).toBe(false)
+    expect(shouldAskForReview({ endedRounds: 40, alreadyAsked: true })).toBe(false)
   })
 })

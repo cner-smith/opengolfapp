@@ -6,7 +6,7 @@ import { deleteRound, getProfile } from '@oga/supabase'
 import { isNetworkTimeout, supabase, timeoutError, userMessage } from '../../../lib/supabase'
 import { logDiag, pendingCount } from '../../../lib/db'
 import { syncPendingShots } from '../../../lib/sync'
-import { completeRound } from '../../../lib/completeRound'
+import { askForStoreReviewOnce, completeRound } from '../../../lib/completeRound'
 import type { ActiveDialog } from './types'
 import type { UseHoleDataResult } from './useHoleData'
 
@@ -107,6 +107,8 @@ export function useRoundEnd({ user, round, setActiveDialog, onRoundCompleted }: 
       })
       logDiag('end_round_ok')
       onRoundCompleted()
+      // The round has ended and the summary is loading: a natural pause.
+      void askForStoreReviewOnce(user.id)
     } catch (err) {
       logDiag('end_round_failed', { msg: err })
       Alert.alert('End round failed', userMessage(err))
