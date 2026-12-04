@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
-import { useUnits } from '../../../hooks/useUnits'
 
 interface MapBottomChromeProps {
   hasExistingShots: boolean
   /** True while the user is dragging-to-correct from the review sheet. */
   editing?: boolean
   shotsPlaced: number
-  remainingToPin: number | null
+  /** Last placed ball to the pin, formatted (feet once it is a putt). */
+  remainingToPin: string | null
   /** Label for the most recent saved-shot drag — when non-null, render
    *  an Undo button on the logged-hole chrome. The parent owns the 5s
    *  fade timer and clears the label by passing null. */
@@ -122,7 +122,6 @@ export function MapBottomChrome({
   onDoneEditing,
 }: MapBottomChromeProps) {
   const placingNumber = shotsPlaced + 1
-  const { toDisplay } = useUnits()
   if (placementMode) {
     const holeLabel = holeNumber != null ? ` for hole ${holeNumber}` : ''
     const targetLabel =
@@ -206,7 +205,7 @@ export function MapBottomChrome({
                     aimsSet > 0 ? ` · ${aimsSet} aim${aimsSet === 1 ? '' : 's'} set` : ''
                   }${
                     remainingToPin != null
-                      ? ` · ${toDisplay(remainingToPin)} to pin`
+                      ? ` · ${remainingToPin} to pin`
                       : pinAvailable
                         ? ''
                         : ' · — to pin'
