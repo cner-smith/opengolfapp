@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, View } from 'react-native'
+import { Alert, BackHandler, View } from 'react-native'
 import {
   DEFAULT_HANDICAP,
   ballReadout,
@@ -19,6 +19,7 @@ import {
   holeTeeBox,
   PUTTING_RADIUS_YARDS,
   type DistanceUnit,
+  FEET_PER_YARD,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -495,7 +496,7 @@ export function PastRoundMap({
     }
     const distFt =
       shot.start && effectivePin
-        ? Math.round(distanceYards(shot.start, effectivePin) * 3)
+        ? Math.round(distanceYards(shot.start, effectivePin) * FEET_PER_YARD)
         : null
     const { data, error } = await supabase
       .from('shots')
@@ -793,6 +794,17 @@ export function PastRoundMap({
     onStartPinPlacement: () => setMode('PIN'),
     onCancelPinPlacement: () => setMode('PLACE_BALL'),
   })
+  // Android Back closes the green view: it's an overlay, not a Modal, and this
+  // screen has no Back handler of its own, so Back left the round page.
+  const closeGreen = green.close
+  useEffect(() => {
+    if (!green.open) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeGreen()
+      return true
+    })
+    return () => sub.remove()
+  }, [green.open, closeGreen])
   // Bottom-left over the map: the rocker while logging, the green key above it.
   const keyBottom = completed ? ROCKER_BOTTOM : ROCKER_BOTTOM + 47 + 8
   const cornerH = green.hasGreens ? keyBottom + 103 : ROCKER_BOTTOM + 47

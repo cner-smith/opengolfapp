@@ -11,6 +11,7 @@ import { SignupPage } from './pages/auth/SignupPage'
 import { AuthCallbackPage } from './pages/auth/AuthCallbackPage'
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
 import { NotFoundPage } from './pages/errors/NotFoundPage'
+import { AppLinkPage } from './pages/app-link/AppLinkPage'
 import { OnboardingPage } from './pages/onboarding/OnboardingPage'
 import { LandingPage } from './pages/landing/LandingPage'
 import { DashboardPage } from './pages/dashboard/DashboardPage'
@@ -49,6 +50,9 @@ const PrivacyPage = lazy(() =>
 )
 const DataSourcesPage = lazy(() =>
   import('./pages/landing/DataSourcesPage').then((m) => ({ default: m.DataSourcesPage })),
+)
+const GreenDataPage = lazy(() =>
+  import('./pages/landing/GreenDataPage').then((m) => ({ default: m.GreenDataPage })),
 )
 const SupportPage = lazy(() =>
   import('./pages/landing/SupportPage').then((m) => ({ default: m.SupportPage })),
@@ -109,6 +113,8 @@ const routes: RouteObject[] = [
       { path: '/privacy', element: <PrivacyPage />, errorElement },
       { path: '/support', element: <SupportPage />, errorElement },
       { path: '/data-sources', element: <DataSourcesPage />, errorElement },
+      { path: '/app', element: <AppLinkPage />, errorElement },
+      { path: '/greens', element: <GreenDataPage />, errorElement },
     ],
   },
   // Learn — same URLs for crawlers + signed-out readers, but signed-in

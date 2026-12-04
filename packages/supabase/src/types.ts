@@ -119,6 +119,8 @@ export type Database = {
           address: string | null
           approved_at: string | null
           city: string | null
+          closed_hides_greens: boolean
+          closed_reason: string | null
           country: string | null
           created_at: string
           created_by: string | null
@@ -141,6 +143,8 @@ export type Database = {
           address?: string | null
           approved_at?: string | null
           city?: string | null
+          closed_hides_greens?: boolean
+          closed_reason?: string | null
           country?: string | null
           created_at?: string
           created_by?: string | null
@@ -163,6 +167,8 @@ export type Database = {
           address?: string | null
           approved_at?: string | null
           city?: string | null
+          closed_hides_greens?: boolean
+          closed_reason?: string | null
           country?: string | null
           created_at?: string
           created_by?: string | null
@@ -327,6 +333,7 @@ export type Database = {
       green_maps: {
         Row: {
           area_m2: number
+          bunkers: string[] | null
           grid: string | null
           grid_flag_reason: string | null
           grid_flagged: boolean
@@ -344,6 +351,7 @@ export type Database = {
         }
         Insert: {
           area_m2: number
+          bunkers?: string[] | null
           grid?: string | null
           grid_flag_reason?: string | null
           grid_flagged?: boolean
@@ -361,6 +369,7 @@ export type Database = {
         }
         Update: {
           area_m2?: number
+          bunkers?: string[] | null
           grid?: string | null
           grid_flag_reason?: string | null
           grid_flagged?: boolean
@@ -385,6 +394,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      green_reports: {
+        Row: {
+          created_at: string
+          hole_id: string
+          reason: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          hole_id: string
+          reason: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          hole_id?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       hole_scores: {
         Row: {
@@ -797,6 +827,27 @@ export type Database = {
           },
         ]
       }
+      shared_green_outlines: {
+        Row: {
+          hole_id: string
+          outline: string
+          players: number
+          updated_at: string
+        }
+        Insert: {
+          hole_id: string
+          outline: string
+          players: number
+          updated_at?: string
+        }
+        Update: {
+          hole_id?: string
+          outline?: string
+          players?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       shots: {
         Row: {
           aim_lat: number | null
@@ -997,6 +1048,8 @@ export type Database = {
         Returns: {
           address: string | null
           city: string | null
+          closed_hides_greens: boolean
+          closed_reason: string | null
           country: string | null
           created_at: string
           created_by: string | null

@@ -2,6 +2,7 @@
 // the player's ball when it is off screen, with the ball's distance to the pin.
 import type { GeoPoint } from '../shot-dispersion-geo'
 import type { DistanceUnit } from '../types'
+import type { TagSide } from './bunkers'
 import { formatDistance, haversineYards, toRadians } from '../units'
 
 /** Out from this the map is not on the green. The web Green key lands at
@@ -34,6 +35,13 @@ export interface WayfinderInput {
   inset: number
   /** Half the arrow's size, px: the box it keeps clear of chrome and the flag. */
   arrow: number
+  /** The distance label's box, px, as the renderer draws it on the inner side
+   *  (see wayfinderLabelBox). Given, it too keeps clear of chrome and the flag. */
+  label?: { width: number; height: number }
+  /** The arrow's angle now (its last `theta`), if showing. Slid off chrome, it
+   *  stays on this side until the other is clearly nearer, so a turning map
+   *  doesn't flip it back and forth round a key in its way. */
+  from?: number
   /** Chrome over the map (key columns, drawers, map plates, the map's logo)
    *  that the arrow keeps off but that doesn't hide the ball. */
   avoid?: ScreenBox[]
@@ -55,9 +63,32 @@ export interface Wayfinder {
   ellipse: WayfinderEllipse
   /** The ball's distance to the pin, in the player's unit. */
   distance: string
+  /** Where it rests: the arrow's box, then the label's when one was given. */
+  boxes: ScreenBox[]
 }
 
 const inside = (x: number, y: number, b: ScreenBox) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom
+// How much nearer (radians, 20°) a clear spot on the far side must be to pull
+// the arrow round from where it is.
+const STAY = Math.PI / 9
+const angleGap = (a: number, b: number) => {
+  const d = Math.abs(a - b) % (2 * Math.PI)
+  return Math.min(d, 2 * Math.PI - d)
+}
+const overlaps = (a: ScreenBox, b: ScreenBox) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+/** The label's box for an arrow at (x, y): in from it toward the ellipse's
+ *  centre, far enough that the two never touch whichever way the arrow sits.
+ *  The renderers place it the same way (web RoundMap, app Callouts). */
+export function wayfinderLabelBox(x: number, y: number, e: WayfinderEllipse, arrow: number, label: { width: number; height: number }): ScreenBox {
+  const d = Math.hypot(e.cx - x, e.cy - y) || 1
+  const ix = (e.cx - x) / d
+  const iy = (e.cy - y) / d
+  const reach = arrow + 2 + (Math.abs(ix) * label.width) / 2 + (Math.abs(iy) * label.height) / 2
+  const cx = x + ix * reach
+  const cy = y + iy * reach
+  return { left: cx - label.width / 2, top: cy - label.height / 2, right: cx + label.width / 2, bottom: cy + label.height / 2 }
+}
 
 export function wayfinder(i: WayfinderInput): Wayfinder | null {
   if (!i.ball || !i.pin || i.zoom < WAYFINDER_MIN_ZOOM) return null
@@ -80,8 +111,7 @@ export function wayfinder(i: WayfinderInput): Wayfinder | null {
   }
   const r = i.arrow
   const flag = { left: px + FLAG.left, top: py + FLAG.top, right: px + FLAG.right, bottom: py + FLAG.bottom }
-  const blocks = [flag, ...(i.avoid ?? [])].map((b) => ({ left: b.left - r, top: b.top - r, right: b.right + r, bottom: b.bottom + r }))
-  const [x, y] = clearOnEllipse(Math.atan2(by - ell.cy, bx - ell.cx), ell, blocks)
+  const [x, y] = clearOnEllipse(Math.atan2(by - ell.cy, bx - ell.cx), ell, [flag, ...(i.avoid ?? [])], r, i.label, i.from)
 
   const deg = (Math.atan2(bx - x, -(by - y)) * 180) / Math.PI
   const toCentre = Math.hypot(ell.cx - x, ell.cy - y) || 1
@@ -94,6 +124,10 @@ export function wayfinder(i: WayfinderInput): Wayfinder | null {
     theta: Math.atan2(y - ell.cy, x - ell.cx),
     ellipse: ell,
     distance: formatDistance(yards, i.unit),
+    boxes: [
+      { left: x - r, top: y - r, right: x + r, bottom: y + r },
+      ...(i.label ? [wayfinderLabelBox(x, y, ell, r, i.label)] : []),
+    ],
   }
 }
 
@@ -119,14 +153,28 @@ export function nearestTurn(from: number, to: number, turn: number): number {
 }
 
 // The point on the ellipse at screen angle `at` (radians from the centre), or
-// if a block covers it, the nearest point along the curve that none covers:
-// where the curve crosses a block's edge.
-function clearOnEllipse(at: number, e: WayfinderEllipse, blocks: ScreenBox[]): [number, number] {
+// if a block covers it, the nearest point along the curve that none covers.
+// The arrow keeps its box off each block (a block grown by `r` holds its
+// centre: the curve's crossings of the grown edges); the label keeps its box
+// off them too, found by walking the curve. No spot clear for both: the arrow
+// alone clear, else where it wants to be. A spot far from `from` counts STAY
+// further off.
+function clearOnEllipse(
+  at: number,
+  e: WayfinderEllipse,
+  blocks: ScreenBox[],
+  r: number,
+  label: { width: number; height: number } | undefined,
+  from: number | undefined,
+): [number, number] {
   const point = (t: number) => ellipsePoint(t, e)
-  const free = ([x, y]: [number, number]) => !blocks.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom)
+  const grown = blocks.map((b) => ({ left: b.left - r, top: b.top - r, right: b.right + r, bottom: b.bottom + r }))
+  const arrowFree = ([x, y]: [number, number]) => !grown.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom)
+  const free = (p: [number, number]) =>
+    arrowFree(p) && (!label || !blocks.some((b) => overlaps(wayfinderLabelBox(p[0], p[1], e, r, label), b)))
   const want = point(at)
   if (free(want)) return want
-  const crossings = blocks.flatMap((b) => [
+  const crossings = grown.flatMap((b) => [
     ...[b.left, b.right].flatMap((x) => {
       const u = (x - e.cx) / e.rx
       if (Math.abs(u) > 1) return []
@@ -141,10 +189,98 @@ function clearOnEllipse(at: number, e: WayfinderEllipse, blocks: ScreenBox[]): [
     }),
   ])
   const turn = (p: [number, number]) => {
-    const d = Math.abs(Math.atan2(p[1] - e.cy, p[0] - e.cx) - at) % (2 * Math.PI)
-    return Math.min(d, 2 * Math.PI - d)
+    const t = Math.atan2(p[1] - e.cy, p[0] - e.cx)
+    return angleGap(t, at) + (from != null && angleGap(t, from) > STAY ? STAY : 0)
   }
-  return crossings.filter(free).sort((p, q) => turn(p) - turn(q))[0] ?? want
+  const nearest = (ps: [number, number][]) => ps.sort((p, q) => turn(p) - turn(q))[0]
+  return nearest([...crossings, ...(label ? walkClear(at, e, free) : [])].filter(free)) ?? nearest(crossings.filter(arrowFree)) ?? want
+}
+
+// Each way round the curve from `at` (itself blocked) in 1° steps to the first
+// clear point, then halved down to where the blocking ends.
+function walkClear(at: number, e: WayfinderEllipse, free: (p: [number, number]) => boolean): [number, number][] {
+  const step = Math.PI / 180
+  return [1, -1].flatMap((dir) => {
+    for (let k = 1; k <= 180; k++) {
+      if (!free(ellipsePoint(at + dir * k * step, e))) continue
+      let blocked = at + dir * (k - 1) * step
+      let clear = at + dir * k * step
+      for (let n = 0; n < 24; n++) {
+        const mid = (blocked + clear) / 2
+        if (free(ellipsePoint(mid, e))) clear = mid
+        else blocked = mid
+      }
+      return [ellipsePoint(clear, e)]
+    }
+    return []
+  })
+}
+
+// ---------- bunker tags (#457) on the live map ----------
+
+/** px between a bunker's tag and the bunker point it marks: beside it, and past or before it. */
+const TAG_GAP = { side: 4, end: 3 }
+
+/** A bunker tag's box: beside the bunker point for one left or right of the
+ *  green, above it (past) for one long, below it (before) for one short. */
+export function tagBox([x, y]: [number, number], side: TagSide, size: { width: number; height: number }): ScreenBox {
+  const { width: w, height: h } = size
+  if (side === 'right') return { left: x + TAG_GAP.side, top: y - h / 2, right: x + TAG_GAP.side + w, bottom: y + h / 2 }
+  if (side === 'left') return { left: x - TAG_GAP.side - w, top: y - h / 2, right: x - TAG_GAP.side, bottom: y + h / 2 }
+  if (side === 'long') return { left: x - w / 2, top: y - TAG_GAP.end - h, right: x + w / 2, bottom: y - TAG_GAP.end }
+  return { left: x - w / 2, top: y + TAG_GAP.end, right: x + w / 2, bottom: y + TAG_GAP.end + h }
+}
+
+/** A tag's paper plate, px, "97–109" in the 13 px italic serif: at most 8 a
+ *  figure (web draws "440–449" 68 wide, "411–422" 63), 7 the dash, then the
+ *  padding, border and hard shadow; 17 px lines + 1 padding + border + shadow. */
+export function bunkerTagSize(near: number, far: number): { width: number; height: number } {
+  const figures = String(near).length + String(far).length
+  return { width: figures * 8 + 7 + 14, height: 22 }
+}
+
+/** Where a tag goes: moved by (dx, dy) px to its box. */
+export interface TagPlace {
+  dx: number
+  dy: number
+  box: ScreenBox
+}
+
+/** Each tag pushed back inside the map if it hangs off an edge; null (hidden,
+ *  the outline stays) when it is wholly off the map or would sit on chrome.
+ *  A tag on an earlier shown one moves up or down just clear of it, the
+ *  shorter way first; hidden when neither move is clear of the map's edges,
+ *  chrome and the shown tags. */
+export function placeTags(tags: ScreenBox[], chrome: ScreenBox[], area: ScreenBox): (TagPlace | null)[] {
+  const into = (lo: number, hi: number, min: number, max: number) => (lo < min ? min - lo : hi > max ? max - hi : 0)
+  const down = (b: ScreenBox, dy: number) => ({ ...b, top: b.top + dy, bottom: b.bottom + dy })
+  const shown: ScreenBox[] = []
+  const clear = (b: ScreenBox) =>
+    b.top >= area.top && b.bottom <= area.bottom && !chrome.some((c) => overlaps(b, c)) && !shown.some((s) => overlaps(b, s))
+  return tags.map((t) => {
+    if (!overlaps(t, area)) return null
+    const dx = into(t.left, t.right, area.left, area.right)
+    const dy = into(t.top, t.bottom, area.top, area.bottom)
+    const box = { left: t.left + dx, top: t.top + dy, right: t.right + dx, bottom: t.bottom + dy }
+    if (chrome.some((c) => overlaps(box, c))) return null
+    const on = shown.filter((s) => overlaps(box, s))
+    const moves = on.length === 0 ? [0] : on.flatMap((s) => [s.top - box.bottom, s.bottom - box.top]).sort((a, b) => Math.abs(a) - Math.abs(b))
+    const move = moves.find((m) => clear(down(box, m)))
+    if (move == null) return null
+    const placed = down(box, move)
+    shown.push(placed)
+    return { dx, dy: dy + move, box: placed }
+  })
+}
+
+/** The wayfinder and the bunker tags together: the tags first, off the chrome;
+ *  then the wayfinder, off the chrome and the shown tags; then any tag it still
+ *  covers is hidden (the arrow wins). */
+export function greenOverlays(i: WayfinderInput, tags: ScreenBox[]): { wayfinder: Wayfinder | null; tags: (TagPlace | null)[] } {
+  const chrome = i.avoid ?? []
+  const first = placeTags(tags, chrome, i.area)
+  const wf = wayfinder({ ...i, avoid: [...chrome, ...first.flatMap((t) => (t ? [t.box] : []))] })
+  return { wayfinder: wf, tags: wf ? placeTags(tags, [...chrome, ...wf.boxes], i.area) : first }
 }
 
 export interface MapCamera {

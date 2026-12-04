@@ -1,4 +1,20 @@
 import type { ExpoConfig } from 'expo/config'
+import { AndroidConfig, withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins'
+
+// Android recreates the Activity on a config change the manifest doesn't
+// declare. Expo's template declares uiMode (dark mode) and orientation but not
+// font size, display size or language: changing one mid-round remounted the
+// app's root beside the old one (two linking handlers) and dropped the player
+// on Home (2.0 bug hunt #5). Declared here, the Activity stays and RN gets
+// onConfigurationChanged instead; the new font size applies on the next start.
+const KEEP_ACTIVITY_ON = ['fontScale', 'density', 'smallestScreenSize', 'locale', 'layoutDirection']
+const withKeepActivity: ConfigPlugin = (cfg) =>
+  withAndroidManifest(cfg, (c) => {
+    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(c.modResults)
+    const have = (activity.$['android:configChanges'] ?? '').split('|').filter(Boolean)
+    activity.$['android:configChanges'] = [...new Set([...have, ...KEEP_ACTIVITY_ON])].join('|')
+    return c
+  })
 
 // Dynamic Expo config. Replaces app.json for Mapbox plugin setup and
 // runtime configuration.
@@ -23,7 +39,9 @@ const config: ExpoConfig = {
   // main would have delivered JS needing native code those binaries lack.
   // Branch `ota/rt-1.2.0` is pinned before that merge if anything ever needs
   // shipping to the old installed base.
-  version: '1.6.0',
+  // 2.0.0 (2026-12): expo-brightness + expo-sensors are new native modules,
+  // so this build gets its own runtime and no 1.6.0 OTA can reach it.
+  version: '2.0.0',
   // EAS Update (OTA). Ships JS/asset-only fixes to installed builds WITHOUT an
   // App Store / Play review — Apple/Google permit interpreted-code updates that
   // don't add native code or change the app's purpose. Native changes (SDK/RN
@@ -177,11 +195,19 @@ const config: ExpoConfig = {
       backgroundColor: '#F2EEE5',
     },
     softwareKeyboardLayoutMode: 'pan',
+    // expo-brightness's plugin is applied by autolinking even unlisted and adds
+    // WRITE_SETTINGS (system brightness). OGA only dims its own window
+    // (setBrightnessAsync), which needs no permission, so the store listing
+    // shouldn't declare "modify system settings".
+    blockedPermissions: ['android.permission.WRITE_SETTINGS'],
     permissions: [
       'ACCESS_FINE_LOCATION',
       'ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
+      // Step counter (#1123). expo-sensors' manifest already declares it; listed so
+      // the app's own permission list is complete. Asked at run time on Android 10+.
+      'android.permission.ACTIVITY_RECOGNITION',
     ],
   },
   web: {
@@ -224,6 +250,15 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-apple-authentication',
     [
+      // NSMotionUsageDescription for the step counter (CMPedometer, #1123). The
+      // raise-to-wake accelerometer (#1546) needs no permission on either platform.
+      'expo-sensors',
+      {
+        motionPermission:
+          "During a live round, OGA counts your steps so a short walk on the green isn't mistaken for GPS drift. Your steps stay on this iPhone; they're never saved or sent.",
+      },
+    ],
+    [
       'expo-splash-screen',
       {
         // contain + ink backgroundColor: the asset is the paper "o." mark on a
@@ -253,4 +288,4 @@ const config: ExpoConfig = {
   },
 }
 
-export default config
+export default withKeepActivity(config)

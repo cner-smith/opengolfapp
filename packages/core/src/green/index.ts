@@ -17,6 +17,10 @@ export {
   falseFront,
   falseFrontWords,
   greenHeightWords,
+  greenReadLines,
+  greenSourceLine,
+  outlineOnlyWords,
+  slopeKey,
   steepnessTerm,
   type FalseFront,
   type SteepnessTerm,
@@ -26,7 +30,9 @@ export {
   clipGreenGrid,
   decodeOutline,
   fitRing,
+  slideToShow,
   greenApproach,
+  greenDepthPaces,
   greenFrame,
   greenIdleOrder,
   greenMiddle,
@@ -42,7 +48,7 @@ export {
 } from './frame'
 export { greenContours, type GreenContours, type GreenPoint } from './contours'
 export { paceLines } from './pace-lines'
-export { ellipsePoint, nearestTurn, viewPoint, wayfinder, WAYFINDER_MIN_ZOOM, type MapCamera, type ScreenBox, type Wayfinder, type WayfinderEllipse } from './wayfinder'
+export { bunkerTagSize, ellipsePoint, greenOverlays, nearestTurn, placeTags, tagBox, viewPoint, wayfinder, wayfinderLabelBox, WAYFINDER_MIN_ZOOM, type MapCamera, type ScreenBox, type TagPlace, type Wayfinder, type WayfinderEllipse } from './wayfinder'
 export {
   greenGridWanted,
   greenLayersVisible,
@@ -55,3 +61,27 @@ export {
   type GreenLayers,
   type GreenSurveyRead,
 } from './layers'
+export {
+  MATCH_GAP_M,
+  MATCH_IOU,
+  meanEdgeGapM,
+  outlineIoU,
+  outlinesMatch,
+  playersOutline,
+  sharedGreenOutline,
+  soloOutlineOk,
+  type PlayerDrawing,
+} from './share'
+export { greenWeekSummary, type GreenWeekInput, type WeekGreen } from './week-summary'
+export {
+  bunkerSpan,
+  bunkerTagSpot,
+  GREENSIDE_M,
+  greensideBunkers,
+  PIN_BUNKER_MAX_PACES,
+  pinToBunkers,
+  ringGapM,
+  sandStipple,
+  softRing,
+  type TagSide,
+} from './bunkers'

@@ -5,6 +5,8 @@ import {
   DEFAULT_HANDICAP,
   type DetailedRound,
   type DetailedStats,
+  FEET_PER_YARD,
+  wholeRoundWindow,
 } from '@oga/core'
 import { getProfile, getRoundsWithDetails } from '@oga/supabase'
 import { ArticleFooter, ArticleHeader, C, Link, P, Sources, Subhead } from '../primitives'
@@ -40,20 +42,20 @@ export function BenchmarksArticle() {
   const [handicap, setHandicap] = useState<number | null>(null)
   const [view, setView] = useState<'chart' | 'table'>('chart')
 
-  // Read-only fetch — mirrors apps/mobile/app/(app)/stats.tsx exactly
-  // (getRoundsWithDetails → computeDetailedStats over the last 10 rounds).
+  // Read-only fetch, the same window as Insights' L10: back to the 10th WHOLE
+  // round (wholeRoundWindow), so a round in progress doesn't take a slot.
   // Signed-out / no-data simply leaves `me` null and the charts render
   // static for everyone; the amber "you" dot is a personalized bonus.
   useEffect(() => {
     if (!user) return
     let active = true
-    getRoundsWithDetails(supabase, user.id, 10).then(({ data, error }) => {
+    getRoundsWithDetails(supabase, user.id, 20).then(({ data, error }) => {
       if (!active) return
       if (error) {
         // eslint-disable-next-line no-console
         console.error('[benchmarks/getRoundsWithDetails]', error.message)
       }
-      setRounds((data as unknown as DetailedRound[] | null) ?? [])
+      setRounds(wholeRoundWindow((data as unknown as DetailedRound[] | null) ?? [], 10))
     })
     return () => {
       active = false
@@ -209,7 +211,7 @@ export function BenchmarksArticle() {
       values: [37, 55, 65, 75, 88, 105, 125],
       format: (v) => toDisplayFt(v),
       lowerIsBetter: true,
-      meValue: ball?.proximityAvg != null ? ball.proximityAvg * 3 : null,
+      meValue: ball?.proximityAvg != null ? ball.proximityAvg * FEET_PER_YARD : null,
     },
   ]
 

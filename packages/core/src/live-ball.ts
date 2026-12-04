@@ -17,15 +17,33 @@ export interface LiveBallState {
   gps: LatLng | null
   /** The start of the last shot saved on this hole. */
   savedStart: LatLng | null
+  /** When that shot was saved (epoch ms); null if the save didn't say. */
+  savedAt: number | null
+  /** The phone's step counter (#1123); null when there is none or it isn't allowed. */
+  steps: StepCount | null
+  /** Fixes since the player's last step (or the save), oldest first: averaged on the green. */
+  stillFixes: LatLng[]
+}
+
+export interface StepCount {
+  /** Steps counted since the counter started. */
+  total: number
+  /** `total` when the last shot was saved (or the hole began). */
+  atSave: number
 }
 
 export type LiveBallEvent =
   | { type: 'fix'; lat: number; lng: number }
+  /** The step counter is running and allowed; it counts from 0. */
+  | { type: 'stepsOn' }
+  /** Steps counted since `stepsOn`, delivered at `at` (epoch ms). */
+  | { type: 'steps'; total: number; at: number }
+  | { type: 'stepsOff' }
   /** The player dragged or tapped the ball: it holds there until the shot is saved. */
   | { type: 'placed'; at: LatLng }
   /** Mark pins the start for the aim / putting step; it doesn't change where the ball comes from. */
   | { type: 'marked'; at: LatLng }
-  | { type: 'shotSaved'; start: LatLng }
+  | { type: 'shotSaved'; start: LatLng; at?: number }
   | { type: 'obSet'; start: LatLng }
   | { type: 'obUndone' }
   /** "Put the ball on my GPS spot": `at` is where the player's GPS dot is. */
@@ -34,21 +52,52 @@ export type LiveBallEvent =
   /** Shot 1's starting spot before any fix arrives. */
   | { type: 'teeDefault'; tee: LatLng }
 
-export const initialLiveBall: LiveBallState = { ball: null, source: 'gps', gps: null, savedStart: null }
+export const initialLiveBall: LiveBallState = {
+  ball: null, source: 'gps', gps: null, savedStart: null, savedAt: null, steps: null, stillFixes: [],
+}
+
+/** A step counter reports late: Android's TYPE_STEP_COUNTER up to 10 s (Android
+ *  sensor docs), iOS's CMPedometer every few seconds. Until this long after a
+ *  save, "no steps yet" proves nothing and GPS decides, as #1108. */
+export const STEP_REPORT_LATENCY_MS = 10_000
+// Enough fixes to average out drift (~10 cut the noise to a third) without
+// holding a long stand.
+const STILL_FIXES_MAX = 20
 
 export function liveBall(state: LiveBallState, event: LiveBallEvent): LiveBallState {
   switch (event.type) {
     case 'fix': {
       // The ball is the raw fix, not a smoothed one: it shows where Mark will save.
       const gps = { lat: event.lat, lng: event.lng }
-      return { ...state, gps, ball: state.source === 'gps' ? gps : state.ball }
+      const stillFixes = [...state.stillFixes, gps].slice(-STILL_FIXES_MAX)
+      return { ...state, gps, stillFixes, ball: state.source === 'gps' ? gps : state.ball }
     }
+    case 'stepsOn':
+      return { ...state, steps: { total: 0, atSave: 0 } }
+    case 'steps': {
+      if (!state.steps) return state
+      // A step: the average starts over from the next fix.
+      const stepped = event.total > state.steps.total
+      return {
+        ...state,
+        steps: { ...state.steps, total: event.total },
+        stillFixes: stepped ? [] : state.stillFixes,
+      }
+    }
+    case 'stepsOff':
+      return { ...state, steps: null }
     case 'placed':
       return { ...state, ball: event.at, source: 'hand' }
     case 'marked':
       return { ...state, ball: event.at }
     case 'shotSaved':
-      return { ...followGps(state), savedStart: event.start }
+      return {
+        ...followGps(state),
+        savedStart: event.start,
+        savedAt: event.at ?? null,
+        steps: atSave(state.steps),
+        stillFixes: [],
+      }
     case 'obSet':
       // Stroke and distance: the replay is played from where the OB shot was.
       return { ...state, ball: event.start, source: 'replay' }
@@ -57,7 +106,7 @@ export function liveBall(state: LiveBallState, event: LiveBallEvent): LiveBallSt
     case 'recenter':
       return followGps({ ...state, gps: event.at })
     case 'holeChanged':
-      return initialLiveBall
+      return { ...initialLiveBall, steps: atSave(state.steps) }
     case 'teeDefault':
       return state.ball ? state : { ...state, ball: event.tee }
   }
@@ -70,19 +119,66 @@ function followGps(state: LiveBallState): LiveBallState {
   return { ...state, source: 'gps', ball: state.gps ?? state.ball }
 }
 
+function atSave(steps: StepCount | null): StepCount | null {
+  return steps && { total: steps.total, atSave: steps.total }
+}
+
+/** What Mark needs besides the ball: the clock and the pin. Without it, GPS alone decides (#1108). */
+export interface MarkContext {
+  now: number
+  pin: LatLng | null
+}
+
+/** On the green with a step counter: whether the player walked since the save.
+ *  Null when the counter can't say (none, off the green, no pin, or too soon). */
+function stepsSay(state: LiveBallState, ctx: MarkContext | undefined): 'moved' | 'still' | null {
+  const { steps, savedStart, savedAt, gps, source } = state
+  if (!ctx?.pin || !steps || !savedStart || savedAt == null || source !== 'gps') return null
+  const here = gps ?? savedStart
+  if (haversineYards(here.lat, here.lng, ctx.pin.lat, ctx.pin.lng) > PUTTING_RADIUS_YARDS) return null
+  if (steps.total > steps.atSave) return 'moved'
+  return ctx.now - savedAt >= STEP_REPORT_LATENCY_MS ? 'still' : null
+}
+
+/** The step counter says the player hasn't moved since the last putt: GPS can't
+ *  give a new spot, so Mark asks for a drag whatever GPS reads (#1123). */
+export function stepsSayStill(state: LiveBallState, ctx: MarkContext): boolean {
+  return stepsSay(state, ctx) === 'still'
+}
+
+// #1108: GPS still reads the saved start (or nothing).
+function gpsOnSavedStart({ savedStart: s, gps }: LiveBallState): boolean {
+  return !!s && (!gps || haversineYards(s.lat, s.lng, gps.lat, gps.lng) < MOVED_YD)
+}
+
 /** After a save, GPS still reads the saved start (or nothing): it restarts
- *  after each save and re-sends the spot the player stands on (#1108). */
-export function awaitingNewSpot(state: LiveBallState): boolean {
-  const { source, savedStart: s, gps } = state
-  if (source !== 'gps' || !s) return false
-  return !gps || haversineYards(s.lat, s.lng, gps.lat, gps.lng) < MOVED_YD
+ *  after each save and re-sends the spot the player stands on (#1108). On the
+ *  green the step counter decides instead when it can (#1123): still → wait;
+ *  walked → any fix since the last step will do. */
+export function awaitingNewSpot(state: LiveBallState, ctx?: MarkContext): boolean {
+  if (state.source !== 'gps' || !state.savedStart) return false
+  const say = stepsSay(state, ctx)
+  if (say === 'still') return true
+  if (say === 'moved' && state.stillFixes.length > 0) return false
+  return gpsOnSavedStart(state)
 }
 
 /** Where "Mark my ball" puts the shot's start: a held spot as placed, otherwise
- *  the latest GPS fix; none while awaiting a new spot after a save. */
-export function markSpot(state: LiveBallState): LatLng | null {
+ *  the latest GPS fix; none while awaiting a new spot after a save. On the green
+ *  after a walk, the average of the fixes since the last step. */
+export function markSpot(state: LiveBallState, ctx?: MarkContext): LatLng | null {
   if (state.source !== 'gps') return state.ball
-  return awaitingNewSpot(state) ? null : (state.gps ?? state.ball)
+  if (awaitingNewSpot(state, ctx)) return null
+  if (stepsSay(state, ctx) === 'moved' && state.stillFixes.length > 0) return mean(state.stillFixes)
+  return state.gps ?? state.ball
+}
+
+function mean(points: readonly LatLng[]): LatLng {
+  const n = points.length
+  return {
+    lat: points.reduce((a, p) => a + p.lat, 0) / n,
+    lng: points.reduce((a, p) => a + p.lng, 0) / n,
+  }
 }
 
 /** Within this of the pin a Mark is a putt (30 yd, the SG around-green line). */
@@ -357,4 +453,40 @@ export function planInsertReplay(
     score: queuedScore != null && calls.length > 0 ? queuedScore - calls.length : null,
     calls,
   }
+}
+
+/** GPS drift on a still player stays well inside this (a few metres). */
+export const AT_START_YARDS = 10
+/** On the green a missed putt is often only a few yards on, so 10 yd would
+ *  keep the header on the putt just played. About a yard (owner pick): GPS
+ *  noise can pass it, but that only moves the header to the next putt, which
+ *  is the stroke a player who has putted is about to play anyway. */
+export const AT_START_GREEN_YARDS = 1
+
+/** The GPS ball still stands where the hole's last saved shot was played from:
+ *  the player marked it and hasn't walked off yet. A ball placed by hand or on
+ *  the OB replay spot is the next shot's. `lastStartOnGreen` = that shot was a
+ *  putt. */
+export function standsAtLastStart(
+  source: BallSource,
+  ball: LatLng | null,
+  lastStart: LatLng | null,
+  lastStartOnGreen: boolean,
+): boolean {
+  const radius = lastStartOnGreen ? AT_START_GREEN_YARDS : AT_START_YARDS
+  return source === 'gps' && !!ball && !!lastStart &&
+    haversineYards(ball.lat, ball.lng, lastStart.lat, lastStart.lng) < radius
+}
+
+/**
+ * The live header's "Nth shot": the stroke the player is at, penalty strokes
+ * counted. A Mark is the start of the shot about to be played, so while the
+ * player still stands there (`atLastStart`) it is that saved shot ("first
+ * shot" on the tee after marking it); once they walk off, or mark the next
+ * spot, it is the next one. `rows` = the hole's saved shot rows; `obs` = the
+ * OB flag of each one with a start.
+ */
+export function liveStrokeNumber(rows: number, obs: readonly boolean[], atLastStart: boolean): number {
+  const strokes = rows + obs.filter(Boolean).length
+  return atLastStart && rows > 0 ? strokes : strokes + 1
 }

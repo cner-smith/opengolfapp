@@ -1,13 +1,64 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { createContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type Mapbox from '@rnmapbox/maps'
 import type { MapState } from '@rnmapbox/maps'
-import { viewPoint, wayfinder, type DistanceUnit, type MapCamera, type ScreenBox, type Wayfinder } from '@oga/core'
+import { greenOverlays, tagBox, viewPoint, type DistanceUnit, type MapCamera, type ScreenBox, type TagPlace, type TagSide, type Wayfinder } from '@oga/core'
 import type { KeyColumn, LatLng, MapPlate } from '../HoleMap.types'
 
 /** Half the arrow's box, dp: what it keeps clear of the keys and the flag. */
 export const WAYFINDER_ARROW = 20
 /** dp the arrow's ellipse keeps in from the map's open edges. */
 export const WAYFINDER_INSET = 24
+/** The distance label's box, dp, on the arrow's inner side (Callouts draws it). Same as web
+ *  (RoundMap WAYFINDER_LABEL), so both keep the same things clear. */
+export const WAYFINDER_LABEL = { width: 84, height: 26 }
+
+/** A bunker tag on the map (#457): its bunker point, side and core's size. */
+export interface MapTag {
+  at: LatLng
+  side: TagSide
+  size: { width: number; height: number }
+}
+
+// The bunker tags (drawn in the green's map layers) and where the wayfinder
+// says they go: pushed inside the map, or hidden (null) on chrome or under the
+// arrow. Places are null until the camera has been read: the tags show as drawn.
+function createMapTags() {
+  let tags: MapTag[] = []
+  let places: (TagPlace | null)[] | null = null
+  let placesKey = ''
+  const tagSubs = new Set<() => void>()
+  const placeSubs = new Set<() => void>()
+  const sub = (set: Set<() => void>) => (f: () => void) => {
+    set.add(f)
+    return () => void set.delete(f)
+  }
+  return {
+    getTags: () => tags,
+    getPlaces: () => places,
+    subscribeTags: sub(tagSubs),
+    subscribePlaces: sub(placeSubs),
+    setTags(next: MapTag[]) {
+      tags = next
+      places = null
+      placesKey = ''
+      tagSubs.forEach((f) => f())
+      placeSubs.forEach((f) => f())
+    },
+    setPlaces(next: (TagPlace | null)[] | null) {
+      // Whole dp: a camera frame that moves nothing doesn't re-render the tags.
+      const key = JSON.stringify(next?.map((p) => p && [Math.round(p.dx), Math.round(p.dy)]))
+      if (key === placesKey) return
+      placesKey = key
+      places = next
+      placeSubs.forEach((f) => f())
+    },
+  }
+}
+export type MapTags = ReturnType<typeof createMapTags>
+export const MapTagsContext = createContext<MapTags | null>(null)
+export const useMapTags = () => useState(createMapTags)[0]
+const NO_TAGS = () => [] as MapTag[]
+const noSub = () => () => {}
 
 /** How the map feeds the wayfinder its camera: a settle (measures the centre),
  *  a moving frame (reuses that centre), and "the camera has been still a
@@ -31,6 +82,7 @@ export function useWayfinder({
   plates,
   ornamentsTop,
   unit,
+  tags: tagStore,
 }: {
   feed: RefObject<WayfinderFeed | null>
   mapViewRef: RefObject<Mapbox.MapView | null>
@@ -49,6 +101,8 @@ export function useWayfinder({
   /** The Mapbox logo and attribution sit in the map's top corners. */
   ornamentsTop: boolean
   unit: DistanceUnit
+  /** The bunker tags this places alongside the arrow (core greenOverlays). */
+  tags?: MapTags
 }): Wayfinder | null {
   const [cam, setCam] = useState<MapCamera | null>(null)
   // A settle answered after a newer one must not overwrite it.
@@ -97,8 +151,11 @@ export function useWayfinder({
 
   const avoidKey = JSON.stringify(avoid)
   const platesKey = JSON.stringify(plates.map((t) => [t.at, t.offset, t.width, t.height, t.lefty]))
-  return useMemo(() => {
-    if (bottom == null || !cam || !mapSize || hidden) return null
+  const tags = useSyncExternalStore(tagStore?.subscribeTags ?? noSub, tagStore?.getTags ?? NO_TAGS)
+  // The arrow's angle now: slid off a key, it keeps its side while the map turns.
+  const from = useRef<number | undefined>(undefined)
+  const placed = useMemo(() => {
+    if (bottom == null || !cam || !mapSize) return null
     const floor = mapSize.h - bottom.clear
     const columns = (bottom.columns ?? []).map((c) => ({ left: c.left, top: floor - c.above, right: c.right, bottom: floor }))
     // The logo (about 92 × 24) and the attribution button, 8 in from the corners.
@@ -121,8 +178,8 @@ export function useWayfinder({
         return { left, top: y - t.height / 2 - 6, right, bottom: y + t.height / 2 + 6 }
       })
     })
-    return wayfinder({
-      ball: ball ?? null,
+    return greenOverlays({
+      ball: hidden ? null : ball ?? null,
       pin: pin ?? null,
       zoom: cam.zoom,
       project: (p) => viewPoint(p, cam),
@@ -131,8 +188,16 @@ export function useWayfinder({
       area: { left: 0, top: 0, right: mapSize.w, bottom: floor },
       inset: WAYFINDER_INSET,
       arrow: WAYFINDER_ARROW,
+      label: WAYFINDER_LABEL,
+      from: from.current,
       avoid: [...avoid, ...pinned, ...columns, ...ornaments],
       unit,
-    })
-  }, [bottom?.clear, bottom?.columns, cam, mapSize, hidden, ball?.lat, ball?.lng, pin?.lat, pin?.lng, avoidKey, platesKey, ornamentsTop, unit])
+    }, tags.map((t) => tagBox(viewPoint(t.at, cam), t.side, t.size)))
+  }, [bottom?.clear, bottom?.columns, cam, mapSize, hidden, ball?.lat, ball?.lng, pin?.lat, pin?.lng, avoidKey, platesKey, ornamentsTop, unit, tags])
+  useEffect(() => {
+    // Remembered once committed: a render React throws away never moves it.
+    if (placed) from.current = placed.wayfinder?.theta
+    tagStore?.setPlaces(placed?.tags ?? null)
+  }, [tagStore, placed])
+  return placed?.wayfinder ?? null
 }

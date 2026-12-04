@@ -69,3 +69,7 @@ verify_jwt = true
 # can't silently let unsigned tokens reach the handler.
 [functions.round-summary-email]
 verify_jwt = true
+
+# share-green-outlines is cron-only and decodes the JWT the same way.
+[functions.share-green-outlines]
+verify_jwt = true

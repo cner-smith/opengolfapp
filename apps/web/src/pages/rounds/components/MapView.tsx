@@ -1,12 +1,14 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ballReadout,
+  placedStartIsPutt,
   shotLegReadout,
   greenApproach,
   isTeeLineShot,
   paceLines,
   haversineYards,
   type ShotMarkerCategory,
+  FEET_PER_YARD,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import {
@@ -32,6 +34,7 @@ import {
 } from '../../../components/round/map/PaperChrome'
 import { PhoneFoot } from '../../../components/round/map/MapBottomChrome'
 import { useUnits } from '../../../hooks/useUnits'
+import { useWind } from '../../../hooks/useWind'
 import { GreenView } from '../../../components/round/green/GreenView'
 import { GreenRedraw } from '../../../components/round/green/GreenRedraw'
 import { useGreenMap, type GreenViewMode } from '../../../components/round/green/useGreenMap'
@@ -54,7 +57,6 @@ type HoleRow = Database['public']['Tables']['holes']['Row']
 // set is a deferred follow-up, matching mobile).
 const TEE_RAIL_YARDS = [95, 85, 75, 65] as const
 const APPR_RAIL_FEET = [50, 36, 30, 24] as const
-const FEET_PER_YARD = 3
 
 interface MapViewProps {
   holes: HoleRow[]
@@ -170,6 +172,8 @@ export function MapView({
   onEditShot,
 }: MapViewProps) {
   const { unit, toDisplay, toDisplayFt } = useUnits()
+  // Wind only while the round is being played (#462): a finished round's map is history.
+  const wind = useWind(isLiveEntry, courseLat, courseLng)
   // Notice banner sits above the map when the active hole has no tee
   // or pin coords. Dismiss state resets on every hole switch so the
   // player isn't surprised by a missing-data hole later in the round.
@@ -220,6 +224,10 @@ export function MapView({
   const [greenOn, setGreenOn] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [paceLinesOn, setPaceLinesOn] = useState(false)
+  const [colourOnMap, setColourOnMap] = useState(false)
+  // Greenside bunkers (#457): B on the map on by default, C paces off.
+  const [bunkersOnMap, setBunkersOnMap] = useState(true)
+  const [bunkerPaces, setBunkerPaces] = useState(false)
   const [pinMovedInView, setPinMovedInView] = useState(0)
   // The green view's flag is held: the map sets its other green effects aside (#1385).
   const [pinHeld, setPinHeld] = useState(false)
@@ -271,12 +279,22 @@ export function MapView({
   // player can override a wrong crawled pin. Hidden during live-aim, and on a
   // course with green outlines: the green view sets the pin there (#1385).
   const showPinButton = !isLiveEntry && activeHoleGeo != null && !courseHasGreens
-  const remainingToPin =
+  const lastToPinYards =
     lastPoint && effectivePin
-      ? Math.round(
-          haversineYards(lastPoint.lat, lastPoint.lng, effectivePin.lat, effectivePin.lng),
-        )
+      ? haversineYards(lastPoint.lat, lastPoint.lng, effectivePin.lat, effectivePin.lng)
       : null
+  // The ball being placed reads as a putt once the review would call it one
+  // (after a missed putt the next ball is on the green: feet, not yards).
+  // Placing replaces the hole's shots (placedPoints is never seeded from the
+  // saved ones), so the first placed point is always shot 1.
+  const placingPutt =
+    lastToPinYards != null && placedStartIsPutt(placedPoints.length === 1, lastToPinYards)
+  const remainingToPin =
+    lastToPinYards == null
+      ? null
+      : placingPutt
+        ? toDisplayFt(lastToPinYards * FEET_PER_YARD)
+        : toDisplay(lastToPinYards)
 
   // Hole block hero (§19.2): To the pin from the SELECTED shot's start (the
   // stepper's shot in review, the last placed ball while logging), and the
@@ -292,7 +310,7 @@ export function MapView({
       : null
   const hero = ballReadout({
     toPinYards: heroYards,
-    putt: selected?.category === 'putt',
+    putt: selected ? selected.category === 'putt' : placingPutt,
     savedPuttFt: selected?.savedPuttFt ?? null,
     teeShot: isTeeLineShot(
       par,
@@ -351,8 +369,8 @@ export function MapView({
     [paceLinesOn, green, pinLat, pinLng, approachDeg],
   )
   const greenMap = useMemo(
-    () => ({ data: green, mode: greenView, show: greenOn, paceLines: greenPaceLines, approachDeg, held: pinHeld }),
-    [green, greenView, greenOn, greenPaceLines, approachDeg, pinHeld],
+    () => ({ data: green, mode: colourOnMap ? greenView : 'plain', show: greenOn, paceLines: greenPaceLines, approachDeg, held: pinHeld, bunkers: bunkersOnMap, unit }),
+    [green, greenView, colourOnMap, greenOn, greenPaceLines, approachDeg, pinHeld, bunkersOnMap, unit],
   )
   const greenPanel = (size: number) => (
     <GreenView
@@ -365,6 +383,12 @@ export function MapView({
       onView={setGreenView}
       paceLines={paceLinesOn}
       onPaceLines={setPaceLinesOn}
+      colourOnMap={colourOnMap}
+      onColourOnMap={setColourOnMap}
+      bunkersOnMap={bunkersOnMap}
+      onBunkersOnMap={setBunkersOnMap}
+      bunkerPaces={bunkerPaces}
+      onBunkerPaces={setBunkerPaces}
       onMovePin={(q) => {
         setPinMovedInView((n) => n + 1)
         handlers.onMovePin(q)
@@ -394,7 +418,7 @@ export function MapView({
     placementMode == null &&
     (review
       ? dotsVisible && selected?.aimLat != null
-      : placedAims.some((a) => a != null))
+      : !placingPutt && placedAims.some((a) => a != null))
   const mapKeysBottom = review ? 34 : 128
   const chromeProps = {
     hasExistingShots,
@@ -513,6 +537,7 @@ export function MapView({
           <Suspense fallback={<MapLoading />}>
             <RoundMap
               hole={activeHoleGeo}
+              wind={wind}
               courseLat={courseLat}
               courseLng={courseLng}
               existingShots={existingShots}

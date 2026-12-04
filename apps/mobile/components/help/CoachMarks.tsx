@@ -81,19 +81,25 @@ export function CoachOverlay({ steps, onClose }: { steps: CoachStep[] | null; on
   const [shown, setShown] = useState<{ step: CoachStep; rect: Rect }[] | null>(null)
   const [i, setI] = useState(0)
 
-  // Measure every target once per open (the dock and wheel move between
-  // states), relative to this overlay's own window origin.
+  // A target's rect relative to this overlay's own window origin.
+  const measureRel = useCallback(async (id: string): Promise<Rect | null> => {
+    const origin = await new Promise<{ x: number; y: number }>((res) =>
+      rootRef.current ? rootRef.current.measureInWindow((x, y) => res({ x, y })) : res({ x: 0, y: 0 }),
+    )
+    const r = await registry?.get(id)?.()
+    return r ? { ...r, x: r.x - origin.x, y: r.y - origin.y } : null
+  }, [registry])
+
+  // Measure every target on open to drop the ones not on screen (the dock and
+  // wheel move between states).
   useEffect(() => {
     if (!steps || !registry) return setShown(null)
     let live = true
     void (async () => {
-      const origin = await new Promise<{ x: number; y: number }>((res) =>
-        rootRef.current ? rootRef.current.measureInWindow((x, y) => res({ x, y })) : res({ x: 0, y: 0 }),
-      )
       const out: { step: CoachStep; rect: Rect }[] = []
       for (const step of steps) {
-        const r = await registry.get(step.id)?.()
-        if (r) out.push({ step, rect: { ...r, x: r.x - origin.x, y: r.y - origin.y } })
+        const r = await measureRel(step.id)
+        if (r) out.push({ step, rect: r })
       }
       if (!live) return
       if (!out.length) return onClose()
@@ -104,6 +110,25 @@ export function CoachOverlay({ steps, onClose }: { steps: CoachStep[] | null; on
       live = false
     }
   }, [steps, registry])
+
+  // ...and again as each step shows: the dock can change height after open
+  // (a hint line going), which moves the keys but not a rect taken at open.
+  const count = shown?.length ?? 0
+  useEffect(() => {
+    let live = true
+    const id = shown?.[i]?.step.id
+    if (!id) return
+    const frame = requestAnimationFrame(() => {
+      void measureRel(id).then((r) => {
+        if (live && r) setShown((s) => s && s.map((e, k) => (k === i ? { ...e, rect: r } : e)))
+      })
+    })
+    return () => {
+      live = false
+      cancelAnimationFrame(frame)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shown changes on every re-measure
+  }, [i, count, measureRel])
 
   const close = useCallback(() => {
     if (shown && user) void markSeenFlags(user.id, shown.map((s) => SEEN_KEY(s.step.id)))

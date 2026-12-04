@@ -23,7 +23,7 @@ import {
   SHOT_SHAPE_LABELS,
   SHOT_START_LINE_LABELS,
 } from './constants'
-import { aimOffsetInchesToYards, formatDistance, formatPuttDistance, haversineYards } from './units'
+import { FEET_PER_YARD, aimOffsetInchesToYards, formatDistance, formatPuttDistance, haversineYards } from './units'
 import { REPLAY_YARDS } from './sg-calculator'
 import type {
   BreakDirection,
@@ -698,7 +698,7 @@ export type ReviewedShotFields = Required<
 // ROUNDED feet. (Until migration 0060 the column was numeric(4,1) and 1000
 // failed the whole insert; now it's a sanity bound, not an overflow guard.)
 export function reviewedPuttLengthFt(row: Pick<ReviewedShotRow, 'puttLengthFt' | 'distanceToPin'>): number | null {
-  const feet = row.puttLengthFt ?? (row.distanceToPin > 0 ? Math.round(row.distanceToPin * 3) : null)
+  const feet = row.puttLengthFt ?? (row.distanceToPin > 0 ? Math.round(row.distanceToPin * FEET_PER_YARD) : null)
   return feet != null && feet <= 999 ? feet : null
 }
 

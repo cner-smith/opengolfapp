@@ -8,32 +8,34 @@ import type { KeyColumn, OffscreenArrow } from './HoleMap.types'
 import { HoleReviewSheet } from './HoleReviewSheet'
 import { ShotStepper } from './ShotStepper'
 import {
-  DEFAULT_HANDICAP,
-  ballReadout,
   insertedShotStart,
-  isPuttShot,
   isTeeLineShot,
   holeTeeBox,
+  liveStrokeNumber,
+  standsAtLastStart,
   tapToMarkNearPin,
   type CaptureMode,
+  type ScreenBox,
+  FEET_PER_YARD,
 } from '@oga/core'
-import { getProfile } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
-import { distanceYards } from '../../lib/maps'
 import { useAuth } from '../../hooks/useAuth'
 import { useClubDispersion } from './hole/useClubDispersion'
 import { useClubWheel } from './hole/useClubWheel'
 import { useUserBag } from '../../hooks/useUserBag'
 import { useUnits } from '../../hooks/useUnits'
+import { useWind } from '../../hooks/useWind'
+import { WindKey } from './WindKey'
 import { getLeftHand } from '../../lib/leftHand'
 import { FALLBACK_CENTER, type ActiveDialog } from './hole/types'
 import { useHoleData } from './hole/useHoleData'
+import { useHeroReadout } from './hooks/useHeroReadout'
 import { useHoleState } from './hole/useHoleState'
 import { useShotActions } from './hole/useShotActions'
 import { useSummaryRows } from './hole/useSummaryRows'
 import { useGreenView } from './green/GreenView'
 import { HoleModals } from './hole/HoleModals'
-import { LiveRoundDock, RULER_SIDE_CLEAR } from './LiveRoundDock'
+import { LiveRoundDock, RULER_SIDE_CLEAR, useKeysFade } from './LiveRoundDock'
 import { BackOnlineTag, useBackOnlineTag } from './BackOnline'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { bothTouchProps, IdleBlackout, useIdleBlackout, useMapKeysIdle } from './IdleBlackout'
@@ -43,10 +45,9 @@ import { LiveRoundHeader, RoundOptionsMenu } from './LiveRoundHeader'
 import { APPR_RULER_FEET, TEE_RULER_YARDS, rulerValueAt } from './HoleMapOverlays'
 import { LiveRoundError } from './LiveRoundError'
 import { PuttDrop, PUTT_DROP_SHEET_DELAY_MS, ROLL_MS } from './markers/PuttDrop'
-import { useReducedMotion } from 'react-native-reanimated'
+import Animated, { useReducedMotion } from 'react-native-reanimated'
 import { P } from '../paper/tokens'
 
-const FEET_PER_YARD = 3
 // Aim framing (#611 §13): the ball sits this far above the dock top, so its
 // 44 dp grab disc clears the footer by 12.
 const BALL_ABOVE_DOCK = 34
@@ -258,6 +259,11 @@ export default function LiveRoundSession({
     finalState.ball?.lat,
     finalState.ball?.lng,
   ])
+  // Wind (#462): one forecast per round; the key turns with the map.
+  const [mapHeading, setMapHeading] = useState(0)
+  // The wind key over the map (6 dp of air): the wayfinder and bunker tags keep off it.
+  const [windBox, setWindBox] = useState<ScreenBox | null>(null)
+  const wind = useWind(user?.id, isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
 
   // Tee box: core holeTeeBox, the same rule as web and the past-round map
   // (#1483). Shot 1 is the saved first shot; before it is saved, the ball and
@@ -289,29 +295,8 @@ export default function LiveRoundSession({
   // club. Clubs with too little data simply produce no overlay (null).
   const { selectClub, byClub } = useClubDispersion(user?.id)
   const { bag } = useUserBag({ seedIfEmpty: true })
-  // The dots' club is chosen by the SHOT distance (ball→pin), not ball→aim —
-  // so nudging the aim doesn't swap clubs and make the pattern flicker. The
-  // dots are still PLACED around the aim (in HoleMap); only WHICH club's
-  // pattern shows is pinned to the shot you're facing. Null (no pin / tee
-  // shot) → selectClub falls back to the longest club.
   // In edit mode the hero reads the selected shot's start (#1115).
   const heroBall = editMode ? data.shots[activeShotIdx]?.start ?? null : finalState.ball
-  const ballToPinYards = useMemo(() => {
-    const pinPt = data.roundPin ?? data.storedPin
-    if (!heroBall || !pinPt) return null
-    return distanceYards(heroBall, pinPt)
-  }, [
-    heroBall?.lat,
-    heroBall?.lng,
-    data.roundPin?.lat,
-    data.roundPin?.lng,
-    data.storedPin?.lat,
-    data.storedPin?.lng,
-  ])
-  // Putt distance in feet (yards × 3). Feeds both the on-green make-% pill and the
-  // persisted putt_distance_ft on Made/Missed.
-  const puttDistanceFt =
-    ballToPinYards != null ? Math.round(ballToPinYards * 3) : null
 
   // Overlay sizing from the ruler. At rest it's the preset; while a finger
   // drags the ruler it's a fractional ruler position for the active mode. Circle radius = diameter-ft ÷ 2 ÷ 3.
@@ -333,52 +318,24 @@ export default function LiveRoundSession({
   // switch holds for the rest of that shot.
   // Skipped until the hole loads, so a par 3 is never first guessed as a 4.
   const holePar = data.resolvedHole?.par ?? data.currentHoleScore?.par ?? data.currentHole?.par
-  const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : data.shotNumber === 1)
+  // Live, the shot the player stands at: the last saved one while the GPS ball
+  // is still on its start (marked on the tee = still the tee shot), else the next.
+  const atLastStart = finalState.roundState === 'PLACE_BALL' &&
+    standsAtLastStart(finalState.ballSource, finalState.ball, data.shots[data.shots.length - 1]?.start ?? null, data.lastShotPutt)
+  // Penalties left out: the shot (row) number, as SG's off-the-tee rule reads it.
+  const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) === 1)
   useEffect(() => {
     if (holePar == null) return
     setOverlayMode(teeShot ? 'tee' : 'appr')
-  }, [holeNumber, data.shotNumber, holePar, editMode, activeShotIdx])
+  }, [holeNumber, teeShot, holePar, editMode, activeShotIdx])
 
-  // Handicap for the live expected-strokes / SG readouts. Read once from the
-  // canonical profiles.handicap_index (player-entered, refined by the web
-  // round-complete recompute); falls back to DEFAULT_HANDICAP until it loads
-  // or if unset. NOTE: mobile does not yet recompute the index after rounds —
-  // it consumes whatever web/onboarding last wrote.
-  const [handicap, setHandicap] = useState(DEFAULT_HANDICAP)
-  useEffect(() => {
-    if (!user?.id) return
-    let active = true
-    getProfile(supabase, user.id).then(({ data }) => {
-      if (!active) return
-      const idx = (data as { handicap_index?: number | null } | null)?.handicap_index
-      if (idx != null) setHandicap(idx)
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
-
-  // Header hero (§3): ball → pin with one decimal, in feet (or metres) while
-  // putting, plus expected strokes to hole out from there.
-  // In played-hole mode, whether the selected shot is a putt (its lie), so a putt reads in feet.
-  const putting = editMode
-    ? isPuttShot(data.shots[activeShotIdx]?.captured.lie_type ?? null)
-    : finalState.roundState === 'PUTTING'
-  // A putt reads its saved length first (played-hole mode); a putt being played has none yet.
-  const savedPuttFt = editMode ? data.shots[activeShotIdx]?.captured.putt_distance_ft ?? null : null
-  const hero = useMemo(
-    () => ballReadout({ toPinYards: ballToPinYards, putt: putting, savedPuttFt, teeShot, handicap }),
-    [ballToPinYards, putting, savedPuttFt, teeShot, handicap],
-  )
-  const heroDistance = useMemo(() => {
-    if (!hero) return null
-    const text =
-      hero.puttFt != null
-        ? unit !== 'meters' ? `${hero.puttFt.toFixed(1)} ft` : toDisplay(hero.puttFt / FEET_PER_YARD, 1)
-        : toDisplay(hero.yards!, 1)
-    const [value = '', u = ''] = text.split(' ')
-    return { value, unit: u }
-  }, [hero, unit, toDisplay])
+  // On the green: putting, or walking to the ball after a missed putt.
+  const onGreenLive = finalState.roundState === 'PUTTING' ||
+    (!editMode && finalState.roundState === 'PLACE_BALL' && data.lastShotPutt && !data.lastShotHoled)
+  const { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
+    userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
+    editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: onGreenLive,
+  })
 
   // "Made it" (#611 §15): the ball rolls into the cup over the committed
   // state; the review sheet waits until 100 ms after the drop. Skipped under
@@ -402,6 +359,11 @@ export default function LiveRoundSession({
 
   const totalShotsThisHole = data.shotCount
 
+  // The dots' club is chosen by the SHOT distance (ball→pin), not ball→aim —
+  // so nudging the aim doesn't swap clubs and make the pattern flicker. The
+  // dots are still PLACED around the aim (in HoleMap); only WHICH club's
+  // pattern shows is pinned to the shot you're facing. Null (no pin / tee
+  // shot) → selectClub falls back to the longest club.
   const { wheelRows, autoClub, wheelClub, setClubOverride, wheelOpen, setWheelOpen } =
     useClubWheel({ bag, byClub, selectClub, ballToPinYards, holeNumber, totalShotsThisHole })
   autoClubYardsRef.current = wheelRows.find((r) => r.club === autoClub)?.typicalYards ?? null
@@ -500,13 +462,17 @@ export default function LiveRoundSession({
     draggingRef: finalState.ballDraggingRef,
   })
   const keysIdle = useMapKeysIdle()
+  // The tips point at the keys, so the keys stay awake while they're open.
+  const keysAwake = keysIdle.awake || coach.steps != null
+  const windFade = useKeysFade(keysAwake)
 
   // Android Back (#915): menu/pin/aim aren't Modals; runs before the router's listener (newest first).
   // Only while this screen is focused: the session stays mounted behind Home
   // after Leave, and its "Leave round?" Modal would show over Home (#1032).
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (idle.black) { idle.wake(); return true } // like the first tap (#1121)
+      if (idle.black) { idle.wake(); return true } // Back only wakes it (#1121)
+      if (coach.steps) return false // the tips' own handler closes them
       if (data.loading || data.error || !data.round || !data.currentHole || !data.currentHoleScore) return false
       // The review sheet owns Back while it shows. This effect re-subscribes on
       // most renders, and RN runs the newest listener first, so without this
@@ -526,7 +492,7 @@ export default function LiveRoundSession({
       return true
     })
     return () => sub.remove()
-  }, [wheelOpen, menuOpen, pinPlacementOpen, finalState, data, holeNumber, furthestHoleReached, editHole, sheetHeld, idle.black, green.open]))
+  }, [wheelOpen, menuOpen, pinPlacementOpen, finalState, data, holeNumber, furthestHoleReached, editHole, sheetHeld, idle.black, green.open, coach.steps]))
 
   const summaryRows = useSummaryRows(finalState.roundState, data, actions.shotObs, bag, byClub)
 
@@ -615,10 +581,11 @@ export default function LiveRoundSession({
         par={data.resolvedHole?.par ?? data.currentHole.par}
         yardsLabel={data.resolvedHole?.yards ? toDisplay(data.resolvedHole.yards) : null}
         // Strokes, not shots: an OB adds its penalty stroke ("hitting 4"). In
-        // played-hole mode, the selected shot's stroke.
+        // played-hole mode, the selected shot's stroke. Live, the shot the
+        // player stands at.
         shotNumber={editMode
           ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
-          : data.shotNumber + actions.shotObs.filter(Boolean).length}
+          : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
         distance={heroDistance}
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}
@@ -724,7 +691,22 @@ export default function LiveRoundSession({
             return actions.persistRoundPin(c)
           }}
           greenLayers={green.mapLayers}
+          chrome={wind && !isPastMode && windBox ? [windBox] : undefined}
+          onHeading={setMapHeading}
         />
+        {wind && !isPastMode && (
+          <Animated.View
+            pointerEvents="none"
+            style={[{ position: 'absolute', top: 40, right: 10 }, windFade]}
+            onLayout={({ nativeEvent: { layout: l } }) => {
+              const n = { left: l.x - 6, top: l.y - 6, right: l.x + l.width + 6, bottom: l.y + l.height + 6 }
+              // Same box: keep the old object, so nothing re-renders.
+              setWindBox((b) => (b && b.left === n.left && b.top === n.top && b.right === n.right && b.bottom === n.bottom ? b : n))
+            }}
+          >
+            <WindKey wind={wind} heading={mapHeading} unit={unit} />
+          </Animated.View>
+        )}
         {puttDrop && <PuttDrop from={puttDrop.from} to={puttDrop.to} onDone={endPuttDrop} />}
         <LiveRoundDock
           roundState={finalState.roundState}
@@ -781,7 +763,8 @@ export default function LiveRoundSession({
             onOpenChange: setWheelOpen,
           }}
           greenKey={green.key}
-          keysAwake={keysIdle.awake}
+          onGreen={onGreenLive}
+          keysAwake={keysAwake}
           onTogglePin={() => setPinPlacementOpen((o) => !o)}
           overlayMode={overlayMode}
           onSetOverlayMode={setOverlayMode}
@@ -964,7 +947,7 @@ export default function LiveRoundSession({
         />
       )}
       <CoachOverlay steps={coach.steps} onClose={coach.close} />
-      {idle.black && <IdleBlackout onWake={idle.wake} catching={idle.catching} />}
+      {idle.black && <IdleBlackout />}
     </View>
     </CoachProvider>
   )

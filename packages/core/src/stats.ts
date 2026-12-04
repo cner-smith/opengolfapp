@@ -2,8 +2,8 @@ import { getShotCategory, perShotSG } from './sg-calculator'
 import { shotRowToShot } from './sg'
 import { NEAR_GREEN_YARDS } from './constants'
 import type { LieSlopeForward, LieSlopeSide, LieType, ShotCategory, ShotResult } from './constants'
-import { isPartialRound, isPuttShot } from './round'
-import { METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
+import { isFinishedRound, isPartialRound, isPuttShot } from './round'
+import { FEET_PER_YARD, METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
 import { RESULT_QUALITY } from './types'
 import type { DistanceUnit } from './types'
 import type { Database } from '@oga/supabase'
@@ -75,7 +75,7 @@ interface FlatHoleScore {
 function flatten(rounds: DetailedRound[]): FlatHoleScore[] {
   const out: FlatHoleScore[] = []
   for (const r of rounds) {
-    for (const hs of r.hole_scores ?? []) {
+    for (const hs of countedHoles(r)) {
       if (!hs.holes) continue
       out.push({
         hs,
@@ -92,6 +92,15 @@ function flatten(rounds: DetailedRound[]): FlatHoleScore[] {
 // made each unplayed par 4 an eagle (#910).
 function isPlayed(hs: { score: number | null }): boolean {
   return hs.score != null && hs.score > 0
+}
+
+// Only finished holes count (CONTEXT.md "Finished hole"). A live round
+// rewrites a running score on every shot, so a hole still being played read as
+// played: a one-shot par 4 was an eagle and its last shot "holed". Until the
+// round ends, a hole counts once the end-of-hole review closed it.
+function countedHoles(r: DetailedRound): DetailedHoleScore[] {
+  const all = r.hole_scores ?? []
+  return isFinishedRound(r) ? all : all.filter((hs) => hs.finished_at != null)
 }
 
 function pct(numerator: number, denominator: number): number | null {
@@ -250,7 +259,10 @@ export function sgTrend(rounds: DetailedRound[]): SGTrendPoint[] {
     }))
 }
 
+// Bands start at NEAR_GREEN_YARDS (nearer is around the green) so every
+// approach lands in one and the bands add up to the approach total.
 const APPROACH_BANDS = [
+  { key: 'b30_50', label: '30–50 yd', min: NEAR_GREEN_YARDS, max: 50 },
   { key: 'b50_100', label: '50–100 yd', min: 50, max: 100 },
   { key: 'b100_150', label: '100–150 yd', min: 100, max: 150 },
   { key: 'b150_200', label: '150–200 yd', min: 150, max: 200 },
@@ -455,7 +467,7 @@ export function ballStrikingStats(rounds: DetailedRound[]): BallStrikingStats {
     // (hole-level gir boolean set). Counting every hole_scores row put
     // gir-null holes — scorecard-only rounds with no shot data — in the
     // denominator as misses, diluting the percentage (#668).
-    for (const hs of r.hole_scores ?? []) {
+    for (const hs of countedHoles(r)) {
       if (hs.gir == null) continue
       girKnown += 1
       if (hs.gir) girHit += 1
@@ -467,7 +479,7 @@ export function ballStrikingStats(rounds: DetailedRound[]): BallStrikingStats {
   const roundsWithProximity = new Set<string>()
 
   for (const r of rounds) {
-    for (const hs of r.hole_scores ?? []) {
+    for (const hs of countedHoles(r)) {
       const hole = hs.holes
       if (!hole) continue
       const shots = (hs.shots ?? [])
@@ -515,7 +527,7 @@ export function ballStrikingStats(rounds: DetailedRound[]): BallStrikingStats {
           if (prox == null) {
             const next = shots[i + 1]
             if (next && isPuttShot(next.lie_type) && next.putt_distance_ft != null) {
-              prox = next.putt_distance_ft / 3
+              prox = next.putt_distance_ft / FEET_PER_YARD
             }
           }
           if (prox != null && prox < 100) {

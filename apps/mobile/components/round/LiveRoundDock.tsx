@@ -34,6 +34,8 @@ export interface LiveRoundDockProps {
   roundState: RoundState
   pinPlacementOpen: boolean
   hasPin: boolean
+  /** Putting, or walking to the ball after a missed putt: no club or pattern. */
+  onGreen: boolean
   ball: { lat: number; lng: number } | null
   aim: { lat: number; lng: number } | null
   saving: boolean
@@ -126,7 +128,7 @@ export function LiveRoundDock(p: LiveRoundDockProps) {
   // The key column (L1, #1381; #1468): the Pattern icon key over the mini
   // green key, the club key under them. The Pin key is retired: the pin is
   // set in the green view.
-  const patternOff = putting || !p.hasPin
+  const patternOff = p.onGreen || !p.hasPin
   const keys = (
     <>
       <CoachTarget id="live.pattern">
@@ -297,7 +299,7 @@ export function LiveRoundDock(p: LiveRoundDockProps) {
             style={{ width: 124, gap: GAP, alignItems: p.lefty ? 'flex-end' : 'flex-start' }}
           >
             {keys}
-            {!putting && p.hasPin && (
+            {!p.onGreen && p.hasPin && (
               <CoachTarget id="live.wheel" style={{ alignSelf: 'stretch' }}>
                 {/* Keyed by shot to reset the card's animation; open state is the parent's. */}
                 <ClubWheel key={p.totalShotsThisHole} {...p.wheel} />
@@ -860,7 +862,7 @@ function WheelRowView({
 
 // The map keys fade while idle (#1468). Waking is at once; falling asleep
 // eases out unless motion is reduced.
-function useKeysFade(up: boolean) {
+export function useKeysFade(up: boolean) {
   const reduceMotion = useReducedMotion()
   const fade = useSharedValue(1)
   useEffect(() => {

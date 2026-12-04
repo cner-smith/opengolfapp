@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatLocation } from '@oga/core'
+import { formatLocation, MAY_BE_CLOSED, splitMayBeClosed } from '@oga/core'
 import { getFacilityUnits } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
@@ -76,6 +76,21 @@ export function CourseSearch({
 
   const apiResults = search.data?.api ?? []
   const localResults = search.data?.standalone ?? []
+  // Courses that may be closed (#1508) list last, under every other result.
+  const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
+  const courseRow = (c: (typeof localResults)[number]) => (
+    <SearchRow
+      key={c.id}
+      selected={selectedCourseId === c.id}
+      title={c.name}
+      subtitle={[c.city, c.state].filter((s) => !!s).join(', ') || undefined}
+      note={c.closed_reason ? MAY_BE_CLOSED : undefined}
+      onClick={() => {
+        onSelect(c.id, c.name)
+        setQuery('')
+      }}
+    />
+  )
   const facilityResults = search.data?.facilities ?? []
   const hasResults =
     apiResults.length > 0 || localResults.length > 0 || facilityResults.length > 0
@@ -110,7 +125,9 @@ export function CourseSearch({
       return
     }
     setFacilityError(false)
-    setUnits((data ?? []) as unknown as CourseRow[])
+    // Units that may be closed (#1508) list last, as in search.
+    const { open, mayBeClosed } = splitMayBeClosed((data ?? []) as unknown as CourseRow[])
+    setUnits([...open, ...mayBeClosed])
   }
 
   // Capture GPS once when the parent has opted in (live-round mode) so
@@ -199,6 +216,7 @@ export function CourseSearch({
                   key={unit.id}
                   selected={selectedCourseId === unit.id}
                   title={unit.unit_name ?? unit.name}
+                  note={unit.closed_reason ? MAY_BE_CLOSED : undefined}
                   onClick={() => {
                     onSelect(unit.id, `${facility.name} — ${unit.unit_name ?? unit.name}`)
                     setQuery('')
@@ -237,21 +255,7 @@ export function CourseSearch({
               {!search.isLoading &&
                 (localResults.length > 0 || apiResults.length > 0) && (
                   <SearchGroup label="Courses">
-                    {localResults.map((c) => (
-                      <SearchRow
-                        key={c.id}
-                        selected={selectedCourseId === c.id}
-                        title={c.name}
-                        subtitle={
-                          [c.city, c.state].filter((s) => !!s).join(', ') ||
-                          undefined
-                        }
-                        onClick={() => {
-                          onSelect(c.id, c.name)
-                          setQuery('')
-                        }}
-                      />
-                    ))}
+                    {openResults.map(courseRow)}
                     {apiResults.map((r) => (
                       <SearchRow
                         key={r.id}
@@ -264,6 +268,7 @@ export function CourseSearch({
                         }
                       />
                     ))}
+                    {mayBeClosed.map(courseRow)}
                   </SearchGroup>
                 )}
             </>
@@ -363,12 +368,15 @@ function SearchGroup({
 function SearchRow({
   title,
   subtitle,
+  note,
   selected,
   busy,
   onClick,
 }: {
   title: string
   subtitle?: string
+  /** A caution line under the subtitle (#1508). */
+  note?: string
   selected: boolean
   busy?: boolean
   onClick: () => void
@@ -397,6 +405,11 @@ function SearchRow({
           style={{ fontSize: 12, marginTop: 2 }}
         >
           {subtitle}
+        </div>
+      )}
+      {note && (
+        <div className="text-caddie-warn" style={{ fontSize: 12, marginTop: 2 }}>
+          {note}
         </div>
       )}
     </button>

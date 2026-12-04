@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { DetailedStats } from '@oga/core'
+import { FEET_PER_YARD, type DetailedStats } from '@oga/core'
 import { useDetailedStats } from '../../../hooks/useDetailedStats'
 import { useProfile } from '../../../hooks/useProfile'
 import { useUnits } from '../../../hooks/useUnits'
@@ -223,7 +223,7 @@ function BenchmarkBody({ me }: { me: DetailedStats | null }) {
       values: [37, 55, 65, 75, 88, 105, 125],
       format: (v) => toDisplayFt(v),
       lowerIsBetter: true,
-      meValue: ball?.proximityAvg != null ? ball.proximityAvg * 3 : null,
+      meValue: ball?.proximityAvg != null ? ball.proximityAvg * FEET_PER_YARD : null,
     },
   ]
 

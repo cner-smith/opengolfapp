@@ -16,6 +16,7 @@ import { AuthProvider } from '../contexts/AuthContext'
 import { useAuth } from '../hooks/useAuth'
 import { ErrorBoundary } from '../components/errors/ErrorBoundary'
 import { SlowStart } from '../components/ui/SlowStart'
+import { restoreBrightness } from '../lib/keepScreenOn'
 
 // Native splash stays up until our JS-side font load finishes so the brand
 // mark never renders in a fallback serif. The animated brand splash now lives
@@ -51,6 +52,12 @@ function RootLayoutContent() {
   const [hold, setHold] = useState(false)
   const gateOpacity = useSharedValue(1)
   const [gateMounted, setGateMounted] = useState(true)
+
+  // A crash while the live round had the screen dimmed left iOS's system
+  // brightness low: put the player's level back on launch (#1122).
+  useEffect(() => {
+    void restoreBrightness()
+  }, [])
 
   // Hide the native splash once fonts are ready (idempotent).
   useEffect(() => {

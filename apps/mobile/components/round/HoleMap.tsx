@@ -11,6 +11,7 @@ import {
   wholeDistance,
   NEAR_GREEN_YARDS,
   type ScreenBox,
+  FEET_PER_YARD,
 } from '@oga/core'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { runOnJS } from 'react-native-reanimated'
@@ -28,8 +29,9 @@ import { dragPoint, Magnifier, type MagnifierHandle } from './Magnifier'
 import { HoldBall, useHoldToMark, type HoldBallHandle } from './HoldToMark'
 import { AimPath } from './markers/AimPath'
 import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
-import { headingUpTheHole, useHoleCamera } from './hooks/useHoleCamera'
-import type { WayfinderFeed } from './hooks/useWayfinder'
+import { useHoleCamera } from './hooks/useHoleCamera'
+import { useCameraMoves } from './hooks/useCameraMoves'
+import { MapTagsContext, useMapTags, type WayfinderFeed } from './hooks/useWayfinder'
 import { TeeBadge } from './HoleMapOverlays'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
 
@@ -99,6 +101,7 @@ export function HoleMap({
   plateClearBottom,
   tagClearDrawer,
   wayfinderBottom,
+  chrome,
   gpsPosition,
   courseCenter,
   holeNumber,
@@ -124,6 +127,7 @@ export function HoleMap({
   pastCrumbs,
   tapToSetAim = false,
   onCameraChanged,
+  onHeading,
   projectRef,
   hideBall = false,
   teeShot = false,
@@ -202,12 +206,20 @@ export function HoleMap({
   // The wayfinder renders in its own layer, fed the camera from here.
   const wayfinderFeed = useRef<WayfinderFeed | null>(null)
   const [aimPlate, setAimPlate] = useState<MapPlate | null>(null)
-  const wayfinderAvoid: ScreenBox[] =
-    legTagClamp?.drawer && mapSize
-      ? [{ left: legTagClamp.drawer.x0, top: legTagClamp.drawer.maxY, right: legTagClamp.drawer.x1, bottom: mapSize.h }]
-      : []
+  const mapTags = useMapTags()
+  const wayfinderAvoid: ScreenBox[] = [
+    ...(legTagClamp?.drawer && mapSize ? [{ left: legTagClamp.drawer.x0, top: legTagClamp.drawer.maxY, right: legTagClamp.drawer.x1, bottom: mapSize.h }] : []),
+    ...(chrome ?? []),
+  ]
 
   const userGesturedRef = useRef(false)
+  const lastHeadingRef = useRef<number | null>(null)
+  const feedHeading = (deg: number) => {
+    const last = lastHeadingRef.current
+    if (last != null && Math.abs(((deg - last + 540) % 360) - 180) < 1) return
+    lastHeadingRef.current = deg
+    onHeading?.(deg)
+  }
   const cameraRef = useHoleCamera({
     center,
     ball,
@@ -225,95 +237,7 @@ export function HoleMap({
     putting,
   })
 
-  // Whole-hole framing for the past-round map (#611 §19.2: "fit tee→pin"):
-  // up the hole, both ends inside the map, once per hole. Runs after
-  // useHoleCamera's own first frame, so it's the one that sticks.
-  const fitKey = fitHole ? `${fitHole[0].lat},${fitHole[0].lng},${fitHole[1].lat},${fitHole[1].lng}` : null
-  useEffect(() => {
-    if (!fitHole || !styleLoaded || !cameraRef.current) return
-    const [a, b] = fitHole
-    try {
-      cameraRef.current.setCamera({
-        bounds: {
-          ne: [Math.max(a.lng, b.lng), Math.max(a.lat, b.lat)],
-          sw: [Math.min(a.lng, b.lng), Math.min(a.lat, b.lat)],
-          paddingTop: 48,
-          paddingBottom: 100,
-          paddingLeft: 40,
-          paddingRight: 40,
-        },
-        heading: bearingDegrees(a.lat, a.lng, b.lat, b.lng),
-        pitch: 0,
-        animationDuration: 600,
-      })
-    } catch {
-      // native camera released — the next hole change re-frames
-    }
-  }, [fitKey, styleLoaded])
-
-  // Explicit camera focus, independent of useHoleCamera's `center`/GPS/phase
-  // machinery — those effects are tightly interlocked (auto-center-on-GPS
-  // re-fires whenever `center` changes) and re-purposing `center` for this
-  // would risk the camera being yanked back to the player's live GPS fix
-  // right after snapping to a shot (#484-adjacent GPS-clobber class). A
-  // dedicated effect on `focusOn` sidesteps that entirely.
-  useEffect(() => {
-    if (!focusOn || !cameraRef.current) return
-    try {
-      cameraRef.current.setCamera({
-        centerCoordinate: toCoord(focusOn),
-        zoomLevel: 18,
-        pitch: 0,
-        animationDuration: 500,
-      })
-    } catch {
-      // native camera released — retry on next focus change
-    }
-  }, [focusOn?.lat, focusOn?.lng])
-
-  const recenterOnGps = useCallback(async () => {
-    if (!cameraRef.current) return
-    // Recenter on the FRESHEST fix, not the state gpsPosition. That value is
-    // throttled by the listener's displacement filter (useHoleState), so
-    // "center on me" could land the camera off the live native
-    // LocationPuck — the puck ended up off-centre and it read as "the camera
-    // moved but the dot didn't." getLastKnownLocation reads the same native
-    // engine the puck renders from. Falls back to the state value if it's
-    // null / throws.
-    let target = gpsPosition
-    try {
-      const last = await Mapbox.locationManager.getLastKnownLocation()
-      if (
-        last &&
-        Number.isFinite(last.coords.latitude) &&
-        Number.isFinite(last.coords.longitude)
-      ) {
-        target = { lat: last.coords.latitude, lng: last.coords.longitude }
-      }
-    } catch {
-      // fall back to gpsPosition
-    }
-    // Re-check the ref: the await gives the component a window to unmount.
-    if (!target || !cameraRef.current) return
-    // Up the hole (#903): without a heading, recenter kept whatever rotation
-    // the map had.
-    const upHole = roundPin ?? pin ?? null
-    try {
-      cameraRef.current.setCamera({
-        centerCoordinate: toCoord(target),
-        // "Show me me": a close-up for marking the ball, never a zoom-out (owner, 2026-11-28).
-        zoomLevel: 19,
-        pitch: 0,
-        ...(upHole ? { heading: headingUpTheHole(target, upHole) } : {}),
-        animationDuration: 600,
-      })
-    } catch {
-      // native camera released — the ball snap below still applies
-    }
-    // During ball placement the tap also snaps the ball onto the player —
-    // the way to resume GPS tracking after a manual drag.
-    if (isPlaceBallPhase) onRecenterBall?.(target)
-  }, [gpsPosition, cameraRef, isPlaceBallPhase, onRecenterBall, roundPin, pin])
+  const recenterOnGps = useCameraMoves({ cameraRef, styleLoaded, fitHole, focusOn, gpsPosition, roundPin, pin, isPlaceBallPhase, onRecenterBall })
   // The recenter key lives in the caller's dock (#611 §5); hand it the action.
   if (recenterRef) recenterRef.current = recenterOnGps
   if (projectRef) {
@@ -671,6 +595,7 @@ export function HoleMap({
             const [lng, lat] = state.properties.center
             if (lng != null && lat != null) {
               settledCamRef.current = { lng, lat, heading: state.properties.heading }
+              feedHeading(state.properties.heading)
             }
             void measureLastShot()
             wayfinderFeed.current?.idle(state)
@@ -678,10 +603,12 @@ export function HoleMap({
             setIdleTick((t) => t + 1)
           }}
           // Subscribed only while needed (it fires every frame): the past
-          // round's callout, the aim view's gesture latch, and the wayfinder.
+          // round's callout, the aim view's gesture latch, the wayfinder, and
+          // the wind key's live heading (passed on only when it turns a degree).
           onCameraChanged={
             onCameraChanged || isAimPhase || wayfinderBottom != null
               ? (state) => {
+                  feedHeading(state.properties.heading)
                   if (state.gestures.isGestureActive) userGesturedRef.current = true
                   wayfinderFeed.current?.move(state)
                   clearTimeout(camStillTimer.current ?? undefined)
@@ -691,7 +618,9 @@ export function HoleMap({
                   }, 200)
                   onCameraChanged?.()
                 }
-              : undefined
+              : onHeading
+                ? (state) => feedHeading(state.properties.heading)
+                : undefined
           }
         >
           <Mapbox.Camera
@@ -715,7 +644,7 @@ export function HoleMap({
               pause the native GPS subscription — see HoleMapProps.showLocationPuck. */}
           {showLocationPuck && <Mapbox.LocationPuck visible />}
 
-          {styleLoaded && !isPinMode && greenLayers}
+          {styleLoaded && !isPinMode && <MapTagsContext.Provider value={mapTags}>{greenLayers}</MapTagsContext.Provider>}
 
           {pastCrumbs ? (
             <BreadcrumbLayers
@@ -885,7 +814,7 @@ export function HoleMap({
               at={remainingMidpoint}
               display={
                 aimToPinYards <= NEAR_GREEN_YARDS
-                  ? toDisplayFt(aimToPinYards * 3)
+                  ? toDisplayFt(aimToPinYards * FEET_PER_YARD)
                   : toDisplay(aimToPinYards, 1)
               }
               lefty={lefty}
@@ -958,6 +887,7 @@ export function HoleMap({
           plates={aimPlate ? [aimPlate] : []}
           ornamentsTop={ornamentsTop}
           unit={unit}
+          tags={mapTags}
         />
         <Magnifier
           ref={loupe}

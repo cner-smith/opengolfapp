@@ -247,3 +247,12 @@ function holeSGRows(result: RoundSGResult, holeScores: HoleScoreRow[]): HoleSGUp
 function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
+
+// The store review sheet (owner 2026-12-04): once, after the player's third
+// ended round. Players who already have more when the app first ships this
+// are asked after their next one.
+const REVIEW_AFTER_ENDED_ROUNDS = 3
+
+export function shouldAskForReview({ endedRounds, alreadyAsked }: { endedRounds: number; alreadyAsked: boolean }): boolean {
+  return !alreadyAsked && endedRounds >= REVIEW_AFTER_ENDED_ROUNDS
+}

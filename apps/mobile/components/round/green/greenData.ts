@@ -8,6 +8,7 @@ import {
   greenIdleOrder,
   greenSurvey,
   MIN_OUTLINE_POINTS,
+  softRing,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -16,7 +17,7 @@ import {
   type PlaneTilt,
   type SlopeField,
 } from '@oga/core'
-import { byteaBytes, getGreenGrid, getGreenOutlines, getMyGreenOutlines, saveMyGreenOutline } from '@oga/supabase'
+import { byteaBytes, getGreenGrid, getGreenOutlines, getMyGreenOutlines, getSharedGreenOutlines, reportGreen, saveMyGreenOutline } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
 import { logDiag } from '../../../lib/db'
 import { isNetworkFailure, offlineKeys, readCache, writeCache } from '../../../lib/offlineCache'
@@ -42,18 +43,22 @@ export interface GreenLidar {
 }
 
 export interface PreparedGreen {
-  /** The outline shown: the player's own when they drew one (#1504), else ours. */
+  /** The outline shown: the player's own when they drew one (#1504), else the players' shared one (#1505), else ours. */
   ring: GeoPoint[]
   /** Our outline, drawn faintly under a redraw. */
   ours: GeoPoint[]
   /** The player drew `ring` themselves. */
   mine: boolean
+  /** How many players' drawings agree on `ring` when it's the shared one (#1505), else null. */
+  players: number | null
   outlineSource: string
   gridSource: string | null
   /** Why there's no read; the view says so in its place. */
   gridNote: string | null
   /** 'pending' until the idle pass reaches it; 'none' with no usable grid. */
   lidar: GreenLidar | 'pending' | 'none'
+  /** Greenside OSM bunkers (#457), softened once here: every drawing of them uses the soft ring. */
+  bunkers: GeoPoint[][]
 }
 
 type OutlineRow = {
@@ -63,26 +68,40 @@ type OutlineRow = {
   grid_source: string | null
   grid_flagged: boolean
   grid_flag_reason: string | null
+  /** Absent in a cache written before 0072. */
+  bunkers?: string[] | null
 }
 type GridRow = { grid: string | null; grid_lng0: number | null; grid_lat0: number | null }
 type MineRow = { hole_id: string; outline: string }
-type Cached = { courseId: string; outlines: OutlineRow[]; grids: Record<string, GridRow>; mine?: MineRow[] }
+type SharedRow = { hole_id: string; outline: string; players: number }
+type Cached = { courseId: string; outlines: OutlineRow[]; grids: Record<string, GridRow>; mine?: MineRow[]; shared?: SharedRow[] }
 
-const NOTE_SUSPECT = 'The slope survey may not match this green'
+const NOTE_SUSPECT = 'The slope survey may not match this green.'
 
 async function loadCourse(courseId: string, holeIds: string[], key: string | null, offline: boolean): Promise<Cached> {
   const saved = key ? await readCache<Cached>(key) : null
   const cached = saved?.courseId === courseId ? saved : null
   if (offline && cached) return cached
-  const [{ data, error }, own] = await Promise.all([getGreenOutlines(supabase, holeIds), getMyGreenOutlines(supabase, holeIds)])
+  const [{ data, error }, own, shared] = await Promise.all([
+    getGreenOutlines(supabase, holeIds),
+    getMyGreenOutlines(supabase, holeIds),
+    getSharedGreenOutlines(supabase, holeIds),
+  ])
   if (error) {
     if (cached && isNetworkFailure(error)) return cached
     logDiag('green_outlines_failed', { msg: error.message.slice(0, 120) })
     return { courseId, outlines: [], grids: {} }
   }
   if (own.error) logDiag('my_green_outlines_failed', { msg: own.error.message.slice(0, 120) })
+  if (shared.error) logDiag('shared_green_outlines_failed', { msg: shared.error.message.slice(0, 120) })
   // One course at a time: the round's. Grids already read for it stay.
-  const out: Cached = { courseId, outlines: data, grids: cached?.grids ?? {}, mine: own.data ?? cached?.mine ?? [] }
+  const out: Cached = {
+    courseId,
+    outlines: data,
+    grids: cached?.grids ?? {},
+    mine: own.data ?? cached?.mine ?? [],
+    shared: shared.data ?? cached?.shared ?? [],
+  }
   if (key) void writeCache(key, out)
   return out
 }
@@ -111,7 +130,7 @@ function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Jud
     const s = greenSurvey(byteaBytes(row.grid), row.grid_lng0, row.grid_lat0, ring, judge)
     if ('hidden' in s) {
       if (s.hidden === 'too_large') return { lidar: 'none' }
-      return { lidar: 'none', note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of your outline' : NOTE_SUSPECT }
+      return { lidar: 'none', note: s.hidden === 'not_reached' ? 'The slope survey doesn’t reach all of this outline.' : NOTE_SUSPECT }
     }
     return { lidar: {
       ...s,
@@ -124,6 +143,14 @@ function prepareLidar(holeId: string, row: GridRow, ring: GeoPoint[], judge: Jud
     logDiag('green_grid_failed', { hole: holeId, msg: (err as Error).message.slice(0, 120) })
     return { lidar: 'none' }
   }
+}
+
+/** "This green looks wrong" (#1415): the thanks to show, or why it didn't send. */
+export async function sendGreenReport(holeId: string, reason: 'slopes' | 'rebuilt'): Promise<string> {
+  const { error } = await reportGreen(supabase, holeId, reason)
+  if (!error) return 'Thanks. If another player says the same, the slope map comes off this green.'
+  logDiag('green_report_failed', { msg: error.message.slice(0, 120) })
+  return isNetworkFailure(error) ? 'Reporting needs signal. Try again when you have it.' : 'Couldn’t send that. Try again.'
 }
 
 /**
@@ -149,28 +176,39 @@ export async function saveDrawnOutline(
   return { error: isNetworkFailure(error) ? 'Saving needs signal. Try again when you have it.' : 'Couldn’t save your outline. Try again.' }
 }
 
-function greenFrom(row: OutlineRow, ours: GeoPoint[], mine: GeoPoint[] | null): PreparedGreen {
-  const usable = greenGridWanted(row.grid_source, row.grid_flagged, mine != null)
+function greenFrom(row: OutlineRow, ours: GeoPoint[], mine: GeoPoint[] | null, shared: { ring: GeoPoint[]; players: number } | null): PreparedGreen {
+  const shown = mine ? null : shared
+  const usable = greenGridWanted(row.grid_source, row.grid_flagged, mine != null || shown != null)
   return {
-    ring: mine ?? ours,
+    ring: mine ?? shown?.ring ?? ours,
     ours,
     mine: mine != null,
-    outlineSource: mine ? 'player' : row.outline_source,
+    players: shown?.players ?? null,
+    outlineSource: mine ? 'player' : shown ? 'players' : row.outline_source,
     gridSource: row.grid_source,
     gridNote: !usable && row.grid_flagged ? NOTE_SUSPECT : null,
     lidar: usable ? 'pending' : 'none',
+    bunkers: (row.bunkers ?? []).flatMap((b) => {
+      const ring = decodeOutline(b)
+      return ring ? [softRing(ring)] : []
+    }),
   }
 }
 
 const judgeOf = (row: OutlineRow): Judge => ({ flagged: row.grid_flagged, reason: row.grid_flag_reason })
 
-/** Every green the course's rows draw, before any grid is read: the player's outline over ours where they drew one. */
+/** Every green the course's rows draw, before any grid is read: the player's outline, else the shared one, over ours. */
 function firstGreens(c: Cached): Map<string, PreparedGreen> {
   const own = new Map((c.mine ?? []).map((m) => [m.hole_id, decodeOutline(m.outline)]))
+  const shared = new Map<string, { ring: GeoPoint[]; players: number }>()
+  for (const r of c.shared ?? []) {
+    const ring = decodeOutline(r.outline)
+    if (ring) shared.set(r.hole_id, { ring, players: r.players })
+  }
   const start = new Map<string, PreparedGreen>()
   for (const row of c.outlines) {
     const ours = decodeOutline(row.outline)
-    if (ours) start.set(row.hole_id, greenFrom(row, ours, own.get(row.hole_id) ?? null))
+    if (ours) start.set(row.hole_id, greenFrom(row, ours, own.get(row.hole_id) ?? null, shared.get(row.hole_id) ?? null))
   }
   return start
 }
@@ -242,14 +280,14 @@ export function useGreenMaps(
           if (!retried.has(id)) {
             retried.add(id)
             queue.push(id)
-          } else settle(id, { lidar: 'none', note: 'Height and slope load with signal' })
+          } else settle(id, { lidar: 'none', note: 'Height and slope load with signal.' })
           return void setTimeout(next, 16)
         }
         const g = start.get(id)!
         InteractionManager.runAfterInteractions(() => {
           if (cancelled) return
           if (redrawn.current.has(id)) return void setTimeout(next, 16)
-          settle(id, prepareLidar(id, row, g.ring, g.mine ? judgeOf(rows.get(id)!) : null))
+          settle(id, prepareLidar(id, row, g.ring, g.mine || g.players != null ? judgeOf(rows.get(id)!) : null))
           // Let a frame through between greens.
           setTimeout(next, 16)
         })
@@ -271,12 +309,12 @@ export function useGreenMaps(
     const { ring, outline } = saved
     redrawn.current.add(holeId)
     cur.c.mine = [...(cur.c.mine ?? []).filter((m) => m.hole_id !== holeId), { hole_id: holeId, outline }]
-    const g = greenFrom(row, ours, ring)
+    const g = greenFrom(row, ours, ring, null)
     setGreens((m) => new Map(m).set(holeId, g))
     if (g.lidar !== 'pending') return null
     const grid = await loadGrid(holeId, cur.c, cur.key, live.current.offline).catch(() => null)
     // A new file name: the map and the view would keep showing a cached picture under the old one.
-    settle(holeId, grid ? prepareLidar(holeId, grid, ring, judgeOf(row), `-p${Date.now()}`) : { lidar: 'none', note: 'Height and slope load with signal' })
+    settle(holeId, grid ? prepareLidar(holeId, grid, ring, judgeOf(row), `-p${Date.now()}`) : { lidar: 'none', note: 'Height and slope load with signal.' })
     return null
   }
 
@@ -288,7 +326,7 @@ export function useGreenMaps(
 // steeper is navy. Height: the research ramp, navy low to pale yellow high,
 // stretched over each green's own relief.
 const SLOPE_STOPS = ['#EAF2DC', '#a2da37', '#44bf70', '#1e9c89', '#287d8e', '#32648e', '#1C2F52']
-const SLOPE_FULL_PCT = 5
+export const SLOPE_FULL_PCT = 5
 const HEIGHT_STOPS = ['#16325c', '#1f6f99', '#3fa79a', '#a9d48b', '#f4ee9c', '#fffbe8']
 /** The collar (outer 1 m) is drawn faded. */
 const COLLAR_ALPHA = 0.45
@@ -308,6 +346,13 @@ function lut(stops: string[]): Uint8Array {
 }
 const SLOPE_LUT = lut(SLOPE_STOPS)
 const HEIGHT_LUT = lut(HEIGHT_STOPS)
+
+/** A ramp's colour at t (0..1), for the view's key. */
+export function keyColor(kind: 'slope' | 'height', t: number): string {
+  const L = kind === 'slope' ? SLOPE_LUT : HEIGHT_LUT
+  const i = Math.round(Math.max(0, Math.min(1, t)) * 255) * 3
+  return `rgb(${L[i]},${L[i + 1]},${L[i + 2]})`
+}
 
 /** RGBA, UP pixels per cell, covering the cells' outer edges; bilinear over the inside cells only. */
 function raster(g: GreenGrid, field: SlopeField, kind: 'slope' | 'height'): { w: number; h: number; rgba: Uint8Array } {

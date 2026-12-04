@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
-import { useUnits } from '../../../hooks/useUnits'
 
 interface MapBottomChromeProps {
   hasExistingShots: boolean
   /** True while the user is dragging-to-correct from the review sheet. */
   editing?: boolean
   shotsPlaced: number
-  remainingToPin: number | null
+  /** Last placed ball to the pin, formatted (feet once it is a putt). */
+  remainingToPin: string | null
   /** Label for the most recent saved-shot drag — when non-null, render
    *  an Undo button on the logged-hole chrome. The parent owns the 5s
    *  fade timer and clears the label by passing null. */
@@ -45,7 +45,8 @@ interface MapBottomChromeProps {
 
 // Logging chrome over the map, in the #611 paper system: a raised paper tag
 // for the instruction (pointer-events:none so taps reach the Mapbox canvas)
-// over a row of letterpress keys (.key in index.css).
+// over a row of letterpress keys (.key in index.css). The card and the key row
+// are the chrome the wayfinder keeps off, not the full-width strip around them.
 const wrapperStyle = {
   position: 'absolute' as const,
   left: 12,
@@ -121,14 +122,13 @@ export function MapBottomChrome({
   onDoneEditing,
 }: MapBottomChromeProps) {
   const placingNumber = shotsPlaced + 1
-  const { toDisplay } = useUnits()
   if (placementMode) {
     const holeLabel = holeNumber != null ? ` for hole ${holeNumber}` : ''
     const targetLabel =
       placementMode === 'tee' ? 'tee box' : 'pin'
     return (
-      <div data-map-chrome style={wrapperStyle}>
-        <div style={cardStyle}>
+      <div style={wrapperStyle}>
+        <div data-map-chrome style={cardStyle}>
           <div style={kickerStyle}>
             Place {targetLabel}
           </div>
@@ -137,7 +137,7 @@ export function MapBottomChrome({
           </div>
         </div>
         {onCancelPlacement && (
-          <div style={buttonRowStyle}>
+          <div data-map-chrome style={buttonRowStyle}>
             <button
               type="button"
               onClick={onCancelPlacement}
@@ -161,8 +161,8 @@ export function MapBottomChrome({
       </>
     ) : null
   return (
-    <div data-map-chrome style={wrapperStyle}>
-      <div style={cardStyle}>
+    <div style={wrapperStyle}>
+      <div data-map-chrome style={cardStyle}>
         {editing ? (
           <>
             <div style={kickerStyle}>
@@ -205,7 +205,7 @@ export function MapBottomChrome({
                     aimsSet > 0 ? ` · ${aimsSet} aim${aimsSet === 1 ? '' : 's'} set` : ''
                   }${
                     remainingToPin != null
-                      ? ` · ${toDisplay(remainingToPin)} to pin`
+                      ? ` · ${remainingToPin} to pin`
                       : pinAvailable
                         ? ''
                         : ' · — to pin'
@@ -216,7 +216,7 @@ export function MapBottomChrome({
       </div>
       {(shotsPlaced > 0 || editing || placeButtons ||
         (shotDragUndoLabel && onApplyShotDragUndo)) && (
-        <div style={buttonRowStyle}>
+        <div data-map-chrome style={buttonRowStyle}>
           {editing ? (
             <>
               {placeButtons}

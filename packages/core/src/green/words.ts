@@ -3,7 +3,9 @@
 import { median } from '../shot-patterns'
 import type { DistanceUnit } from '../types'
 import { FEET_TO_CM, FEET_TO_METERS } from '../units'
+import { lidarCredit } from '../green-outline'
 import { checkGreenGrid, GREEN_CELL_M, type GreenGrid } from './codec'
+import { playersOutline } from './share'
 import type { SlopeField } from './slope'
 
 export type SteepnessTerm = 'Flat' | 'Gentle' | 'Moderate' | 'Steep' | 'Severe'
@@ -17,6 +19,23 @@ export function steepnessTerm(slopePct: number): SteepnessTerm {
   if (pct < 3) return 'Moderate'
   if (pct < 4) return 'Steep'
   return 'Severe'
+}
+
+/**
+ * The slope key on a green's heat map: one band per steepness word, on the same
+ * 1 % edges as steepnessTerm, with each band's place (0..1) on a ramp that is
+ * full at `fullPct` so an app colours it from its own ramp. The open top band
+ * takes the full colour.
+ */
+export function slopeKey(fullPct: number): { label: string; term: SteepnessTerm; t: number }[] {
+  const bands: [string, SteepnessTerm, number | null][] = [
+    ['0–1', 'Flat', 0.5],
+    ['1–2', 'Gentle', 1.5],
+    ['2–3', 'Moderate', 2.5],
+    ['3–4', 'Steep', 3.5],
+    ['4+', 'Severe', null],
+  ]
+  return bands.map(([label, term, mid]) => ({ label, term, t: mid == null ? 1 : Math.min(1, mid / fullPct) }))
 }
 
 // Ends of the green as the player sees them, by bearing relative to the
@@ -120,4 +139,39 @@ export function falseFront(g: GreenGrid, field: SlopeField, approachDeg: number)
   let k = 1
   while ((median(bands[k] ?? []) ?? -Infinity) >= floor) k++
   return { depthM: k, pct: f }
+}
+
+/**
+ * The green view's source line, the same on phone and web: who flew the survey
+ * (only while a slope map shows), whose outline, bunkers, then the pace.
+ */
+export function greenSourceLine(
+  g: { gridSource: string | null; mine: boolean; players: number | null; outlineSource: string | null; bunkers: boolean },
+  unit: DistanceUnit,
+): string {
+  const outline = g.mine
+    ? 'your outline'
+    : g.players != null
+      ? playersOutline(g.players)
+      : g.outlineSource === 'osm'
+        ? 'OSM outline'
+        : g.outlineSource === 'manual'
+          ? 'Outline drawn by hand'
+          : 'Traced outline'
+  return [lidarCredit(g.gridSource), outline, g.bunkers ? 'OSM bunkers' : null, unit === 'meters' ? '1 pace ≈ 0.9 m' : '1 pace = 1 yd']
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** The heading and line under it when a green shows no slope map. */
+export function outlineOnlyWords(state: 'loading' | 'none' | 'error', note: string | null): [string, string] {
+  if (state === 'loading') return ['Loading the slope survey…', 'The outline is ready; slope follows.']
+  if (state === 'error') return ['Outline only', 'The slope survey didn’t load. Check your connection and reopen the hole.']
+  return ['Outline only', note ?? 'No slope survey covers this green yet.']
+}
+
+/** The lines under the slope words: the green's shape, then any false front; with no shape, say whether there's a false front. */
+export function greenReadLines(shapeWords: string | null, ff: FalseFront | null, unit: DistanceUnit): string[] {
+  const ffLine = ff ? `False front · ${falseFrontWords(ff, unit)}` : null
+  return shapeWords ? [shapeWords, ffLine].filter((l): l is string => l != null) : [ffLine ?? 'No false front']
 }

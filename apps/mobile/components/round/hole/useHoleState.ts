@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type SetStateAction, type MutableRefObject } from 'react'
-import { AppState, PermissionsAndroid, Platform } from 'react-native'
+import { Alert, AppState, PermissionsAndroid, Platform } from 'react-native'
+import { requireOptionalNativeModule } from 'expo'
 import * as Location from 'expo-location'
 import { locationManager } from '@rnmapbox/maps'
-import { autoAimPoint, awaitingNewSpot, initialLiveBall, liveBall, markSpot, type BallSource, type LiveBallEvent } from '@oga/core'
+import { autoAimPoint, initialLiveBall, liveBall, type BallSource, type LiveBallEvent, type LiveBallState } from '@oga/core'
 import type { LatLng } from '../HoleMap'
 import { distanceYards } from '../../../lib/maps'
 import { PIN_PROMPT_RADIUS_YARDS, type RoundState } from './types'
@@ -50,10 +51,8 @@ export interface UseHoleStateResult {
   ballSource: BallSource
   /** Every ball change goes through @oga/core's liveBall rule (#1107). */
   dispatchBall: Dispatch<LiveBallEvent>
-  /** Where "Mark my ball" puts the start: a held spot, else the latest fix. */
-  markSpot: LatLng | null
-  /** GPS still reads the last saved shot's start, so Mark has no spot (#1108). */
-  awaitingNewSpot: boolean
+  /** The ball's whole state: Mark reads @oga/core's markSpot / awaitingNewSpot off it at press time. */
+  ballState: LiveBallState
   roundState: RoundState
   setRoundState: Dispatch<SetStateAction<RoundState>>
   gpsPosition: LatLng | null
@@ -117,6 +116,9 @@ export function useHoleState({
   const hasMountedHoleRef = useRef(false)
   const [roundState, setRoundState] = useState<RoundState>('PLACE_BALL')
   const [gpsPosition, setGpsPosition] = useState<LatLng | null>(null)
+  // Asked once GPS is up (its dialog never stacks on the location one) and only
+  // before a hole's first shot, never mid-hole.
+  useStepCounter(dispatchBall, !isPastMode && gpsPosition != null, !hasPriorShots)
   // Epoch ms of the fix behind gpsPosition — the fix's OWN timestamp, so
   // cache replays and last-known seeds report their true age. 0 until any
   // fix arrives. Lets markBallHere decline a stale fallback fix (#720).
@@ -476,8 +478,7 @@ export function useHoleState({
     ball,
     ballSource,
     dispatchBall,
-    markSpot: markSpot(ballState),
-    awaitingNewSpot: awaitingNewSpot(ballState),
+    ballState,
     roundState,
     setRoundState,
     gpsPosition,
@@ -491,4 +492,107 @@ export function useHoleState({
     isRevisitingPlayedHole,
     setAppendEngaged,
   }
+}
+
+// The step counter (#1123) is expo-sensors' Pedometer: native and new in the
+// 2.0.0 build. On an older binary importing it throws, so it loads only when
+// its native module is there; without it Mark is #1108's GPS rule.
+// Counts live only in the liveBall state in memory: never logged or stored.
+type SensorsApi = typeof import('expo-sensors')
+type PedometerApi = SensorsApi['Pedometer']
+const Sensors: SensorsApi | null = requireOptionalNativeModule('ExponentPedometer')
+  ? (require('expo-sensors') as SensorsApi)
+  : null
+const STEPS_ASKED_KEY = 'oga.steps-asked-v1'
+let askingForSteps = false
+
+async function stepsGranted(Pedometer: PedometerApi): Promise<boolean> {
+  if (Platform.OS !== 'android') return (await Pedometer.getPermissionsAsync()).granted
+  if (Number(Platform.Version) < 29) return true
+  return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION)
+}
+
+// Android's own dialog says only "physical activity", and RN's `rationale` shows
+// only after a first no, which never comes (we ask once), so ours goes first.
+function stepsRationale(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      'Count steps on the green?',
+      "During a live round, OGA can use your phone's step counter to tell a short walk on the green from GPS drift. Your steps stay on this phone; they're never saved or sent. The round works the same without it.",
+      [
+        { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Continue', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    )
+  })
+}
+
+// Asked once per install and never again after a no: the round goes on
+// without it either way. Android 10+ asks for ACTIVITY_RECOGNITION through
+// RN's PermissionsAndroid, as location does (Expo's permission requests hang
+// on Android, #278/#729), after our rationale; iOS asks for Motion & Fitness
+// through the Pedometer (its dialog carries NSMotionUsageDescription).
+async function askForSteps(Pedometer: PedometerApi): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    if ((await Pedometer.getPermissionsAsync()).status !== 'undetermined') return false
+    return (await Pedometer.requestPermissionsAsync()).granted
+  }
+  if (await AsyncStorage.getItem(STEPS_ASKED_KEY)) return false
+  const go = await stepsRationale()
+  const answer = go ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION) : null
+  // Marked once answered ("Not now" too): a dialog the app died under is asked again.
+  await AsyncStorage.setItem(STEPS_ASKED_KEY, '1')
+  return answer === PermissionsAndroid.RESULTS.GRANTED
+}
+
+/** `on`: a live round with GPS up. `atHoleStart`: no shot on this hole yet, the
+ *  only time the question is asked, so it never lands mid-hole. */
+function useStepCounter(dispatchBall: Dispatch<LiveBallEvent>, on: boolean, atHoleStart: boolean) {
+  const [allowed, setAllowed] = useState(false)
+  useEffect(() => {
+    if (!on || allowed || !Sensors) return
+    const { Pedometer } = Sensors
+    let live = true
+    void (async () => {
+      try {
+        if (!(await Pedometer.isAvailableAsync())) return
+        if (await stepsGranted(Pedometer)) {
+          if (live) setAllowed(true)
+          return
+        }
+        if (!atHoleStart || askingForSteps) return
+        askingForSteps = true
+        const ok = await askForSteps(Pedometer).finally(() => {
+          askingForSteps = false
+        })
+        if (ok && live) setAllowed(true)
+      } catch (e) {
+        // eslint-disable-next-line no-console -- release-visible: a failed ask leaves Mark on #1108's rule
+        console.warn('[useHoleState steps-permission]', (e as Error)?.message)
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [on, allowed, atHoleStart])
+
+  useEffect(() => {
+    if (!on || !allowed || !Sensors) return
+    // Android's first report is a baseline, not a step (PedometerModule.kt
+    // counts from it minus one); iOS counts from 0 at the watch's start.
+    let base: number | null = Platform.OS === 'android' ? null : 0
+    dispatchBall({ type: 'stepsOn' })
+    const sub = Sensors.Pedometer.watchStepCount(({ steps }) => {
+      if (base == null) {
+        base = steps
+        return
+      }
+      dispatchBall({ type: 'steps', total: steps - base, at: Date.now() })
+    })
+    return () => {
+      sub.remove()
+      dispatchBall({ type: 'stepsOff' })
+    }
+  }, [on, allowed, dispatchBall])
 }

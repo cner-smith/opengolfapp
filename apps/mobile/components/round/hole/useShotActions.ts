@@ -6,8 +6,11 @@ import {
   aimOffsetInchesToYards,
   combinedBreakDirection,
   combinedPuttResult,
+  awaitingNewSpot,
   isPuttShot,
+  markSpot as markSpotOf,
   PUTTING_RADIUS_YARDS,
+  stepsSayStill,
   type CaptureMode,
   type ReviewedRowWithId,
 } from '@oga/core'
@@ -163,8 +166,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     ball,
     ballSource,
     dispatchBall,
-    markSpot,
-    awaitingNewSpot,
+    ballState,
     aim,
     aimTouched,
     setAim,
@@ -276,7 +278,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       // The next shot starts wherever the player walks to: GPS takes the ball back.
       // buildPayload always sets the start from the ball; the row type is nullable.
       const { start_lat: lat, start_lng: lng } = payload
-      if (lat != null && lng != null) dispatchBall({ type: 'shotSaved', start: { lat, lng } })
+      if (lat != null && lng != null) dispatchBall({ type: 'shotSaved', start: { lat, lng }, at: Date.now() })
       const isPutt = isPuttShot(payload.lie_type)
       logDiag('shot_saved', { shotNumber: payload.shot_number, localId, putt: isPutt, ob: !!payload.ob })
       setPendingForHole((prev) => [
@@ -427,8 +429,21 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   }
 
   async function markBallHere(opts?: { toGreen?: boolean }) {
+    // Read now, not at render: the step counter's report delay runs on the clock (#1123).
+    const markCtx = { now: Date.now(), pin: roundPin ?? storedPin ?? null }
+    const markSpot = markSpotOf(ballState, markCtx)
+    // On the green the step counter says the player hasn't moved since the last
+    // putt: GPS drift can't be told from a walk, so the player drags (#1123).
+    if (stepsSayStill(ballState, markCtx)) {
+      logDiag('mark', { source: 'steps_still', fixAgeMs: Date.now() - gpsFixAtRef.current, blocked: true })
+      Alert.alert(
+        'Show where the ball is',
+        'Your phone has counted no steps since the last putt, so GPS can’t tell a walk from drift. Tap or drag the ball to where it lies.',
+      )
+      return
+    }
     // GPS still reads the last saved shot's start: never reuse it silently (#1108).
-    if (awaitingNewSpot) {
+    if (awaitingNewSpot(ballState, markCtx)) {
       logDiag('mark', { source: 'awaiting_new_spot', fixAgeMs: Date.now() - gpsFixAtRef.current, blocked: true })
       Alert.alert(
         'Waiting for GPS',
@@ -538,11 +553,14 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     // "save the location, never prompt" — auto-popping Made/Missed there breaks
     // it. The explicit "⛳ On the green" chip (opts.toGreen) still works in
     // either mode for a just_track player who wants to log the putt.
+    // A missed putt leaves the ball on the green in either mode: the next Mark
+    // is the next putt, never a plain location (which offered OB on a putt).
     const autoGreen =
-      captureMode === 'track_patterns' &&
-      shots.length > 0 &&
-      pinTarget != null &&
-      distanceYards(ballSnapshot, pinTarget) <= PUTTING_RADIUS_YARDS
+      (data.lastShotPutt && !data.lastShotHoled) ||
+      (captureMode === 'track_patterns' &&
+        shots.length > 0 &&
+        pinTarget != null &&
+        distanceYards(ballSnapshot, pinTarget) <= PUTTING_RADIUS_YARDS)
     // On the green (#791 step 4 rework): the marked ball is the putt's start.
     // Skip aiming entirely — Made/Missed is the action (dock keys, not a
     // modal). persistPutt writes the putt; the detailed read lives in the

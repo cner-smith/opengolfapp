@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GreenGrid } from './codec'
 import { encodePolyline } from './polyline'
-import { clipGreenGrid, decodeOutline, fitRing, greenApproach, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus } from './frame'
+import { clipGreenGrid, decodeOutline, fitRing, greenApproach, greenDepthPaces, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus, slideToShow } from './frame'
 
 const LAT0 = 35.6
 const LNG0 = -97.6
@@ -246,5 +246,29 @@ describe('greenIdleOrder', () => {
   it('reads from the starting hole on round the course; an unknown hole goes where the last would', () => {
     const numberOf = new Map([['h1', 1], ['h15', 15], ['h16', 16], ['h17', 17], ['h18', 18]])
     expect(greenIdleOrder(['h1', 'h15', 'h16', 'x', 'h17', 'h18'], numberOf, 16, 18)).toEqual(['h16', 'h17', 'x', 'h18', 'h1', 'h15'])
+  })
+})
+
+describe('greenDepthPaces', () => {
+  // 20 m wide, 32.004 m deep (35 paces) north-south.
+  const ring = [geo(0, 0), geo(20, 0), geo(20, 32.004), geo(0, 32.004)]
+  it('measures along the player\'s line: 35 paces walking north, 22 walking east (20 m)', () => {
+    expect(greenDepthPaces(ring, 0)).toBe(35)
+    expect(greenDepthPaces(ring, 90)).toBe(22)
+  })
+})
+
+describe('slideToShow', () => {
+  it('leaves a window that already shows the span', () => {
+    expect(slideToShow(0, 100, 10, 90)).toBe(0)
+  })
+  it('slides back to show a label past the start (the clipped "20", #green-view)', () => {
+    expect(slideToShow(0, 100, -8, 80)).toBe(-8)
+  })
+  it('slides forward to show the far end', () => {
+    expect(slideToShow(0, 100, 30, 120)).toBe(20)
+  })
+  it('shows the start when the span is longer than the window', () => {
+    expect(slideToShow(0, 100, -10, 150)).toBe(-10)
   })
 })

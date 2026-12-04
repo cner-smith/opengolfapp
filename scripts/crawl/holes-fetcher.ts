@@ -266,8 +266,9 @@ interface GreenCounts {
 // be OSM's refs, so a way picked by number could carry a neighbouring hole's green.
 // Never replaces a 'model' or 'manual' outline, and leaves an unchanged OSM outline (and
 // any offline flag on it) alone; osm-import's upsertOsmGreenMaps applies the same rule.
+// Courses hidden as closed (courses.closed_hides_greens, #1508) are skipped: fetchHolesForGreens doesn't read their holes.
 // dryRun reads only and returns the counts.
-async function writeGreenMaps(
+export async function writeGreenMaps(
   map: Map<string, OgaHoleGeo[]>,
   written: Set<string>,
   f: HoleFeatures,
