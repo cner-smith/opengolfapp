@@ -25,9 +25,9 @@ export const GREEN_COVERAGE: GreenCoverageRegion[] = [
   },
   {
     name: 'Australia: NSW, ACT, Tasmania, South Australia',
-    state: 'coming',
+    state: 'live',
     source: { name: 'Geoscience Australia ELVIS', licence: 'CC BY 4.0', url: 'https://elevation.fsdf.org.au/' },
-    note: 'About 3,000 greens, loading now. South Australia has gaps.',
+    note: 'About 3,000 greens. South Australia has gaps.',
   },
   {
     name: 'England',

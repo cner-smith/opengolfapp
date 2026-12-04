@@ -27,7 +27,7 @@ export function GreenDataPage() {
         </h1>
         <p className="font-serif text-caddie-ink" style={{ fontSize: 17, lineHeight: 1.55, marginTop: 14, maxWidth: 620 }}>
           OGA shows the slope of a green, free, wherever a public lidar survey covers it. We have the United States and
-          Australia is next. Everywhere else waits on one thing: an open survey we&rsquo;re allowed to use. If you know
+          parts of Australia. Everywhere else waits on one thing: an open survey we&rsquo;re allowed to use. If you know
           where yours is, tell us.
         </p>
         <div style={{ marginTop: 22, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
