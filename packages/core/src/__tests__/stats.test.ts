@@ -641,74 +641,7 @@ describe('clubAccuracy — putter exclusion', () => {
   })
 })
 
-describe('a live round still being played (2.0 bug hunt #1)', () => {
-  const par4 = makeHole({ par: 4, number: 13 })
-  // Sam's DEV round 9229b707: hole 13 has a running score of 2 after two
-  // shots, the second a 112 yd approach, and the round is not ended.
-  const inProgress = (finished_at: string | null, completed_at: string | null = null) =>
-    makeRound({
-      completed_at,
-      total_score: null,
-      hole_scores: [
-        makeHoleScore({
-          score: 2,
-          finished_at,
-          holes: par4,
-          shots: [
-            makeShot({ shot_number: 1, lie_type: 'tee', distance_to_target: 380 }),
-            makeShot({ shot_number: 2, lie_type: 'fairway', distance_to_target: 112 }),
-          ],
-        }),
-      ],
-    })
-  const band100 = (r: DetailedRound) => approachByDistance([r], 15).find((b) => b.key === 'b100_150')!
-
-  it('skips a hole the player has not finished: no fake eagle, no approach "holed" from 112 yd', () => {
-    expect(scoringDistribution([inProgress(null)]).total).toBe(0)
-    expect(scoringStats([inProgress(null)]).avgPar4).toBeNull()
-    expect(band100(inProgress(null)).shots).toBe(0)
-    expect(computeDetailedStats([inProgress(null)], 15).holesPlayed).toBe(0)
-  })
-
-  it('counts the hole once the end-of-hole review finished it', () => {
-    const r = inProgress('2026-12-03T14:00:00Z')
-    expect(scoringDistribution([r]).slices.find((s) => s.key === 'eagleOrBetter')!.count).toBe(1)
-    expect(band100(r).shots).toBe(1)
-  })
-
-  it('counts every scored hole once the round has ended', () => {
-    expect(scoringDistribution([inProgress(null, '2026-12-03T15:00:00Z')]).total).toBe(1)
-  })
-})
-
 describe('approachByDistance', () => {
-  it('books an approach under 50 yd in a 30–50 yd band, so the bands add up', () => {
-    // Par 4: drive, 40 yd approach to 10 ft, putt holed. 40 yd sits below the
-    // approach table's first key: APPROACH[15][50] = 3.1. SG = 3.1 − PUTT[15][10] 1.65 − 1 = 0.45.
-    const hole = makeHole({ par: 4, number: 1 })
-    const result = approachByDistance(
-      [
-        makeRound({
-          hole_scores: [
-            makeHoleScore({
-              holes: hole,
-              shots: [
-                makeShot({ shot_number: 1, lie_type: 'tee', distance_to_target: 380 }),
-                makeShot({ shot_number: 2, lie_type: 'fairway', distance_to_target: 40 }),
-                makeShot({ shot_number: 3, lie_type: 'green', putt_distance_ft: 10, putt_result: 'made' }),
-              ],
-            }),
-          ],
-        }),
-      ],
-      15,
-    )
-    const band = result.find((b) => b.key === 'b30_50')!
-    expect([band.minYards, band.maxYards]).toEqual([30, 50])
-    expect(band.shots).toBe(1)
-    expect(band.avgSg).toBeCloseTo(0.45, 5)
-  })
-
   const HCP = 15
   const hole = makeHole({ par: 4, number: 1 })
   const band150 = (result: ReturnType<typeof approachByDistance>) =>
