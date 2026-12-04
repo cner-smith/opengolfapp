@@ -27,7 +27,7 @@ import type { Database } from '@oga/supabase'
 import { supabase } from '../../../../lib/supabase'
 import { isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
 import { fetchResumeHole } from '../../../../hooks/useActiveRound'
-import { completeRound } from '../../../../lib/completeRound'
+import { askForStoreReviewOnce, completeRound } from '../../../../lib/completeRound'
 import {
   clearScreenCache,
   getCached,
@@ -563,6 +563,8 @@ function RoundScreen() {
         setRound(saved)
       }
       if (hsRes.data) setHoleScores(hsRes.data)
+      // A past round just ended (or was re-saved): same once-only review ask.
+      void askForStoreReviewOnce(user.id)
     } catch (err) {
       Alert.alert('Save SG failed', (err as Error).message)
     } finally {
