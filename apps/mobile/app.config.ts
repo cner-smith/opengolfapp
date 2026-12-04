@@ -1,4 +1,20 @@
 import type { ExpoConfig } from 'expo/config'
+import { AndroidConfig, withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins'
+
+// Android recreates the Activity on a config change the manifest doesn't
+// declare. Expo's template declares uiMode (dark mode) and orientation but not
+// font size, display size or language: changing one mid-round remounted the
+// app's root beside the old one (two linking handlers) and dropped the player
+// on Home (2.0 bug hunt #5). Declared here, the Activity stays and RN gets
+// onConfigurationChanged instead; the new font size applies on the next start.
+const KEEP_ACTIVITY_ON = ['fontScale', 'density', 'smallestScreenSize', 'locale', 'layoutDirection']
+const withKeepActivity: ConfigPlugin = (cfg) =>
+  withAndroidManifest(cfg, (c) => {
+    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(c.modResults)
+    const have = (activity.$['android:configChanges'] ?? '').split('|').filter(Boolean)
+    activity.$['android:configChanges'] = [...new Set([...have, ...KEEP_ACTIVITY_ON])].join('|')
+    return c
+  })
 
 // Dynamic Expo config. Replaces app.json for Mapbox plugin setup and
 // runtime configuration.
@@ -272,4 +288,4 @@ const config: ExpoConfig = {
   },
 }
 
-export default config
+export default withKeepActivity(config)
