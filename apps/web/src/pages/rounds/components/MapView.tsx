@@ -279,12 +279,22 @@ export function MapView({
   // player can override a wrong crawled pin. Hidden during live-aim, and on a
   // course with green outlines: the green view sets the pin there (#1385).
   const showPinButton = !isLiveEntry && activeHoleGeo != null && !courseHasGreens
-  const remainingToPin =
+  const lastToPinYards =
     lastPoint && effectivePin
-      ? Math.round(
-          haversineYards(lastPoint.lat, lastPoint.lng, effectivePin.lat, effectivePin.lng),
-        )
+      ? haversineYards(lastPoint.lat, lastPoint.lng, effectivePin.lat, effectivePin.lng)
       : null
+  // The ball being placed reads as a putt once the review would call it one
+  // (after a missed putt the next ball is on the green: feet, not yards).
+  // Placing replaces the hole's shots (placedPoints is never seeded from the
+  // saved ones), so the first placed point is always shot 1.
+  const placingPutt =
+    lastToPinYards != null && placedStartIsPutt(placedPoints.length === 1, lastToPinYards)
+  const remainingToPin =
+    lastToPinYards == null
+      ? null
+      : placingPutt
+        ? toDisplayFt(lastToPinYards * FEET_PER_YARD)
+        : toDisplay(lastToPinYards)
 
   // Hole block hero (§19.2): To the pin from the SELECTED shot's start (the
   // stepper's shot in review, the last placed ball while logging), and the
@@ -298,15 +308,9 @@ export function MapView({
     heroStart && effectivePin
       ? haversineYards(heroStart.lat, heroStart.lng, effectivePin.lat, effectivePin.lng)
       : null
-  // The ball being placed reads as a putt once the review would call it one
-  // (after a missed putt the next ball is on the green: feet, not yards).
-  // Placing replaces the hole's shots (placedPoints is never seeded from the
-  // saved ones), so the first placed point is always shot 1.
   const hero = ballReadout({
     toPinYards: heroYards,
-    putt: selected
-      ? selected.category === 'putt'
-      : heroYards != null && placedStartIsPutt(placedPoints.length === 1, heroYards),
+    putt: selected ? selected.category === 'putt' : placingPutt,
     savedPuttFt: selected?.savedPuttFt ?? null,
     teeShot: isTeeLineShot(
       par,
@@ -414,7 +418,7 @@ export function MapView({
     placementMode == null &&
     (review
       ? dotsVisible && selected?.aimLat != null
-      : placedAims.some((a) => a != null))
+      : !placingPutt && placedAims.some((a) => a != null))
   const mapKeysBottom = review ? 34 : 128
   const chromeProps = {
     hasExistingShots,
