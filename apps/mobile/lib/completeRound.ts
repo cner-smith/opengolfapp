@@ -152,6 +152,9 @@ export async function completeRound({
 }
 
 const REVIEW_ASKED_KEY = 'oga_store_review_asked'
+// The flag is written only after requestReview resolves, so two quick calls
+// (End round then Save SG, or a double tap) would both see it unset.
+let reviewAskInFlight = false
 
 // The stores' own review sheet, once per install, after the player's third
 // ended round (owner 2026-12-04). Call it after the round has ended, never
@@ -160,6 +163,8 @@ const REVIEW_ASKED_KEY = 'oga_store_review_asked'
 // requestReview and it resolved. Every failure is silent: this must never
 // get in the way of ending a round.
 export async function askForStoreReviewOnce(userId: string): Promise<void> {
+  if (reviewAskInFlight) return
+  reviewAskInFlight = true
   try {
     const alreadyAsked = (await SecureStore.getItemAsync(REVIEW_ASKED_KEY)) != null
     if (alreadyAsked) return
@@ -174,8 +179,8 @@ export async function askForStoreReviewOnce(userId: string): Promise<void> {
     // on load and throws in a binary built before it was added (the old dev
     // client), which a top-level import would turn into a crash.
     const StoreReview = await import('expo-store-review')
-    // Without the native module isAvailableAsync is false; requestReview would
-    // instead open a store URL from the app config, which we never want.
+    // Only the native sheet: requestReview's JS falls back to opening a store
+    // URL from the app config when the native call is missing, never wanted.
     const available = await StoreReview.isAvailableAsync()
     logDiag('store_review', { endedRounds: count, available })
     if (!available) return
@@ -184,5 +189,7 @@ export async function askForStoreReviewOnce(userId: string): Promise<void> {
     logDiag('store_review_requested')
   } catch (err) {
     logDiag('store_review_failed', { msg: String(err) })
+  } finally {
+    reviewAskInFlight = false
   }
 }
