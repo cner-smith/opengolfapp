@@ -265,15 +265,25 @@ describe('standsAtLastStart: the GPS ball is still on the last saved start', () 
   it('holds within GPS drift of the start and lets go once the player walks off', () => {
     // About 4 yd of drift at the tee.
     const drift = { lat: TEE.lat + 0.00003, lng: TEE.lng + 0.00002 }
-    expect(standsAtLastStart('gps', drift, TEE)).toBe(true)
+    expect(standsAtLastStart('gps', drift, TEE, false)).toBe(true)
     // The fairway, ~170 yd on.
-    expect(standsAtLastStart('gps', FAIRWAY, TEE)).toBe(false)
+    expect(standsAtLastStart('gps', FAIRWAY, TEE, false)).toBe(false)
+  })
+
+  it('on the green the player lets go of the last start after about a yard', () => {
+    // 0.000005 deg of latitude = 0.56 m = 0.61 yd: still at the putt's start.
+    expect(standsAtLastStart('gps', { lat: GREEN.lat + 0.000005, lng: GREEN.lng }, GREEN, true)).toBe(true)
+    // A missed putt, walked 0.000033 deg = 3.67 m = 4.0 yd to the ball: the next putt.
+    const ball = { lat: GREEN.lat + 0.000033, lng: GREEN.lng }
+    expect(standsAtLastStart('gps', ball, GREEN, true)).toBe(false)
+    // The same 4 yd off the green still reads as standing at the start.
+    expect(standsAtLastStart('gps', ball, GREEN, false)).toBe(true)
   })
 
   it('a ball placed by hand or on the OB replay spot is the next shot\'s, as is a hole with no shot', () => {
-    expect(standsAtLastStart('hand', TEE, TEE)).toBe(false)
-    expect(standsAtLastStart('replay', TEE, TEE)).toBe(false)
-    expect(standsAtLastStart('gps', TEE, null)).toBe(false)
-    expect(standsAtLastStart('gps', null, TEE)).toBe(false)
+    expect(standsAtLastStart('hand', TEE, TEE, false)).toBe(false)
+    expect(standsAtLastStart('replay', TEE, TEE, false)).toBe(false)
+    expect(standsAtLastStart('gps', TEE, null, false)).toBe(false)
+    expect(standsAtLastStart('gps', null, TEE, false)).toBe(false)
   })
 })

@@ -536,6 +536,10 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           penalties: summary?.penalties ?? 0,
           fairway_hit: existing?.fairway_hit ?? inferred.fairway,
           gir: existing?.gir ?? inferred.gir,
+          // The review closes the hole (CONTEXT.md "Finished hole"), as the
+          // mobile end-of-hole review does: stats count it before the round
+          // ends, and Resume lands past it. A re-review keeps the first time.
+          finished_at: existing?.finished_at ?? new Date().toISOString(),
           // Persist a manually placed pin. On unmapped courses no hole_scores
           // row exists until this upsert, so persistRoundPin's update no-ops
           // and the pin lived only in pinOverride state — lost on reload and

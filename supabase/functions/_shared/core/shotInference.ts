@@ -153,6 +153,13 @@ function nearestBaggedClub(
 // most casual short approaches.
 const ON_GREEN_YARDS = 15
 
+/** The review will call a shot placed from here a putt (green lie): every
+ *  start within 15 yd of the pin but the tee shot. Web reads the ball being
+ *  placed with it, so after a missed putt the hero stays in feet. */
+export function placedStartIsPutt(isFirstShot: boolean, startToPinYards: number): boolean {
+  return !isFirstShot && startToPinYards <= ON_GREEN_YARDS
+}
+
 function inferLie(args: {
   isFirstShot: boolean
   startToPinYards: number
@@ -160,7 +167,7 @@ function inferLie(args: {
   // Tee shots are always 'tee'.
   if (args.isFirstShot) return 'tee'
   // Already on the green when this shot was hit (any putt — last or not).
-  if (args.startToPinYards <= ON_GREEN_YARDS) return 'green'
+  if (placedStartIsPutt(false, args.startToPinYards)) return 'green'
   // Just off the green: fringe is the most useful default.
   if (args.startToPinYards <= NEAR_GREEN_YARDS) return 'fringe'
   // Per spec, default off-fairway when no polygon data is available.

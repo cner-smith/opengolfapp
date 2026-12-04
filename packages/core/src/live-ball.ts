@@ -457,13 +457,25 @@ export function planInsertReplay(
 
 /** GPS drift on a still player stays well inside this (a few metres). */
 export const AT_START_YARDS = 10
+/** On the green a missed putt is often only a few yards on, so 10 yd would
+ *  keep the header on the putt just played. About a yard (owner pick): GPS
+ *  noise can pass it, but that only moves the header to the next putt, which
+ *  is the stroke a player who has putted is about to play anyway. */
+export const AT_START_GREEN_YARDS = 1
 
 /** The GPS ball still stands where the hole's last saved shot was played from:
  *  the player marked it and hasn't walked off yet. A ball placed by hand or on
- *  the OB replay spot is the next shot's. */
-export function standsAtLastStart(source: BallSource, ball: LatLng | null, lastStart: LatLng | null): boolean {
+ *  the OB replay spot is the next shot's. `lastStartOnGreen` = that shot was a
+ *  putt. */
+export function standsAtLastStart(
+  source: BallSource,
+  ball: LatLng | null,
+  lastStart: LatLng | null,
+  lastStartOnGreen: boolean,
+): boolean {
+  const radius = lastStartOnGreen ? AT_START_GREEN_YARDS : AT_START_YARDS
   return source === 'gps' && !!ball && !!lastStart &&
-    haversineYards(ball.lat, ball.lng, lastStart.lat, lastStart.lng) < AT_START_YARDS
+    haversineYards(ball.lat, ball.lng, lastStart.lat, lastStart.lng) < radius
 }
 
 /**

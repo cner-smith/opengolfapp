@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inferShot, type PlacedShot } from '../shotInference'
+import { inferShot, placedStartIsPutt, type PlacedShot } from '../shotInference'
 import { getShotCategory } from '../sg-calculator'
 
 // Synthetic OKC-area coords with clean 1° latitude → 121,830 yd math.
@@ -415,5 +415,17 @@ describe('inferShot — userBag-aware club selection', () => {
       }),
     )
     expect(result.suggestedClub).toBe('putter')
+  })
+})
+
+describe('placedStartIsPutt: the ball being placed reads as a putt', () => {
+  it('matches the green lie the review gives it: within 15 yd of the pin, never the tee shot', () => {
+    // A missed putt's ball, 4 yd from the pin, as shot 4.
+    expect(placedStartIsPutt(false, 4)).toBe(true)
+    expect(placedStartIsPutt(false, 15)).toBe(true)
+    // 16 yd: fringe in the review, so yards and the off-green table.
+    expect(placedStartIsPutt(false, 16)).toBe(false)
+    // A tee shot is never a putt, however short the hole.
+    expect(placedStartIsPutt(true, 4)).toBe(false)
   })
 })
