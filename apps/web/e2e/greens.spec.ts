@@ -10,7 +10,7 @@ test.describe('/greens green data page (signed out)', () => {
 
     const live = page.getByRole('region', { name: 'Live' })
     await expect(live.getByText('United States', { exact: true })).toBeVisible()
-    await expect(live.getByText('Coming', { exact: true })).toBeVisible()
+    await expect(live.getByText('Australia: NSW, ACT, Tasmania, South Australia', { exact: true })).toBeVisible()
 
     const found = page.getByRole('region', { name: 'Open data found' })
     await expect(found.getByRole('link', { name: 'IGN LiDAR HD' })).toHaveAttribute('href', 'https://geoservices.ign.fr/lidarhd')
