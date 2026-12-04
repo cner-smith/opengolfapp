@@ -458,7 +458,9 @@ export function planInsertReplay(
 /** GPS drift on a still player stays well inside this (a few metres). */
 export const AT_START_YARDS = 10
 /** On the green a missed putt is often only a few yards on, so 10 yd would
- *  keep the header on the putt just played (owner pick: about a yard). */
+ *  keep the header on the putt just played. About a yard (owner pick): GPS
+ *  noise can pass it, but that only moves the header to the next putt, which
+ *  is the stroke a player who has putted is about to play anyway. */
 export const AT_START_GREEN_YARDS = 1
 
 /** The GPS ball still stands where the hole's last saved shot was played from:

@@ -300,6 +300,8 @@ export function MapView({
       : null
   // The ball being placed reads as a putt once the review would call it one
   // (after a missed putt the next ball is on the green: feet, not yards).
+  // Placing replaces the hole's shots (placedPoints is never seeded from the
+  // saved ones), so the first placed point is always shot 1.
   const hero = ballReadout({
     toPinYards: heroYards,
     putt: selected
