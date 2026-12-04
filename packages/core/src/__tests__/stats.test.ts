@@ -95,6 +95,7 @@ function makeHoleScore(overrides: Partial<DetailedHoleScore>): DetailedHoleScore
     sg_approach: overrides.sg_approach ?? null,
     sg_around_green: overrides.sg_around_green ?? null,
     sg_putting: overrides.sg_putting ?? null,
+    finished_at: overrides.finished_at ?? null,
     holes: overrides.holes ?? null,
     shots: overrides.shots ?? null,
   })
@@ -120,6 +121,8 @@ function makeRound(overrides: Partial<DetailedRound>): DetailedRound {
     notes: overrides.notes ?? null,
     hole_count: overrides.hole_count ?? null,
     hole_scores: overrides.hole_scores ?? null,
+    // Ended by default: an un-ended round only counts its finished holes.
+    completed_at: overrides.completed_at !== undefined ? overrides.completed_at : '2026-01-01T12:00:00Z',
   })
 }
 
