@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 
 // Privacy policy. Plain language, no boilerplate. Mirrors the Learn
 // article styling (italic title → H2 / P / Hr blocks) so it
 // reads as part of the same editorial voice.
 export function PrivacyPage() {
+  // The page has to name itself: Play's review rejected a policy link whose
+  // page never said "privacy policy".
+  useDocumentTitle('Privacy policy · OGA')
   return (
     <main style={{ paddingTop: 120, paddingBottom: 80 }}>
       <div
@@ -24,8 +28,14 @@ export function PrivacyPage() {
             margin: 0,
           }}
         >
-          What we collect, and why.
+          Privacy policy
         </h1>
+        <p
+          className="font-serif text-caddie-ink"
+          style={{ fontSize: 22, fontStyle: 'italic', marginTop: 10, marginBottom: 0, lineHeight: 1.2 }}
+        >
+          What we collect, and why.
+        </p>
         <p
           className="text-caddie-ink-dim"
           style={{ fontSize: 15, marginTop: 10, lineHeight: 1.55, maxWidth: 600 }}
