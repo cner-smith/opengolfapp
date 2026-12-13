@@ -211,7 +211,7 @@ export default function AppLayout() {
           shadowOpacity: 0,
         },
         tabBarLabelStyle: TAB_LABEL,
-        tabBarActiveTintColor: P.forest,
+        tabBarActiveTintColor: '#1F3D2C',
         tabBarInactiveTintColor: P.inkDim,
         tabBarButton: (props) => <PencilTabButton {...props} />,
       }}
