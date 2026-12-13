@@ -831,7 +831,6 @@ export function PastRoundMap({
 
       <View style={{ flex: 1 }}>
         <HoleMap
-          teeShot={heroTee}
           center={center}
           fitHole={(placed[0]?.start ?? tee) && effectivePin ? [(placed[0]?.start ?? tee)!, effectivePin] : null}
           pin={storedPin}
@@ -867,7 +866,6 @@ export function PastRoundMap({
           overlayMode="tee"
           arcWidthYards={0}
           circleRadiusYards={0}
-          handicap={handicap}
           greenLayers={green.mapLayers}
         />
         {callout && active?.start && mode !== 'PIN' && (

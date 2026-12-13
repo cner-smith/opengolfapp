@@ -277,10 +277,10 @@ export function makeTeeDotMarker(): HTMLElement {
 
 // A paper tag (§7) for the logging flow's leg / aim / remaining distances:
 // raised cream, ink rule, hard 2/2 shadow; the number in Fraunces italic over
-// an optional Epilogue sub ("to aim · +0.3").
+// an optional Epilogue sub ("to aim").
 export function makeDistancePill(
   label: string,
-  opts: { sublabel?: string; tone?: 'pos' | 'neg' } = {},
+  opts: { sublabel?: string } = {},
 ): HTMLElement {
   const el = document.createElement('div')
   el.style.cssText = [
@@ -312,7 +312,7 @@ export function makeDistancePill(
       'font-family:Epilogue, system-ui, sans-serif',
       'font-size:11px',
       'line-height:13px',
-      `color:${opts.tone === 'neg' ? '#A33A2A' : '#1C211C'}`,
+      'color:#1C211C',
     ].join(';')
     el.appendChild(sub)
   }

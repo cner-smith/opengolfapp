@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import { mapboxgl } from '../../../lib/mapbox'
 import {
-  aimStrokesGained,
   arcGeoJSON,
   circleGeoJSON,
   fanPlates,
   formatClubLabel,
-  isTeeLineShot,
   placeCallout,
   plateBox,
   plateWidth,
@@ -62,8 +60,6 @@ interface UseMapLayersInput {
   /** The round's own pin is set (strong flag) vs the course default (dim). */
   pinStrong: boolean
   holeNumber: number
-  /** The active hole's par (tee-line SG for a par-4/5 tee shot, #998). */
-  par: number | null
   effectiveTee: PlacedPoint | null
   /** Shot-pattern overlay (always-on while aiming), anchored on the active
    *  aimed shot. 'tee' → dispersion arc band of arcWidthYards total width;
@@ -76,9 +72,6 @@ interface UseMapLayersInput {
    *  aim. selectClub falls back to the longest club for a null distance. */
   dotsVisible: boolean
   selectClub: (distanceToTargetYards: number | null) => ClubPick | null
-  /** Player handicap index for the live best-case-SG readout on the aim
-   *  pill (expected strokes are calibrated to the bracket). */
-  handicap: number
   onMovePoint: (idx: number, point: PlacedPoint) => void
   onMovePin: ((point: PlacedPoint) => void) | undefined
   onSetAim: ((index: number, point: PlacedPoint | null) => void) | undefined
@@ -109,7 +102,7 @@ const AIM_COLOR = '#FBF8F1'
 // planning treatment (solid start→aim→pin bend + dotted start→pin
 // reference + aim/remaining pills); the rest render as a dashed
 // start→aim line.
-type AimSeg = { start: [number, number]; aim: [number, number]; first: boolean; id?: string }
+type AimSeg = { start: [number, number]; aim: [number, number]; id?: string }
 
 export function useMapLayers({
   mapRef,
@@ -120,14 +113,12 @@ export function useMapLayers({
   effectivePin,
   pinStrong,
   holeNumber,
-  par,
   effectiveTee,
   overlayMode,
   arcWidthYards,
   circleRadiusYards,
   dotsVisible,
   selectClub,
-  handicap,
   onMovePoint,
   onMovePin,
   onSetAim,
@@ -375,7 +366,6 @@ export function useMapLayers({
           savedAimSegs.push({
             start: [startLng, startLat],
             aim: [s.aimLng, s.aimLat],
-            first: s.shotNumber === 1,
             id: s.id,
           })
         }
@@ -534,7 +524,7 @@ export function useMapLayers({
         })
       }
       markerRefs.current.push(aimMarker)
-      placedAimSegs.push({ start: [p.lng, p.lat], aim: [aim.lng, aim.lat], first: idx === 0 && existingShots.length === 0 })
+      placedAimSegs.push({ start: [p.lng, p.lat], aim: [aim.lng, aim.lat] })
     })
 
     // ---- Aim lines + pills (placed + saved, unified) ----
@@ -628,22 +618,6 @@ export function useMapLayers({
       AIM_COLOR,
     )
     if (planSeg) {
-      // The aim pill's sublabel: strokes gained by reaching the aim if struck
-      // clean (aimStrokesGained). Needs a pin.
-      let sgSublabel: string | undefined
-      let sgTone: 'pos' | 'neg' = 'pos'
-      if (pinLngLat) {
-        const sg = aimStrokesGained({
-          startYards: haversineYards(planSeg.start[1], planSeg.start[0], pinLngLat[1], pinLngLat[0]),
-          aimToPinYards: haversineYards(planSeg.aim[1], planSeg.aim[0], pinLngLat[1], pinLngLat[0]),
-          teeShot: isTeeLineShot(par, planSeg.first),
-          handicap,
-        })
-        if (sg != null) {
-          sgTone = sg < 0 ? 'neg' : 'pos'
-          sgSublabel = `${sg >= 0 ? '+' : '−'}${Math.abs(sg).toFixed(1)}`
-        }
-      }
       const toAim = Math.round(
         haversineYards(
           planSeg.start[1],
@@ -659,10 +633,7 @@ export function useMapLayers({
         ]
         markerRefs.current.push(
           new mapboxgl.Marker({
-            element: makeDistancePill(toDisplay(toAim), {
-              sublabel: sgSublabel ? `to aim · ${sgSublabel}` : 'to aim',
-              tone: sgTone,
-            }),
+            element: makeDistancePill(toDisplay(toAim), { sublabel: 'to aim' }),
           })
             .setLngLat(mid)
             .addTo(map),
@@ -706,11 +677,9 @@ export function useMapLayers({
     effectivePin,
     pinStrong,
     holeNumber,
-    par,
     effectiveTee,
     dotsVisible,
     selectClub,
-    handicap,
     toDisplay,
     toDisplayFt,
   ])

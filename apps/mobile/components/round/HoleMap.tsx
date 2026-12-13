@@ -4,7 +4,6 @@ import { View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
 import {
   aimPlateSpot,
-  aimStrokesGained,
   bearingDegrees,
   fanPlates,
   flagCupK,
@@ -90,7 +89,6 @@ export function HoleMap({
   teeBox,
   aim,
   ball,
-  handicap,
   previousShots,
   previousShotObs,
   phase = 'PLACE_BALL',
@@ -130,7 +128,6 @@ export function HoleMap({
   onHeading,
   projectRef,
   hideBall = false,
-  teeShot = false,
   greenLayers,
 }: HoleMapProps) {
   const { unit, toDisplay, toDisplayFt } = useUnits()
@@ -325,29 +322,11 @@ export function HoleMap({
   )
 
   const effectivePin = roundPin ?? pin ?? null
-  const pinDistance = useMemo(() => {
-    if (!effectivePin || !ball) return null
-    return Math.round(distanceYards(ball, effectivePin))
-  }, [effectivePin, ball])
-
-  // Distance from the dragged target to the pin (Dt). Origin→pin is
-  // pinDistance (Ds). Both feed the live SG readout.
+  // Distance from the dragged target to the pin, for the remaining tag.
   const aimToPinYards = useMemo(() => {
     if (!effectivePin || !aim) return null
     return distanceYards(aim, effectivePin)
   }, [effectivePin, aim])
-
-  // The aim pill's strokes gained: the value of reaching the aim if struck
-  // clean (aimStrokesGained). Its word says where the aim sits: inside the
-  // green radius "green", else "fairway". Null (→ no sublabel) until a pin.
-  const aimSg = useMemo(() => {
-    if (pinDistance == null || aimToPinYards == null) return { sg: null, lieLabel: null }
-    return {
-      sg: aimStrokesGained({ startYards: pinDistance, aimToPinYards, teeShot, handicap }),
-      lieLabel: aimToPinYards <= NEAR_GREEN_YARDS ? 'green' : 'fairway',
-    }
-  }, [pinDistance, aimToPinYards, teeShot, handicap])
-
 
   const showAim = isAimPhase || isPlaceBallPhase
 
@@ -793,8 +772,6 @@ export function HoleMap({
             <AimTag
               at={aimPlateAt}
               display={toDisplay(aimDistanceYards, 1)}
-              lie={aimSg.lieLabel}
-              sg={aimSg.sg}
               spread={spread}
               lefty={lefty}
               toward={aim ?? undefined}
