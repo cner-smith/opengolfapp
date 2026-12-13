@@ -32,7 +32,9 @@ export function Voice({
         paddingLeft: 4,
       }}
     >
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: 18, color: P.ink }]}>{children}</Text>
+      {/* lineHeight 22 holds an Em's Fraunces 17 (ascent + descent ≈ 21): at 18 Android's
+          line-height span cut the descender ('yd'). */}
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: 22, color: P.ink }]}>{children}</Text>
       {trailing}
     </View>
   )
