@@ -203,7 +203,7 @@ export default function Signup() {
                   // ignore non-JSON WebView messages
                 }
               }}
-              style={{ height: 65, marginTop: 16 }}
+              style={{ height: 65, marginTop: 16, backgroundColor: 'transparent' }}
               scrollEnabled={false}
             />
           )}
@@ -305,7 +305,9 @@ export default function Signup() {
                 // ignore non-JSON WebView messages
               }
             }}
-            style={{ height: 65, marginBottom: 14 }}
+            // react-native-webview paints its view #ffffff by default (styles.webView);
+            // transparent lets the paper show while Turnstile loads (#1751).
+            style={{ height: 65, marginBottom: 14, backgroundColor: 'transparent' }}
             scrollEnabled={false}
           />
         )}
