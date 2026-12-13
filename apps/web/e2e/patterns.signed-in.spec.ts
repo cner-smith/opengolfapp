@@ -140,6 +140,21 @@ test.describe('Shot patterns (signed in)', () => {
     const first = chosen!.label!.split('. ')[0]!
     await expect(page.locator('svg.pat-chart text', { hasText: first }).first()).toBeAttached()
   })
+
+  // AppShell scrolls its <main>, never the window. Absolutely positioned
+  // nodes inside main (the sr-only live region and table captions) used to
+  // size against the document and stretch it past the viewport (#1756).
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test(`the window does not scroll past the app shell at ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await open7i(page)
+      const { scrollHeight, innerHeight } = await page.evaluate(() => ({
+        scrollHeight: document.scrollingElement!.scrollHeight,
+        innerHeight: window.innerHeight,
+      }))
+      expect(scrollHeight).toBeLessThanOrEqual(innerHeight)
+    })
+  }
 })
 
 test.describe('Shot patterns on a touch screen (signed in)', () => {

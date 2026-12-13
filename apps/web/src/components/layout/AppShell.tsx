@@ -129,7 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main
         ref={mainRef}
-        className="flex-1 overflow-y-auto pt-[calc(52px+env(safe-area-inset-top))] lg:pt-0"
+        className="relative flex-1 overflow-y-auto pt-[calc(52px+env(safe-area-inset-top))] lg:pt-0"
         style={{ paddingInline: 'clamp(16px, 4vw, 40px)', overflowY: drawerOpen ? 'hidden' : undefined }}
       >
         <div
