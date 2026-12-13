@@ -13,6 +13,7 @@ import { Link, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
 import { supabase } from '../../lib/supabase'
+import { WEB_URL } from '../../lib/webLinks'
 import { FONT, TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PressableTouch } from '../../components/ui/PressableTouch'
@@ -23,7 +24,7 @@ const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY
 // The reset link opens web's /auth/reset, where the new password is set. The
 // reset email template carries ?token_hash= (verifyOtp), so the link works in
 // any browser; a PKCE ?code= would need this app's stored code verifier.
-const RESET_REDIRECT = 'https://oga.golf/auth/reset'
+const RESET_REDIRECT = `${WEB_URL}/auth/reset`
 
 type Mode = 'signin' | 'forgot' | 'sent'
 
