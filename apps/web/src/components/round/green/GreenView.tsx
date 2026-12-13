@@ -476,12 +476,13 @@ function GreenDrawing({
           bottom: flagAt[1] + (FLAG_OFFSET[1] + 38) * flagScale,
         }
       : null
-    // The text's box: about half an em a letter, cap height over the baseline at y + 1.2u.
+    // The text's rendered box (measured in Chromium: 'high' 2.5 em wide, 1.2 em over the
+    // baseline at y + 1.2u and 0.4 under it), so a moved label clears the flag outright.
     const boxes = keys.map(({ k, xy }) => {
       const [cx, cy] = toPx(xy)
-      const half = (k.length * 0.55 * fontPx) / 2
+      const half = (k.length * 0.63 * fontPx) / 2
       const base = cy + (1.2 * u * size) / span
-      return { left: cx - half, top: base - 0.8 * fontPx, right: cx + half, bottom: base + 0.25 * fontPx }
+      return { left: cx - half, top: base - 1.2 * fontPx, right: cx + half, bottom: base + 0.4 * fontPx }
     })
     const placed = placeHeightPlates(boxes, flag, { left: 0, top: 0, right: size, bottom: size })
     return keys.map(({ k, xy: [x, y] }, i) => {
