@@ -15,7 +15,7 @@ import { OAuthButtons } from '../../components/auth/OAuthButtons'
 import { supabase } from '../../lib/supabase'
 import { WEB_URL } from '../../lib/webLinks'
 import { FONT, TYPE } from '../../lib/typography'
-import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
+import { HardShadow, Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { PaperTile } from '../../components/paper/Section'
 import { FONT_CAP, P, R } from '../../components/paper/tokens'
@@ -131,7 +131,23 @@ export default function Login() {
       <PaperTile innerStyle={{ padding: 20 }}>
         {mode === 'sent' ? (
           <>
-            <Title>Check your email.</Title>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+              <Title>Check your email.</Title>
+              <HardShadow
+                dx={3}
+                dy={3}
+                style={{ marginLeft: 8, marginBottom: 16, transform: [{ rotate: '-3deg' }] }}
+              >
+                <Text
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
+                  maxFontSizeMultiplier={FONT_CAP}
+                  style={[TYPE.hand, sentTag]}
+                >
+                  in the post
+                </Text>
+              </HardShadow>
+            </View>
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, lineHeight: 20, marginBottom: 16 }]}>
               A link is on its way to <Text style={{ color: P.ink }}>{email.trim()}</Text>, if it has an account. It works once.
             </Text>
@@ -277,6 +293,20 @@ const inputStyle = {
   color: P.ink,
   fontFamily: FONT.body,
   marginBottom: 12,
+} as const
+
+// Web's .auth-sent-tag: a hand-lettered paper slip.
+const sentTag = {
+  color: P.ink,
+  fontSize: 17,
+  lineHeight: 19,
+  paddingHorizontal: 8,
+  paddingTop: 3,
+  paddingBottom: 2,
+  backgroundColor: P.raised,
+  borderWidth: 1.5,
+  borderColor: P.ink,
+  borderRadius: R,
 } as const
 
 function Title({ children }: { children: React.ReactNode }) {
