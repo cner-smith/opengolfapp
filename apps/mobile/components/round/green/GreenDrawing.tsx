@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import Svg, { G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import { gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, slideToShow, type GeoPoint, type PinSheet } from '@oga/core'
+import { gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, placeHeightPlates, slideToShow, type GeoPoint, type PinSheet } from '@oga/core'
 import { FONT } from '../../../lib/typography'
 import { P } from '../../paper/tokens'
 import { FlagSvg } from '../markers/FlagMarker'
@@ -170,6 +170,30 @@ export function GreenDrawing({
 
   const pinXY = pin ? frame.to(pin) : null
   const flagPx = pinXY ? [(pinXY[0] - vx) * s, (pinXY[1] - vy) * s] : null
+  const flagW = (38 * flagHeight) / 48
+
+  // The low and high plates, kept off the flag drawn over them (#1747).
+  const plates = (() => {
+    if (!lidar || mini || shown !== 'height') return null
+    const keys = (['low', 'high'] as const).flatMap((k) => {
+      const at = lidar.contours[k]
+      if (!at) return []
+      const [x, y] = frame.to(gridPointGeo(lidar.lng0, lidar.lat0, at.eastM, at.southM))
+      return [{ k, x, y, w: k === 'low' ? 32 : 38 }]
+    })
+    const flag = flagPx
+      ? { left: flagPx[0]! - FLAG_X * flagW, top: flagPx[1]! - FLAG_Y * flagHeight, right: flagPx[0]! + (1 - FLAG_X) * flagW, bottom: flagPx[1]! + (1 - FLAG_Y) * flagHeight }
+      : null
+    const boxes = keys.map(({ x, y, w }) => {
+      const [px, py] = [(x - vx) * s, (y - vy) * s]
+      return { left: px - w / 2, top: py - 8, right: px + w / 2, bottom: py + 7 }
+    })
+    const placed = placeHeightPlates(boxes, flag, { left: 0, top: 0, right: width, bottom: height })
+    return keys.flatMap((p, i) => {
+      const at = placed[i]
+      return at ? [{ ...p, x: p.x + at.dx * u, y: p.y + at.dy * u }] : []
+    })
+  })()
 
   return (
     <View style={{ width, height }} pointerEvents="none">
@@ -193,12 +217,9 @@ export function GreenDrawing({
           strokeLinejoin="round"
           strokeDasharray={dashed ? `${r3(4 * u)} ${r3(3 * u)}` : undefined}
         />
-        {lidar && !mini && shown === 'height' &&
-          (['low', 'high'] as const).map((k) => {
-            const at = lidar.contours[k]
-            if (!at) return null
-            const [x, y] = frame.to(gridPointGeo(lidar.lng0, lidar.lat0, at.eastM, at.southM))
-            const w = (k === 'low' ? 32 : 38) * u
+        {plates &&
+          plates.map(({ k, x, y, w: wPx }) => {
+            const w = wPx * u
             return (
               <G key={k}>
                 <Rect x={x - w / 2} y={y - 8 * u} width={w} height={15 * u} rx={2 * u} fill={P.raised} stroke={P.ink} strokeWidth={u} />
@@ -220,7 +241,7 @@ export function GreenDrawing({
           height={flagHeight}
           style={{
             position: 'absolute',
-            left: flagPx[0]! - FLAG_X * ((38 * flagHeight) / 48),
+            left: flagPx[0]! - FLAG_X * flagW,
             top: flagPx[1]! - FLAG_Y * flagHeight,
           }}
         />

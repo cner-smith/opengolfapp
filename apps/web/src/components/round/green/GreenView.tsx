@@ -10,6 +10,7 @@ import {
   gridPointGeo,
   hachureTriangle,
   pinSheet,
+  placeHeightPlates,
   shapePhrase,
   slopeKey,
   steepnessTerm,
@@ -444,28 +445,6 @@ function GreenDrawing({
             strokeLinejoin="round"
           />
         )),
-      tags:
-        mode === 'height' &&
-        (['low', 'high'] as const).map((k) => {
-          const at = survey.contours[k]
-          if (!at) return null
-          const [x, y] = svg(gridPointGeo(survey.lng0, survey.lat0, at.eastM, at.southM))
-          return (
-            <text
-              key={k}
-              x={x}
-              y={y + 1.2 * u}
-              textAnchor="middle"
-              style={{ ...serif, fontSize: 3.6 * u }}
-              fill={P.ink}
-              stroke={P.raised}
-              strokeWidth={0.6 * u}
-              paintOrder="stroke"
-            >
-              {k}
-            </text>
-          )
-        }),
     }
     // svg() reads only frame.
   }, [survey, mode, image, u, frame])
@@ -478,6 +457,53 @@ function GreenDrawing({
   const barY = minY - 7 * u
   const flagHtml = useMemo(() => makeFlagMarker({ hole: holeNumber, strong: true }).content.innerHTML, [holeNumber])
   const flagScale = size < 260 ? 0.75 : 0.9
+
+  // The low and high labels, kept off the flag drawn over them (#1747). Screen px here.
+  const tags = (() => {
+    if (!survey || mode !== 'height') return null
+    const toPx = ([x, y]: [number, number]): [number, number] => [((x - vbx) / span) * size, ((y - vby) / span) * size]
+    const fontPx = (3.6 * size) / 100
+    const keys = (['low', 'high'] as const).flatMap((k) => {
+      const at = survey.contours[k]
+      return at ? [{ k, xy: svg(gridPointGeo(survey.lng0, survey.lat0, at.eastM, at.southM)) }] : []
+    })
+    const flagAt = pinXY ? toPx(pinXY) : null
+    const flag = flagAt
+      ? {
+          left: flagAt[0] + FLAG_OFFSET[0] * flagScale,
+          top: flagAt[1] + FLAG_OFFSET[1] * flagScale,
+          right: flagAt[0] + (FLAG_OFFSET[0] + 30.08) * flagScale,
+          bottom: flagAt[1] + (FLAG_OFFSET[1] + 38) * flagScale,
+        }
+      : null
+    // The text's box: about half an em a letter, cap height over the baseline at y + 1.2u.
+    const boxes = keys.map(({ k, xy }) => {
+      const [cx, cy] = toPx(xy)
+      const half = (k.length * 0.55 * fontPx) / 2
+      const base = cy + (1.2 * u * size) / span
+      return { left: cx - half, top: base - 0.8 * fontPx, right: cx + half, bottom: base + 0.25 * fontPx }
+    })
+    const placed = placeHeightPlates(boxes, flag, { left: 0, top: 0, right: size, bottom: size })
+    return keys.map(({ k, xy: [x, y] }, i) => {
+      const at = placed[i]
+      if (!at) return null
+      return (
+        <text
+          key={k}
+          x={x + at.dx * px}
+          y={y + 1.2 * u + at.dy * px}
+          textAnchor="middle"
+          style={{ ...serif, fontSize: 3.6 * u }}
+          fill={P.ink}
+          stroke={P.raised}
+          strokeWidth={0.6 * u}
+          paintOrder="stroke"
+        >
+          {k}
+        </text>
+      )
+    })
+  })()
 
   const toGeo = (e: PointerEvent): GeoPoint | null => {
     const s = svgRef.current
@@ -539,7 +565,7 @@ function GreenDrawing({
             </g>
           </g>
         )}
-        <g display={shownIf(layers.tags)}>{effects?.tags}</g>
+        <g display={shownIf(layers.tags)}>{tags}</g>
         <polygon
           points={pts}
           fill="none"
