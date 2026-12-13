@@ -21,6 +21,9 @@ export function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
+  // The hint turns red once the name has been left (or submitted) bad, as on mobile.
+  const [nameTouched, setNameTouched] = useState(false)
+  const nameBad = nameTouched && !isValidUsername(username.trim())
   const [error, setError] = useState<string | null>(null)
   // The address already has an account: say so and offer sign in with it.
   const [exists, setExists] = useState(false)
@@ -58,7 +61,7 @@ export function SignupPage() {
       email,
       password,
       options: {
-        data: { username },
+        data: { username: username.trim() },
         emailRedirectTo: `${window.location.origin}/onboarding`,
         ...(captchaToken ? { captchaToken } : {}),
       },
@@ -101,14 +104,16 @@ export function SignupPage() {
               setUsername(e.target.value)
               // The signup trigger swaps any other name for user_<id>.
               e.target.setCustomValidity(
-                e.target.value === '' || isValidUsername(e.target.value) ? '' : '3 to 32 letters, numbers, - or _, no spaces.',
+                e.target.value === '' || isValidUsername(e.target.value.trim()) ? '' : '3 to 32 letters, numbers, - or _, no spaces.',
               )
             }}
+            onBlur={(e) => setNameTouched(e.target.value !== '')}
+            onInvalid={() => setNameTouched(true)}
             className="auth-input"
             style={{ marginBottom: 6 }}
           />
         </AuthField>
-        <p id="name-hint" className="text-caddie-ink-dim" style={{ fontSize: 12, marginBottom: 18 }}>
+        <p id="name-hint" className={nameBad ? 'text-caddie-neg' : 'text-caddie-ink-dim'} style={{ fontSize: 12, marginBottom: 18 }}>
           Home greets you by it. 3 to 32 letters or numbers, no spaces.
         </p>
         <AuthField label="Email">
