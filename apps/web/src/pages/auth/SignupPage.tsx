@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
+import { isValidUsername } from '@oga/core'
 import { supabase } from '../../lib/supabase'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton'
@@ -94,13 +95,15 @@ export function SignupPage() {
             required
             autoComplete="nickname"
             autoCapitalize="off"
-            // profiles.username_format (0014): anything else is swapped for
-            // user_<id> by the signup trigger.
-            pattern="[A-Za-z0-9_\-]{3,32}"
-            title="3 to 32 letters, numbers, - or _, no spaces"
             aria-describedby="name-hint"
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => {
+              setUsername(e.target.value)
+              // The signup trigger swaps any other name for user_<id>.
+              e.target.setCustomValidity(
+                e.target.value === '' || isValidUsername(e.target.value) ? '' : '3 to 32 letters, numbers, - or _, no spaces.',
+              )
+            }}
             className="auth-input"
             style={{ marginBottom: 6 }}
           />

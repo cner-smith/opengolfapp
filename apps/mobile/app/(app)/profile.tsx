@@ -29,6 +29,7 @@ import {
   SKILL_LEVELS,
   stepPlusHandicap,
   typedHandicapSign,
+  isValidUsername,
 } from '@oga/core'
 import { getProfile, updateProfile } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
@@ -56,12 +57,6 @@ type Profile = Database['public']['Tables']['profiles']['Row']
 type SkillLevel = Profile['skill_level']
 type Goal = Profile['goal']
 
-// Mirrors the server-side username constraint: alphanumerics, hyphen,
-// underscore; 3–32 chars. Empty string is also valid (username is
-// nullable). Inlined rather than lifted to @oga/core because it has
-// only two callers (web + mobile profile screens) — under the
-// 3-caller extraction rule.
-const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/
 const USERNAME_HELPER =
   '3–32 characters. Letters, numbers, - and _ only.'
 
@@ -196,7 +191,7 @@ export default function ProfileTab() {
 
   const trimmedUsername = username.trim()
   const usernameInvalid =
-    trimmedUsername !== '' && !USERNAME_PATTERN.test(trimmedUsername)
+    trimmedUsername !== '' && !isValidUsername(trimmedUsername)
   const showUsernameError = usernameTouched && usernameInvalid
 
   // Hydrate form fields from the server once per signed-in user. After

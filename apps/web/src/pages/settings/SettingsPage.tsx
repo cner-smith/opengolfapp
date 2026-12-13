@@ -18,6 +18,7 @@ import {
   type Facility,
   type Goal,
   type SkillLevel,
+  isValidUsername,
 } from '@oga/core'
 import { useProfile, useUpdateProfile } from '../../hooks/useProfile'
 import { useUserBag } from '../../hooks/useUserBag'
@@ -64,12 +65,6 @@ const FACILITY_LABELS: Record<Facility, string> = {
   sim: 'Simulator',
 }
 
-// Mirrors the server-side username constraint: alphanumerics, hyphen,
-// underscore; 3–32 chars. Empty string is also valid (username is
-// nullable). Inlined rather than lifted to @oga/core because it has
-// only two callers (web + mobile profile screens) — under the
-// 3-caller extraction rule.
-const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/
 const USERNAME_HELPER =
   '3–32 characters. Letters, numbers, - and _ only.'
 
@@ -114,7 +109,7 @@ export function SettingsPage() {
   // open in a red state when the page loads with a blank profile.
   const trimmedUsername = username.trim()
   const usernameInvalid =
-    trimmedUsername !== '' && !USERNAME_PATTERN.test(trimmedUsername)
+    trimmedUsername !== '' && !isValidUsername(trimmedUsername)
   const showUsernameError = usernameTouched && usernameInvalid
 
   // Hydrate form fields the first time profile loads. Refetches (our own
