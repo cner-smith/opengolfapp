@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatPlayedDate, formatSG, partialRoundScore } from '@oga/core'
+import { idSeed, PencilOval } from '../../pages/rounds/components/PencilMarks'
 
 export interface RoundRowData {
   id: string
@@ -28,8 +29,9 @@ function teeLabel(tee: string): string {
 // One round in a list (#1740): the Dashboard's Recent rounds and the Rounds
 // page print it the same way, as the app does. Course in Fraunces italic over
 // "date · tee", score upright, SG italic in its colour. A round short of whole
-// shows the strokes so far with "thru N" (#1731), never a total.
-export function RoundRow({ round: r }: { round: RoundRowData }) {
+// shows the strokes so far with "thru N" (#1731), never a total. The best
+// whole round of the last `bestOf` gets a pencil ring and says so (#1723).
+export function RoundRow({ round: r, bestOf }: { round: RoundRowData; bestOf?: number }) {
   const partial = partialRoundScore(r)
   const figure = partial ? partial.strokes : (r.total_score ?? 0)
   const sgColor = r.sg_total == null ? undefined : r.sg_total > 0 ? '#1F3D2C' : r.sg_total < 0 ? '#A33A2A' : '#5C6356'
@@ -48,10 +50,16 @@ export function RoundRow({ round: r }: { round: RoundRowData }) {
           {r.tee_color ? ` · ${teeLabel(r.tee_color)}` : ''}
           {partial && <span className={partial.ended ? undefined : 'text-caddie-warn'}>{` · ${partial.note}`}</span>}
         </div>
+        {bestOf != null && (
+          <div className="text-caddie-ink-dim" style={{ fontSize: 13, marginTop: 2 }}>
+            Your best of the last {bestOf}
+          </div>
+        )}
       </div>
       <div className="round-row-score flex shrink-0 items-baseline" style={{ gap: 14 }}>
         {figure > 0 ? (
-          <span className="flex flex-col items-end">
+          <span className="relative flex flex-col items-end">
+            {bestOf != null && <PencilOval seed={idSeed(r.id)} />}
             <span
               className={`font-serif tabular ${partial ? 'text-caddie-ink-dim' : 'text-caddie-ink'}`}
               style={{ fontSize: 24, fontWeight: 500, lineHeight: 1 }}

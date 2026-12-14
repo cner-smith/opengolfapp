@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, formatHandicapIndex, formatSG, homeSummary, parseLocalDate } from '@oga/core'
+import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, parseLocalDate } from '@oga/core'
 import { useRecentSG } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
@@ -32,6 +32,7 @@ export function DashboardPage() {
 
   // The newest 20 whole rounds' summary, shared with mobile Home (#1427).
   const summary = useMemo(() => homeSummary(rounds), [rounds])
+  const best = useMemo(() => bestRound(rounds, 20), [rounds])
 
   if (sg.isLoading) return <DashboardSkeleton />
 
@@ -147,7 +148,7 @@ export function DashboardPage() {
               <ul style={{ marginTop: -6 }}>
                 {recent.map((r, idx) => (
                   <li key={r.id} className="flex" style={{ borderTop: idx === 0 ? 'none' : '1px solid #D9D2BF' }}>
-                    <RoundRow round={r} />
+                    <RoundRow round={r} bestOf={r.id === best?.id ? best.of : undefined} />
                   </li>
                 ))}
               </ul>

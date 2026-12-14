@@ -145,6 +145,35 @@ body {
   outline-offset: 2px;
   border-radius: 2px;
 }
+/* A stamped paper tag (the landing's lb-stamp): 'Best of your last 15' beside
+   a round's score (#1723). It presses on once; reduced motion, it is there. */
+.stamp-tag {
+  display: inline-block;
+  padding: 3px 8px 2px;
+  background: #f7f2e7;
+  border: 1.5px solid #1c211c;
+  box-shadow: 3px 3px 0 #1c211c;
+  font-family: 'Kalam', cursive;
+  font-size: 16px;
+  line-height: 1.1;
+  color: #1c211c;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stamp-tag {
+    animation: stamp-in 180ms 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+}
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) rotate(-6deg);
+  }
+  to {
+    transform: rotate(-3deg);
+  }
+}
 /* A round in a list (Dashboard, Rounds): a tint and a 2px score nudge on hover. */
 .round-row {
   border-radius: 3px;

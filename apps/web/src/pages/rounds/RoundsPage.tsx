@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatHandicapIndex, isPartialRound, parseLocalDate } from '@oga/core'
+import { bestRound, formatHandicapIndex, isPartialRound, parseLocalDate } from '@oga/core'
 import { useDeleteRound, useRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { toUserMessage } from '../../lib/errors'
 import { RoundRow } from '../../components/rounds/RoundRow'
+import { GRAPHITE } from './components/PencilMarks'
 import './rounds.css'
 
 export function RoundsPage() {
@@ -17,7 +18,9 @@ export function RoundsPage() {
     .filter((r) => (r.total_score ?? 0) > 0 && !isPartialRound(r.hole_scores, r.hole_count))
     .slice(0, 20)
     .reverse()
-    .map((r) => ({ date: r.played_at, score: r.total_score! }))
+    .map((r) => ({ id: r.id, date: r.played_at, score: r.total_score! }))
+  // The best whole round in the trend's window gets a pencil ring (#1723).
+  const best = bestRound(rounds ?? [], 20)
   const deleteMutation = useDeleteRound()
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -61,7 +64,7 @@ export function RoundsPage() {
         </div>
       </div>
 
-      {trend.length >= 2 && <ScoreTrend points={trend} handicap={handicap ?? null} />}
+      {trend.length >= 2 && <ScoreTrend points={trend} handicap={handicap ?? null} bestId={best?.id ?? null} />}
 
       {isLoading && (
         <div className="text-caddie-ink-mute" style={{ fontSize: 13 }}>
@@ -125,7 +128,7 @@ export function RoundsPage() {
                 className="flex items-center"
                 style={{ borderBottom: '1px solid #D9D2BF', gap: 6, ['--i' as string]: Math.min(i, 8) }}
               >
-                <RoundRow round={r} />
+                <RoundRow round={r} bestOf={r.id === best?.id ? best.of : undefined} />
                 {/* Desktop only, shown on row hover/focus; on a phone it
                     lives on the round's own page, as in the app. */}
                 <button
@@ -172,7 +175,7 @@ export function RoundsPage() {
 
 // Score by round above the list: one dot per round (the latest in forest),
 // a three-round average line in ink-dim, and the average beside it.
-function ScoreTrend({ points, handicap }: { points: { date: string; score: number }[]; handicap: number | null }) {
+function ScoreTrend({ points, handicap, bestId }: { points: { id: string; date: string; score: number }[]; handicap: number | null; bestId: string | null }) {
   // Drawn at the box's own width, so the labels stay 11px on any screen.
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(600)
@@ -230,8 +233,11 @@ function ScoreTrend({ points, handicap }: { points: { date: string; score: numbe
         {points.map((p, i) => {
           const last = i === points.length - 1
           return (
+            <g key={i}>
+            {p.id === bestId && (
+              <circle cx={x(i)} cy={y(p.score)} r={(last ? 4.5 : 3.5) + 4} fill="none" stroke={GRAPHITE} strokeWidth={1.2} opacity={0.9} style={{ ['--i' as string]: i }} />
+            )}
             <circle
-              key={i}
               cx={x(i)}
               cy={y(p.score)}
               r={last ? 4.5 : 3.5}
@@ -240,8 +246,9 @@ function ScoreTrend({ points, handicap }: { points: { date: string; score: numbe
               strokeWidth={1.5}
               style={{ ['--i' as string]: i }}
             >
-              <title>{`${short(p.date)} · ${p.score}`}</title>
+              <title>{`${short(p.date)} · ${p.score}${p.id === bestId ? ' · your best' : ''}`}</title>
             </circle>
+            </g>
           )
         })}
         <text x={L} y={H - 6} fontSize={11} fill="#8A8B7E">
