@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { findLearnArticle } from '@oga/core'
 import { AppBar } from '../../../components/ui/AppBar'
@@ -8,16 +8,6 @@ import { PaperSurface } from '../../../components/paper/Paper'
 import { PaperTile } from '../../../components/paper/Section'
 import { FONT_CAP, P } from '../../../components/paper/tokens'
 import { FONT, TYPE } from '../../../lib/typography'
-
-// The dark AppBar keeps its mono-caps back link.
-const BACK: import('react-native').TextStyle = {
-  fontFamily: FONT.mono,
-  color: 'rgba(242,238,229,0.6)',
-  fontSize: 10,
-  letterSpacing: 1.4,
-  textTransform: 'uppercase',
-  padding: 4,
-}
 
 export default function ArticleScreen() {
   const router = useRouter()
@@ -29,16 +19,10 @@ export default function ArticleScreen() {
       <AppBar
         eyebrow={found?.section.title ?? 'Yardage book'}
         title={found?.article.title ?? 'Article'}
-        right={
-          // To the list, popping to it when it's below (#1773). An article
-          // opened straight from Home or Practice is alone in the Learn stack,
-          // and router.back() would leave the tab for Home.
-          <Pressable onPress={() => router.dismissTo({ pathname: '/(app)/learn', params: { from } })}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={BACK}>
-              ← Back
-            </Text>
-          </Pressable>
-        }
+        // To the list, popping to it when it's below (#1773). An article
+        // opened straight from Home or Practice is alone in the Learn stack,
+        // and router.back() would leave the tab for Home.
+        back={{ label: 'Learn', onPress: () => router.dismissTo({ pathname: '/(app)/learn', params: { from } }) }}
       />
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 64 }}>
         {!found ? (

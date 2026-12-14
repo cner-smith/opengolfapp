@@ -103,18 +103,10 @@ export default function Drills() {
 
   return (
     <PaperSurface style={{ flex: 1 }}>
-      <AppBar title="Drills" />
+      {/* Not router.back(): a hidden tab goes back to Home (#1773). */}
+      <AppBar title="Drills" back={{ label: 'Practice', onPress: () => router.navigate('/(app)/practice') }} />
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 48 }}>
         <Entrance index={0}>
-          <PressableTouch
-            accessibilityRole="link"
-            hitSlop={6}
-            // Not router.back(): a hidden tab goes back to Home (#1773).
-            onPress={() => router.navigate('/(app)/practice')}
-            style={{ marginBottom: 8, minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' }}
-          >
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>← Practice</Text>
-          </PressableTouch>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, lineHeight: 20, marginBottom: 14 }]}>
             {drills.length > 0 ? `${drills.length} drills` : 'Every drill'} the plan can draw from, each with the why, the how and a rep
             target. Tap one to read it.

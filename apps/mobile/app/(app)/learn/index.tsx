@@ -11,18 +11,8 @@ import { AppBar } from '../../../components/ui/AppBar'
 import { KICKER } from '../../../components/learn/primitives'
 import { PaperSurface } from '../../../components/paper/Paper'
 import { SectionHead } from '../../../components/paper/Section'
-import { FONT, TYPE } from '../../../lib/typography'
+import { TYPE } from '../../../lib/typography'
 import { FONT_CAP, P } from '../../../components/paper/tokens'
-
-// The dark AppBar keeps its mono-caps back link.
-const BACK: import('react-native').TextStyle = {
-  fontFamily: FONT.mono,
-  color: 'rgba(242,238,229,0.6)',
-  fontSize: 10,
-  letterSpacing: 1.4,
-  textTransform: 'uppercase',
-  padding: 4,
-}
 
 // Library-signal counts — static (derived from the @oga/core catalog), so
 // they live at module scope rather than re-deriving each render.
@@ -41,12 +31,10 @@ export default function LearnScreen() {
       <AppBar
         eyebrow="Yardage book"
         title="Learn"
-        right={
-          <Pressable onPress={() => router.navigate(from === 'home' ? '/(app)' : '/(app)/practice')}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={BACK}>
-              ← Back
-            </Text>
-          </Pressable>
+        back={
+          from === 'home'
+            ? { label: 'Home', onPress: () => router.navigate('/(app)') }
+            : { label: 'Practice', onPress: () => router.navigate('/(app)/practice') }
         }
       />
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 64 }}>
