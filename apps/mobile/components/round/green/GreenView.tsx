@@ -359,7 +359,7 @@ function GreenKey({
         />
         <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 11, lineHeight: 13, color: P.ink, paddingHorizontal: 4 }]}>
           {/* The trailing space keeps Android from clipping the italic's last figure. */}
-          {sheet ? `${Math.round(sheet.onPaces)} · ${Math.round(sheet.sidePaces)} ` : 'Set pin '}
+          {sheet ? `${Math.round(sheet.onPaces)} on · ${Math.round(sheet.sidePaces)} ${sheet.side === 'left' ? 'L' : 'R'} ` : 'Set pin '}
         </Text>
         <KeyText size={11}>Green</KeyText>
       </View>
