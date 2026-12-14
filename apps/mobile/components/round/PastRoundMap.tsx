@@ -780,17 +780,15 @@ export function PastRoundMap({
         savedPuttFt: activeShotRow ? savedPuttFt(activeShotRow) : null,
       })
     : null
-  const callout =
-    leg
-      ? {
-          ...splitDisplay(
-            leg.puttFt != null
-              ? formatPuttDistance(leg.puttFt, unit)
-              : formatDistance(leg.yards, unit, 1),
-          ),
-          sub: club ? `${club} · ${legTo}` : legTo,
-        }
-      : null
+  const legText = leg ? (leg.puttFt != null ? formatPuttDistance(leg.puttFt, unit) : formatDistance(leg.yards, unit, 1)) : ''
+  // The holing stroke (every stroke of the scored hole placed) shows the result,
+  // not the hero's distance again (PST-11).
+  const holed = completed && isLastSelected && legTo === 'to the pin' && result.scored && result.score === tally
+  const callout = !leg
+    ? null
+    : holed
+      ? { value: 'Holed', unit: '', sub: club ? `${club} · ${legText}` : legText }
+      : { ...splitDisplay(legText), sub: club ? `${club} · ${legTo}` : legTo }
   const calloutMarkers = useMemo(
     () =>
       [...pastCrumbs.crumbs.map((c) => c.at), effectivePin, active?.aim ?? null].filter(

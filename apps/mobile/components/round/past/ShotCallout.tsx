@@ -169,7 +169,7 @@ export function ShotCallout(p: ShotCalloutProps) {
         >
           <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.serif, { fontSize: 24, lineHeight: 26, color: P.ink }]}>
             {p.value}
-            <Text maxFontSizeMultiplier={FONT_CAP} style={{ fontFamily: FONT.mono, fontSize: 13 }}> {p.unit}</Text>
+            {p.unit ? <Text maxFontSizeMultiplier={FONT_CAP} style={{ fontFamily: FONT.mono, fontSize: 13 }}> {p.unit}</Text> : null}
           </Text>
           <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 12, lineHeight: 15, color: P.ink }]}>
             {p.sub}
