@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import Svg, { Circle, Line as SvgLine, Polyline, Text as SvgText } from 'react-native-svg'
 import {
@@ -37,6 +37,8 @@ import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPrevie
 import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 import { StatsSkeleton } from './InsightsSkeleton'
+import { Rocker } from '../paper/Paper'
+import { WEB_URL } from '../../lib/webLinks'
 
 // Short labels for the standout callout, keyed to SGAverages (camelCase);
 // kept identical to the web stats page so the prose reads the same. #522
@@ -61,10 +63,13 @@ const SERIES = [
   { key: 'sg_putting', trend: 'putting', label: 'Putting', color: '#1C211C', dash: '6,3,2,3' },
 ] as const
 
-// The Scoring side of Insights (#1535). The rounds window `n` lives in the
-// Insights header (StatsHeaderControls), so the screen owns it.
-export function StatsBody({ n }: { n: number }) {
+const N_OPTIONS = ['5', '10', '20'] as const
+
+// The Scoring side of Insights (#1535). It owns the rounds window: a rocker at
+// the top of the body, as on the web phone layout (#1640).
+export function StatsBody() {
   const { user } = useAuth()
+  const [n, setN] = useState(10)
   // The trend opens on all four; picking one brings it forward.
   const [focus, setFocus] = useState<(typeof SERIES)[number]['key'] | null>(null)
   // Fetch the max window (L20) once and slice client-side per toggle — the
@@ -221,6 +226,14 @@ export function StatsBody({ n }: { n: number }) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
+        <Rocker
+          options={N_OPTIONS.map((v) => ({ value: v, label: `Last ${v}`, accessibilityLabel: `Last ${v} rounds` }))}
+          value={String(n) as (typeof N_OPTIONS)[number]}
+          onChange={(v) => v && setN(Number(v))}
+          height={40}
+          fontSize={13}
+          style={{ marginBottom: 22 }}
+        />
         {loading || handicap === undefined ? (
           <StatsSkeleton />
         ) : rounds.length === 0 ? (
@@ -725,6 +738,17 @@ export function StatsBody({ n }: { n: number }) {
             )}
           </>
         )}
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Open the full dashboard on the web at oga.golf"
+          onPress={() => Linking.openURL(WEB_URL)}
+          hitSlop={12}
+          style={{ alignSelf: 'flex-start', marginTop: 8 }}
+        >
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
+            Full dashboard on oga.golf ↗
+          </Text>
+        </Pressable>
       </ScrollView>
     </View>
   )
