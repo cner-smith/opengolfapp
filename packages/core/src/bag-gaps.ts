@@ -1,6 +1,6 @@
 import { clubNoun } from './constants'
 import type { ClubTypicalDistance, DistanceRange } from './shot-patterns'
-import { distanceUnitAbbr, wholeDistance } from './shot-pattern-words'
+import { capFirst, distanceUnitAbbr, wholeDistance } from './shot-pattern-words'
 import type { DistanceUnit } from './types'
 
 // My Bag's gapping ladder: the step from each club to the next, where the bag
@@ -174,4 +174,22 @@ export function clubCardMeta(
   if (what && bare(what) === bare(c.name)) what = null
   const count = o.source === 'shots' ? `${o.shots} shot${o.shots === 1 ? '' : 's'}` : o.source === 'estimate' ? 'your estimate' : null
   return [what, count].filter(Boolean).join(' · ')
+}
+
+/**
+ * One hole or overlap as a sentence under the chart (#1630), split so the
+ * screen can set the figure apart: "9-iron and pitching wedge overlap by" ·
+ * "8 yd" · ".", or "7-iron and pitching wedge leave a" · "33 yd" · " hole.".
+ * A hole counts its empty stretch, an overlap its shared one.
+ */
+export function bagGapSentence<T extends BagClub>(
+  g: BagGap<T>,
+  noun: (c: T) => string,
+  unit: DistanceUnit,
+): { lead: string; figure: string; tail: string } {
+  const pair = `${capFirst(noun(g.longer))} and ${noun(g.shorter)}`
+  const figure = `${wholeDistance(g.span ? g.span.high - g.span.low : g.yards, unit)} ${distanceUnitAbbr(unit)}`
+  return g.kind === 'overlap'
+    ? { lead: `${pair} overlap by `, figure, tail: '.' }
+    : { lead: `${pair} leave a `, figure, tail: ' hole.' }
 }
