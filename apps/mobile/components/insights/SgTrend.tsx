@@ -1,6 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
-import Svg, { Line } from 'react-native-svg'
+import { useRouter } from 'expo-router'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -9,13 +11,22 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated'
-import { formatSG } from '@oga/core'
+import {
+  formatPlayedDate,
+  formatSG,
+  parseLocalDate,
+  sgTrend,
+  symmetricNiceTicks,
+  type DetailedRound,
+  type SGTrendPoint,
+} from '@oga/core'
 import { useCountUp } from '../../hooks/useCountUp'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../ui/PressableTouch'
-import { TYPE } from '../../lib/typography'
+import { FONT, TYPE } from '../../lib/typography'
+import { HardShadow } from '../paper/Paper'
 import { PaperTile } from '../paper/Section'
-import { FONT_CAP, P } from '../paper/tokens'
+import { FONT_CAP, P, R } from '../paper/tokens'
 
 // The four strokes-gained categories: tiles over the round-by-round trend.
 // Colours and dashes match the web stats page (StrokesGainedSection SG_SERIES).
@@ -167,6 +178,221 @@ function SgBar({ value, scale, index }: { value: number | null; scale: number; i
             grow,
           ]}
         />
+      )}
+    </View>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Round by round
+// ---------------------------------------------------------------------------
+
+const CHART_HEIGHT = 260
+const PAD = { top: 16, right: 12, bottom: 28, left: 32 }
+const PLATE_W = 176
+
+type Pt = { x: number; y: number }
+
+// Each category's line from core sgTrend: a round with no value in a category
+// is a gap, never a 0 (owner ruling 2026-11-09), so a series is a list of
+// unbroken runs.
+function seriesRuns(points: SGTrendPoint[]) {
+  return SERIES.map((s) => {
+    const runs: Pt[][] = []
+    let run: Pt[] = []
+    for (const p of points) {
+      const y = p[s.trend]
+      if (y == null) {
+        if (run.length > 0) runs.push(run)
+        run = []
+      } else {
+        run.push({ x: parseLocalDate(p.date).getTime(), y })
+      }
+    }
+    if (run.length > 0) runs.push(run)
+    return { ...s, runs, data: runs.flat() }
+  })
+}
+
+const courseName = (r: DetailedRound) => (r as { courses?: { name: string | null } | null }).courses?.name ?? null
+
+// The trend: the four categories per round, `focus` drawn forward and the rest
+// faint. Hold and drag (or tap) to read a round: an ink rule snaps to the
+// nearest round with a tick, and a paper plate gives its date, course and the
+// four values; tapping the plate opens the round (#1635).
+export function TrendChart({ rounds, focus, width }: { rounds: DetailedRound[]; focus: SeriesKey | null; width: number }) {
+  const router = useRouter()
+  const reduce = useReducedMotion()
+  const points = useMemo(() => sgTrend(rounds), [rounds])
+  const series = useMemo(() => seriesRuns(points), [points])
+  const courses = useMemo(() => new Map(rounds.map((r) => [r.id, courseName(r)])), [rounds])
+  // Symmetric Y domain + ticks scaled to the data peak, so the labels always
+  // match the lines.
+  const axis = useMemo(() => symmetricNiceTicks(series.flatMap((s) => s.data.map((d) => d.y))), [series])
+
+  // X spans every series: a series has gaps, so its own first/last x differ.
+  const plotW = width - PAD.left - PAD.right
+  const plotH = CHART_HEIGHT - PAD.top - PAD.bottom
+  const xs = points.map((p) => parseLocalDate(p.date).getTime())
+  const xMin = xs.length ? Math.min(...xs) : 0
+  const xMax = xs.length ? Math.max(...xs) : 1
+  const xSpan = xMax - xMin || 1
+  const yMax = axis.max || 1
+  const px = (x: number) => PAD.left + ((x - xMin) / xSpan) * plotW
+  const py = (y: number) => PAD.top + (1 - (y + yMax) / (2 * yMax)) * plotH
+  const drawn = series.some((s) => s.data.length >= 2)
+
+  const [sel, setSel] = useState<number | null>(null)
+  const selRef = useRef<number | null>(null)
+  const ruleX = useSharedValue(0)
+  // A new window is a new set of rounds: drop the reading.
+  useEffect(() => {
+    selRef.current = null
+    setSel(null)
+  }, [points])
+
+  const nearest = (x: number) => {
+    let best = 0
+    for (let i = 1; i < xs.length; i++) if (Math.abs(px(xs[i]!) - x) < Math.abs(px(xs[best]!) - x)) best = i
+    return best
+  }
+  const read = (x: number) => {
+    if (xs.length === 0) return
+    const i = nearest(x)
+    if (i === selRef.current) return
+    haptic('tick')
+    const to = px(xs[i]!)
+    // The rule slides to the next round; Reduce Motion: it jumps.
+    ruleX.value = reduce || selRef.current == null ? to : withTiming(to, { duration: 90, easing: Easing.out(Easing.quad) })
+    selRef.current = i
+    setSel(i)
+  }
+  const clear = () => {
+    selRef.current = null
+    setSel(null)
+  }
+  const gesture = Gesture.Race(
+    // A hold first, so a plain drag still scrolls the page.
+    Gesture.Pan()
+      .activateAfterLongPress(200)
+      .runOnJS(true)
+      .onStart((e) => read(e.x))
+      .onUpdate((e) => read(e.x)),
+    Gesture.Tap()
+      .runOnJS(true)
+      .onEnd((e) => (selRef.current == null ? read(e.x) : clear())),
+  )
+  const ruleStyle = useAnimatedStyle(() => ({ transform: [{ translateX: ruleX.value }] }))
+
+  const p = sel == null ? null : points[sel]
+  const plateLeft = sel != null && px(xs[sel]!) > PAD.left + plotW / 2 ? PAD.left + 4 : width - PAD.right - PLATE_W - 4
+
+  return (
+    <View>
+      <GestureDetector gesture={gesture}>
+        <View
+          collapsable={false}
+          accessible
+          accessibilityLabel={`Strokes gained by round, ${points.length} round${points.length === 1 ? '' : 's'}. Hold and drag to read a round.`}
+          style={{ width, height: CHART_HEIGHT }}
+        >
+          <Svg width={width} height={CHART_HEIGHT} style={{ position: 'absolute' }}>
+            {axis.ticks.map((t) => (
+              <Line key={`g${t}`} x1={PAD.left} x2={width - PAD.right} y1={py(t)} y2={py(t)} stroke="#EBE5D6" strokeWidth={1} />
+            ))}
+            {axis.ticks.map((t) => (
+              <SvgText key={`l${t}`} x={PAD.left - 6} y={py(t) + 3} fontSize={9} fontFamily={FONT.mono} fill="#8A8B7E" textAnchor="end">
+                {String(t)}
+              </SvgText>
+            ))}
+            <Line x1={PAD.left} x2={width - PAD.right} y1={CHART_HEIGHT - PAD.bottom} y2={CHART_HEIGHT - PAD.bottom} stroke={P.line} strokeWidth={1} />
+            <Line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={CHART_HEIGHT - PAD.bottom} stroke={P.line} strokeWidth={1} />
+            {drawn && (
+              <Line x1={PAD.left} x2={width - PAD.right} y1={py(0)} y2={py(0)} stroke={P.lineStrong} strokeWidth={1} strokeDasharray="3,3" />
+            )}
+            {drawn && (
+              <>
+                <SvgText x={px(xMin)} y={CHART_HEIGHT - PAD.bottom + 14} fontSize={9} fontFamily={FONT.mono} fill="#8A8B7E" textAnchor="start">
+                  {new Date(xMin).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </SvgText>
+                <SvgText x={px(xMax)} y={CHART_HEIGHT - PAD.bottom + 14} fontSize={9} fontFamily={FONT.mono} fill="#8A8B7E" textAnchor="end">
+                  {new Date(xMax).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </SvgText>
+              </>
+            )}
+          </Svg>
+          <Svg width={width} height={CHART_HEIGHT} style={{ position: 'absolute' }}>
+            {series.map((s) => {
+              if (s.data.length < 2) return null
+              const lead = focus === s.key
+              const opacity = focus == null || lead ? 1 : 0.25
+              return (
+                <G key={s.key}>
+                  {s.runs.map((run, i) =>
+                    // A value with a gap on both sides is a dot.
+                    run.length === 1 ? (
+                      <Circle key={i} cx={px(run[0]!.x)} cy={py(run[0]!.y)} r={2.5} fill={s.color} fillOpacity={opacity} />
+                    ) : (
+                      <Polyline
+                        key={i}
+                        points={run.map((d) => `${px(d.x)},${py(d.y)}`).join(' ')}
+                        fill="none"
+                        stroke={s.color}
+                        strokeOpacity={opacity}
+                        strokeWidth={lead ? 2.5 : 1.5}
+                        strokeDasharray={lead ? undefined : s.dash}
+                      />
+                    ),
+                  )}
+                  {/* The brought-forward line shows every round as a dot. */}
+                  {lead && s.data.map((d, i) => <Circle key={`d${i}`} cx={px(d.x)} cy={py(d.y)} r={2.5} fill={s.color} />)}
+                </G>
+              )
+            })}
+          </Svg>
+          {sel != null && (
+            <Animated.View
+              pointerEvents="none"
+              style={[{ position: 'absolute', left: 0, top: PAD.top, height: plotH, width: 1, backgroundColor: P.ink }, ruleStyle]}
+            />
+          )}
+        </View>
+      </GestureDetector>
+      {p && (
+        <PressableTouch
+          onPress={() => router.push(`/(app)/round/${p.id}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`${formatPlayedDate(p.date, 'header')}${courses.get(p.id) ? `, ${courses.get(p.id)}` : ''}. ${SERIES.map((s) => `${s.label} ${p[s.trend] == null ? 'no value' : formatSG(p[s.trend]!)}`).join(', ')}`}
+          accessibilityHint="Opens the round"
+          style={{ position: 'absolute', top: 0, left: plateLeft, width: PLATE_W }}
+        >
+          <HardShadow>
+            <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 10, paddingVertical: 8 }}>
+              <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.bodyBold, { color: P.ink, fontSize: 12 }]}>
+                {formatPlayedDate(p.date, 'header')}
+              </Text>
+              {courses.get(p.id) && (
+                <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 2 }]}>
+                  {courses.get(p.id)}
+                </Text>
+              )}
+              {SERIES.map((s) => {
+                const v = p[s.trend]
+                return (
+                  <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                    <SeriesKeyGlyph series={s} />
+                    <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { flex: 1, color: P.ink, fontSize: 12 }]}>
+                      {s.label}
+                    </Text>
+                    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: v == null ? P.inkDim : s.color, fontSize: 14, fontVariant: ['tabular-nums'] }]}>
+                      {v == null ? '—' : formatSG(v)}
+                    </Text>
+                  </View>
+                )
+              })}
+            </View>
+          </HardShadow>
+        </PressableTouch>
       )}
     </View>
   )

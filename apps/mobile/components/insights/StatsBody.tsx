@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import Svg, { Circle, Line as SvgLine, Polyline, Text as SvgText } from 'react-native-svg'
+// The gesture-handler ScrollView, so the trend's hold-to-read takes over from
+// scrolling once it activates (a plain RN ScrollView can still steal it).
+import { ScrollView } from 'react-native-gesture-handler'
 import {
   clubDistanceStats,
   computeDetailedStats,
@@ -14,14 +16,11 @@ import {
   sgFinding,
   formatWholeHandicap,
   sgStandouts,
-  sgTrend,
-  symmetricNiceTicks,
   YARDS_TO_METERS,
   type ApproachBandStat,
   type DetailedRound,
   type DetailedStats,
   type SGAverages,
-  parseLocalDate,
 } from '@oga/core'
 import { getProfile, getRoundsWithDetails } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -29,14 +28,15 @@ import { useAuth } from '../../hooks/useAuth'
 import { getCached, setCached } from '../../lib/screenCache'
 import { useUnits } from '../../hooks/useUnits'
 import { Entrance } from '../../components/ui/Entrance'
-import { FONT, TYPE } from '../../lib/typography'
+import { TYPE } from '../../lib/typography'
 import { SectionHead, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
 import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 import { StatsSkeleton } from './InsightsSkeleton'
-import { SERIES, SgTiles, type SeriesKey } from './SgTrend'
+import { SERIES, SgTiles, TrendChart, type SeriesKey } from './SgTrend'
+import { haptic } from '../../lib/haptics'
 import { useCountUp } from '../../hooks/useCountUp'
 import { Rocker } from '../paper/Paper'
 import { WEB_URL } from '../../lib/webLinks'
@@ -49,10 +49,6 @@ const SG_STANDOUT_LABEL: Record<keyof SGAverages, string> = {
   aroundGreen: 'Around the green',
   putting: 'Putting',
 }
-// Pin x-axis to chart bottom regardless of where y=0 falls in domain.
-const CHART_HEIGHT = 260
-const CHART_BOTTOM = 28
-
 // Two stat tiles per row, filling it edge to edge: a basis over a third keeps
 // a third tile off the line, and grow takes up what the gap leaves.
 const TILE = { flexGrow: 1, flexBasis: '40%' } as const
@@ -65,8 +61,10 @@ const N_OPTIONS = ['5', '10', '20'] as const
 export function StatsBody() {
   const { user } = useAuth()
   const [n, setN] = useState(10)
-  // The trend opens on all four; a tile brings its line forward.
-  const [focus, setFocus] = useState<SeriesKey | null>(null)
+  // The trend opens on the headline's weakest category, so the chart tells
+  // the sentence above it (#1635, as the web #1726); a tile brings its own
+  // line forward and 'Show all four' levels them. undefined = not picked yet.
+  const [picked, setPicked] = useState<SeriesKey | null | undefined>(undefined)
   // Fetch the max window (L20) once and slice client-side per toggle — the
   // L5/L10/L20 chips used to refire the whole nested query (#599). Seeded
   // from the screen cache so a revisit renders instantly.
@@ -152,53 +150,6 @@ export function StatsBody() {
     return SERIES.map((s) => ({ ...s, value: breakdown.find((b) => b.key === s.key)?.value ?? null }))
   }, [wholeRounds])
 
-  // Each category's line is its raw per-round SG from core sgTrend, built once
-  // per rounds change. A round with no value in a category is a gap in that
-  // line, never a 0 (owner ruling, 2026-11-09), so a series is a list of
-  // unbroken runs; `data` is every point, for the axes.
-  const chartSeries = useMemo(() => {
-    const points = sgTrend(wholeRounds)
-    return SERIES.map((s) => {
-      const runs: { x: number; y: number }[][] = []
-      let run: { x: number; y: number }[] = []
-      for (const p of points) {
-        const y = p[s.trend]
-        if (y == null) {
-          if (run.length > 0) runs.push(run)
-          run = []
-        } else {
-          run.push({ x: parseLocalDate(p.date).getTime(), y })
-        }
-      }
-      if (run.length > 0) runs.push(run)
-      return { key: s.key, color: s.color, dash: s.dash, runs, data: runs.flat() }
-    })
-  }, [wholeRounds])
-
-  // Symmetric Y domain + ticks scaled to the actual data peak, so the axis
-  // labels always match the plotted lines (a fixed [-1.5..1.5] tick set got
-  // crammed into the middle once an outlier round blew out the auto-domain).
-  const sgAxis = useMemo(
-    () => symmetricNiceTicks(chartSeries.flatMap((s) => s.data.map((d) => d.y))),
-    [chartSeries],
-  )
-
-  // Chart plot geometry. X domain spans every series' data — a series has
-  // gaps where a round lacks its category, so first/last x differ per series
-  // and a single-series domain would clip the others.
-  const chartWidth = screenWidth - 36
-  const chartPad = { top: 16, right: 12, bottom: CHART_BOTTOM, left: 32 }
-  const chartPlotW = chartWidth - chartPad.left - chartPad.right
-  const chartPlotH = CHART_HEIGHT - chartPad.top - chartPad.bottom
-  const chartAllX = chartSeries.flatMap((s) => s.data.map((d) => d.x))
-  const chartXMin = chartAllX.length ? Math.min(...chartAllX) : 0
-  const chartXMax = chartAllX.length ? Math.max(...chartAllX) : 1
-  const chartXSpan = chartXMax - chartXMin || 1
-  const chartYMax = sgAxis.max || 1
-  const chartPx = (x: number) => chartPad.left + ((x - chartXMin) / chartXSpan) * chartPlotW
-  const chartPy = (y: number) =>
-    chartPad.top + (1 - (y + chartYMax) / (2 * chartYMax)) * chartPlotH
-
   // Per-club total distance (max/min/avg), from every tracked shot's
   // start→end across the loaded rounds.
   const clubDistances = useMemo(
@@ -216,6 +167,9 @@ export function StatsBody() {
         : null,
     [rounds, handicap],
   )
+  const weakest = stats ? sgStandouts(stats.sg).weakest : null
+  const focus = picked === undefined ? (SERIES.find((s) => s.trend === weakest?.key)?.key ?? null) : picked
+
   // Headline scoring figures count in, as on the web and Home (#1634).
   const avgScore = useCountUp(stats?.scoring.avgScore ?? null)
   const bestScore = useCountUp(stats?.scoring.bestRound ?? null)
@@ -252,123 +206,33 @@ export function StatsBody() {
                 Per round, last {wholeRounds.length} round{wholeRounds.length === 1 ? '' : 's'}, against a{' '}
                 {formatWholeHandicap(handicap ?? DEFAULT_HANDICAP)}-handicap.
               </Text>
-              <SgTiles avgs={avgs} focus={focus} onFocus={setFocus} />
+              <SgTiles avgs={avgs} focus={focus} onFocus={setPicked} />
             </Section>
             </Entrance>
 
             <Entrance index={1}>
             <View style={{ marginBottom: 28 }}>
-              <SubHead>Round by round</SubHead>
-              <Svg width={chartWidth} height={CHART_HEIGHT}>
-                {/* Y gridlines + tick labels */}
-                {sgAxis.ticks.map((t) => (
-                  <SvgLine
-                    key={`g${t}`}
-                    x1={chartPad.left}
-                    x2={chartWidth - chartPad.right}
-                    y1={chartPy(t)}
-                    y2={chartPy(t)}
-                    stroke="#EBE5D6"
-                    strokeWidth={1}
-                  />
-                ))}
-                {sgAxis.ticks.map((t) => (
-                  <SvgText
-                    key={`l${t}`}
-                    x={chartPad.left - 6}
-                    y={chartPy(t) + 3}
-                    fontSize={9}
-                    fontFamily={FONT.mono}
-                    fill="#8A8B7E"
-                    textAnchor="end"
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <SubHead>Round by round</SubHead>
+                {focus != null && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      haptic('tick')
+                      setPicked(null)
+                    }}
+                    hitSlop={10}
                   >
-                    {String(t)}
-                  </SvgText>
-                ))}
-                {/* axes */}
-                <SvgLine
-                  x1={chartPad.left}
-                  x2={chartWidth - chartPad.right}
-                  y1={CHART_HEIGHT - chartPad.bottom}
-                  y2={CHART_HEIGHT - chartPad.bottom}
-                  stroke="#D9D2BF"
-                  strokeWidth={1}
-                />
-                <SvgLine
-                  x1={chartPad.left}
-                  x2={chartPad.left}
-                  y1={chartPad.top}
-                  y2={CHART_HEIGHT - chartPad.bottom}
-                  stroke="#D9D2BF"
-                  strokeWidth={1}
-                />
-                {/* Zero reference line */}
-                {chartSeries.some((s) => s.data.length >= 2) && (
-                  <SvgLine
-                    x1={chartPad.left}
-                    x2={chartWidth - chartPad.right}
-                    y1={chartPy(0)}
-                    y2={chartPy(0)}
-                    stroke="#9F9580"
-                    strokeWidth={1}
-                    strokeDasharray="3,3"
-                  />
-                )}
-                {/* first/last date ticks, across the combined X domain */}
-                {chartSeries.some((s) => s.data.length >= 2) && (
-                  <>
-                    <SvgText
-                      x={chartPx(chartXMin)}
-                      y={CHART_HEIGHT - chartPad.bottom + 14}
-                      fontSize={9}
-                      fontFamily={FONT.mono}
-                      fill="#8A8B7E"
-                      textAnchor="start"
+                    <Text
+                      maxFontSizeMultiplier={FONT_CAP}
+                      style={[TYPE.body, { color: P.inkDim, fontSize: 13, textDecorationLine: 'underline' }]}
                     >
-                      {new Date(chartXMin).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </SvgText>
-                    <SvgText
-                      x={chartPx(chartXMax)}
-                      y={CHART_HEIGHT - chartPad.bottom + 14}
-                      fontSize={9}
-                      fontFamily={FONT.mono}
-                      fill="#8A8B7E"
-                      textAnchor="end"
-                    >
-                      {new Date(chartXMax).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </SvgText>
-                  </>
+                      Show all four
+                    </Text>
+                  </Pressable>
                 )}
-                {/* SG lines, one per category */}
-                {chartSeries.map(
-                  (s) =>
-                    s.data.length >= 2 &&
-                    s.runs.map((run, i) => {
-                      const opacity = focus == null || focus === s.key ? 1 : 0.15
-                      // A value with a gap on both sides is a dot.
-                      return run.length === 1 ? (
-                        <Circle
-                          key={`${s.key}-${i}`}
-                          cx={chartPx(run[0]!.x)}
-                          cy={chartPy(run[0]!.y)}
-                          r={2.5}
-                          fill={s.color}
-                          fillOpacity={opacity}
-                        />
-                      ) : (
-                        <Polyline
-                          key={`${s.key}-${i}`}
-                          points={run.map((d) => `${chartPx(d.x)},${chartPy(d.y)}`).join(' ')}
-                          fill="none"
-                          stroke={s.color}
-                          strokeOpacity={opacity}
-                          strokeWidth={focus === s.key ? 2.5 : 1.5}
-                          strokeDasharray={focus === s.key ? undefined : s.dash}
-                        />
-                      )
-                    }),
-                )}
-              </Svg>
+              </View>
+              <TrendChart rounds={wholeRounds} focus={focus} width={screenWidth - 36} />
               {stats && (
                 <>
                   <SubHead style={{ marginTop: 22 }}>Approach by distance</SubHead>

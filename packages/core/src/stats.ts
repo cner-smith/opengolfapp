@@ -239,6 +239,8 @@ export function barScale(maxAbs: number): number {
 // null = the round has no value in that category: a gap in the line, never a
 // 0 (owner ruling, 2026-11-09).
 export interface SGTrendPoint {
+  /** The round, so a chart reading can open it. */
+  id: string
   date: string
   offTee: number | null
   approach: number | null
@@ -252,6 +254,7 @@ export function sgTrend(rounds: DetailedRound[]): SGTrendPoint[] {
     .reverse()
     .filter((r) => r.sg_total != null)
     .map((r) => ({
+      id: r.id,
       date: r.played_at,
       offTee: r.sg_off_tee,
       approach: r.sg_approach,
