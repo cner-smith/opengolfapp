@@ -202,6 +202,7 @@ export function NewRoundPage() {
                 setOtherHoles(null)
               }}
               requestGps={mode === 'live'}
+              showNearby
             />
           </section>
 

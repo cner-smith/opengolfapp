@@ -1,3 +1,6 @@
+import type { DistanceUnit } from './types'
+import { haversineYards } from './units'
+
 // Shared facility-first search merge logic. Both web (useCourses.ts) and
 // mobile (round/new.tsx) run the same local-course search and need to:
 // split local rows into standalone courses (no facility_id) vs. facility
@@ -53,4 +56,56 @@ export function splitMayBeClosed<C extends { closed_reason?: string | null }>(
     open: rows.filter((c) => !c.closed_reason),
     mayBeClosed: rows.filter((c) => !!c.closed_reason),
   }
+}
+
+interface ResultCourse {
+  city?: string | null
+  state?: string | null
+  lat?: number | null
+  lng?: number | null
+  hole_count?: number | null
+}
+
+const YARDS_PER_MILE = 1760
+
+/** Yards from the phone to a course, when both are known. */
+export function courseDistanceYards(c: ResultCourse, from: { lat: number; lng: number } | null): number | null {
+  if (!from || c.lat == null || c.lng == null) return null
+  return haversineYards(from.lat, from.lng, c.lat, c.lng)
+}
+
+/** The `n` courses nearest `from`, closest first (the empty search box's
+ *  'Near you', #1665). Courses without a position are left out. */
+export function nearestCourses<C extends ResultCourse>(rows: C[], from: { lat: number; lng: number }, n = 3): C[] {
+  return rows
+    .map((c) => ({ c, d: courseDistanceYards(c, from) }))
+    .filter((x): x is { c: C; d: number } => x.d != null)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, n)
+    .map((x) => x.c)
+}
+
+/**
+ * A course search row's second line (#1656), so two same-named courses always
+ * differ in what the player will get: distance from the phone when known
+ * ('2.1 mi', '3.4 km'), then the place, then the mapped holes ('18 holes').
+ * Without a place: 'Holes mapped: 18' or 'No hole map'.
+ */
+export function courseResultLine(
+  c: ResultCourse,
+  from: { lat: number; lng: number } | null,
+  unit: DistanceUnit,
+): { distance: string | null; detail: string } {
+  const yards = courseDistanceYards(c, from)
+  let distance: string | null = null
+  if (yards != null) {
+    const n = unit === 'meters' ? (yards * 0.9144) / 1000 : yards / YARDS_PER_MILE
+    distance = `${n < 10 ? n.toFixed(1) : Math.round(n)} ${unit === 'meters' ? 'km' : 'mi'}`
+  }
+  const place = [c.city, c.state].filter((s) => !!s).join(', ')
+  const holes = c.hole_count ? c.hole_count : 0
+  const detail = place
+    ? [place, holes ? `${holes} holes` : 'No hole map'].join(' · ')
+    : holes ? `Holes mapped: ${holes}` : 'No hole map'
+  return { distance, detail }
 }

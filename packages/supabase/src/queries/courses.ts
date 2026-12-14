@@ -52,6 +52,29 @@ export function searchCourses(
   return signal ? builder.abortSignal(signal) : builder
 }
 
+// Courses in a box about 17 miles round the player, for the empty search box
+// (#1665); the caller sorts them by distance (core nearestCourses). A box on
+// lat/lng is ~90 ms where search_courses with an empty name scored every
+// course by trigram similarity (~1 s on DEV).
+export function coursesAround(
+  client: OgaSupabaseClient,
+  near: { lat: number; lng: number },
+  signal?: AbortSignal,
+) {
+  const dLat = 0.25
+  const dLng = dLat / Math.max(0.2, Math.cos((near.lat * Math.PI) / 180))
+  const builder = client
+    .from('courses')
+    .select(`${COURSE_COLUMNS}, hole_count`)
+    .gte('lat', near.lat - dLat)
+    .lte('lat', near.lat + dLat)
+    .gte('lng', near.lng - dLng)
+    .lte('lng', near.lng + dLng)
+    .is('closed_reason', null)
+    .limit(200)
+  return signal ? builder.abortSignal(signal) : builder
+}
+
 // Facility-first picker: match facilities by name (ilike; facilities are few, no
 // trgm index needed yet). Empty query browses alphabetically.
 export function searchFacilities(

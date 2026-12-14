@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatLocation, MAY_BE_CLOSED, splitMayBeClosed } from '@oga/core'
-import { getFacilityUnits } from '@oga/supabase'
+import {
+  courseDistanceYards,
+  courseResultLine,
+  formatLocation,
+  MAY_BE_CLOSED,
+  nearestCourses,
+  splitMayBeClosed,
+} from '@oga/core'
+import { coursesAround, getFacilityUnits } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
   useCourseSearch,
@@ -9,6 +16,7 @@ import {
 } from '../../hooks/useCourses'
 import { toUserMessage } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
+import { useUnits } from '../../hooks/useUnits'
 
 type FacilityRow = Database['public']['Tables']['facilities']['Row']
 type CourseRow = Database['public']['Tables']['courses']['Row']
@@ -25,6 +33,8 @@ interface CourseSearchProps {
    *  empty field. Only used as the initial value — later prop changes
    *  don't reset an in-progress search. */
   initialQuery?: string
+  /** New round only: the empty box offers the courses near the player (#1665). */
+  showNearby?: boolean
 }
 
 interface GpsState {
@@ -38,6 +48,7 @@ export function CourseSearch({
   onSelect,
   requestGps = false,
   initialQuery = '',
+  showNearby = false,
 }: CourseSearchProps) {
   const [query, setQuery] = useState(initialQuery)
   const [creatingManual, setCreatingManual] = useState(false)
@@ -78,12 +89,15 @@ export function CourseSearch({
   const localResults = search.data?.standalone ?? []
   // Courses that may be closed (#1508) list last, under every other result.
   const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
+  const { unit } = useUnits()
   const courseRow = (c: (typeof localResults)[number]) => (
     <SearchRow
       key={c.id}
       selected={selectedCourseId === c.id}
       title={c.name}
-      subtitle={[c.city, c.state].filter((s) => !!s).join(', ') || undefined}
+      // Always a second line, so same-named courses differ (#1656).
+      distance={courseResultLine(c, near, unit).distance ?? undefined}
+      subtitle={courseResultLine(c, near, unit).detail}
       note={c.closed_reason ? MAY_BE_CLOSED : undefined}
       onClick={() => {
         onSelect(c.id, c.name)
@@ -181,6 +195,25 @@ export function CourseSearch({
           fontSize: 14,
         }}
       />
+
+      {showNearby && query.trim().length === 0 && !creatingManual && (
+        <NearYou
+          near={near}
+          onPick={(c) => onSelect(c.id, c.name)}
+          row={(c, i) => (
+            <SearchRow
+              key={c.id}
+              className="nf-rise"
+              style={{ animationDelay: `${i * 80}ms`, borderTop: i === 0 ? 'none' : undefined }}
+              selected={selectedCourseId === c.id}
+              title={c.name}
+              distance={courseResultLine(c, near, unit).distance ?? undefined}
+              subtitle={courseResultLine(c, near, unit).detail}
+              onClick={() => onSelect(c.id, c.name)}
+            />
+          )}
+        />
+      )}
 
       {query.trim().length > 0 && !creatingManual && (
         <div
@@ -365,15 +398,73 @@ function SearchGroup({
   )
 }
 
+// The empty search box (#1665): up to 3 courses near the player, the closest
+// under a mile with 'Play here →'. Without a position, one line saying how.
+const PLAY_HERE_YARDS = 1760
+function NearYou({
+  near,
+  onPick,
+  row,
+}: {
+  near: { lat: number; lng: number } | null
+  onPick: (c: CourseRow) => void
+  row: (c: CourseRow, i: number) => React.ReactNode
+}) {
+  const [rows, setRows] = useState<CourseRow[]>([])
+  const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
+  useEffect(() => {
+    if (!near) return
+    const ctrl = new AbortController()
+    coursesAround(supabase, near, ctrl.signal).then(({ data }) => {
+      if (!ctrl.signal.aborted) setRows(nearestCourses((data ?? []) as unknown as CourseRow[], near, 3))
+    })
+    return () => ctrl.abort()
+    // `near` is read through nearKey: only a ~1 km move refetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearKey])
+  if (!near) {
+    return (
+      <p className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
+        Type a course name, or allow location to see courses near you.
+      </p>
+    )
+  }
+  if (rows.length === 0) return null
+  const closest = rows[0]!
+  const playHere = (courseDistanceYards(closest, near) ?? Infinity) < PLAY_HERE_YARDS
+  return (
+    <div>
+      <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontWeight: 500, marginBottom: 6 }}>
+        Near you
+      </h2>
+      <div className="bg-caddie-surface" style={{ border: '1px solid #D9D2BF', borderRadius: 2 }}>
+        {rows.map((c, i) => row(c, i))}
+      </div>
+      {playHere && (
+        <button type="button" className="key key-primary w-full" style={{ marginTop: 10 }} onClick={() => onPick(closest)}>
+          Play here <span className="serif-italic">→</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
 function SearchRow({
   title,
+  distance,
   subtitle,
   note,
   selected,
   busy,
   onClick,
+  className = '',
+  style,
 }: {
   title: string
+  /** Distance from the player, set in the serif numerals (#1656). */
+  distance?: string
+  className?: string
+  style?: React.CSSProperties
   subtitle?: string
   /** A caution line under the subtitle (#1508). */
   note?: string
@@ -386,11 +477,12 @@ function SearchRow({
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="block w-full text-left transition-colors hover:bg-caddie-bg disabled:opacity-50"
+      className={`block w-full text-left transition-colors duration-[120ms] hover:bg-caddie-bg active:bg-caddie-surface-2 disabled:opacity-50 ${className}`}
       style={{
         padding: '12px 14px',
-        backgroundColor: selected ? 'rgba(31,61,44,0.08)' : 'transparent',
+        backgroundColor: selected ? 'rgba(31,61,44,0.08)' : undefined,
         borderTop: '1px solid #D9D2BF',
+        ...style,
       }}
     >
       <div
@@ -404,6 +496,11 @@ function SearchRow({
           className="text-caddie-ink-mute"
           style={{ fontSize: 12, marginTop: 2 }}
         >
+          {distance && (
+            <span className="font-serif text-caddie-ink" style={{ fontSize: 13 }}>
+              {distance} ·{' '}
+            </span>
+          )}
           {subtitle}
         </div>
       )}

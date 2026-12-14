@@ -42,6 +42,7 @@ import { useAuth } from '../../../hooks/useAuth'
 import { TYPE } from '../../../lib/typography'
 import { ManualCourseForm } from '../../../components/round/new/ManualCourseForm'
 import { RoundSetupStep } from '../../../components/round/new/RoundSetupStep'
+import { CourseResultRow, NearYou } from '../../../components/round/new/CourseResultRow'
 import { META } from '../../../components/round/new/styles'
 import { PressableTouch } from '../../../components/ui/PressableTouch'
 import { Key, KeyText, PaperSurface } from '../../../components/paper/Paper'
@@ -304,36 +305,16 @@ function NewRoundScreen() {
     apiResults.length > 0 || localResults.length > 0 || facilityResults.length > 0
   // Courses that may be closed (#1508) list last, under every other result.
   const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
-  const courseRow = (c: CourseRow, first: boolean) => {
-    const where = [c.city, c.state].filter((s) => !!s).join(', ')
-    return (
-      <Pressable
-        key={c.id}
-        onPress={() => setPendingCourse({ id: c.id, name: c.name })}
-        disabled={busy}
-        style={{
-          borderTopWidth: first ? 0 : 1,
-          borderColor: P.line,
-          paddingVertical: 14,
-          opacity: busy ? 0.4 : 1,
-        }}
-      >
-        <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_TITLE}>
-          {c.name}
-        </Text>
-        {where ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_SUB}>
-            {where}
-          </Text>
-        ) : null}
-        {c.closed_reason ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[ROW_SUB, { color: P.warn }]}>
-            {MAY_BE_CLOSED}
-          </Text>
-        ) : null}
-      </Pressable>
-    )
-  }
+  const courseRow = (c: CourseRow, first: boolean) => (
+    <CourseResultRow
+      key={c.id}
+      course={c}
+      near={near}
+      first={first}
+      disabled={busy}
+      onPress={() => setPendingCourse({ id: c.id, name: c.name })}
+    />
+  )
   // Pin "Add it" below the results whenever there's a query to name the
   // course from — not only on an empty search. Near-but-wrong fuzzy
   // matches used to trap the user with no way to add the course they
@@ -665,7 +646,10 @@ function NewRoundScreen() {
         <ActivityIndicator color={P.forest} style={{ marginVertical: 8 }} />
       )}
 
-      <ScrollView keyboardShouldPersistTaps="handled">
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {!facility && query.trim() === '' && (
+          <NearYou near={near} disabled={busy} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
+        )}
         {facility ? (
           <View style={{ marginBottom: 14 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
