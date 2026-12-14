@@ -135,7 +135,6 @@ export function useUndoableRemoveShot(roundId: string | undefined, onError: (err
   const inflight = useRef<Promise<void>>(Promise.resolve())
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
-  const keys = [['shots', 'round', roundId], ['hole-scores', roundId]]
 
   const take = useCallback(() => {
     const p = pending.current
@@ -163,6 +162,7 @@ export function useUndoableRemoveShot(roundId: string | undefined, onError: (err
 
   const remove = useCallback(
     async (id: string) => {
+      const keys = [['shots', 'round', roundId], ['hole-scores', roundId]]
       await flush()
       await Promise.all(keys.map((queryKey) => qc.cancelQueries({ queryKey })))
       const saved = keys.flatMap((queryKey) => qc.getQueriesData({ queryKey }))
@@ -186,7 +186,6 @@ export function useUndoableRemoveShot(roundId: string | undefined, onError: (err
       setSlip({ id, label })
       timer.current = window.setTimeout(() => void flush(), 5000)
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [flush, qc, roundId],
   )
 
