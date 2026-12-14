@@ -53,6 +53,8 @@ test.describe('Rounds list (signed in)', () => {
 // #1230: ?view=map used to mark any round live, so the shot editor hid its
 // mini-map on a finished round.
 test('a finished round opened on the map keeps the shot editor mini-map', async ({ page }) => {
+  // The mini-map renders only with a Mapbox token; without one the editor shows "Map unavailable".
+  test.skip(!process.env.VITE_MAPBOX_TOKEN, 'needs VITE_MAPBOX_TOKEN in apps/web/.env.test.local')
   await page.goto('/rounds')
   // A row shows a score only when total_score > 0, which isFinishedRound counts as finished.
   const finished = page
@@ -63,8 +65,8 @@ test('a finished round opened on the map keeps the shot editor mini-map', async 
   await page.goto(`${href}?view=map`)
   await page.getByRole('tab', { name: 'Scorecard' }).click()
   await page.getByRole('button', { name: /^Hole 1, \d+ shots?, edit$/ }).click()
+  // The paper shot editor (#1251) opens straight into shot 1, with its mini-map.
   const editor = page.locator('.fixed.inset-0.z-50')
-  await editor.getByRole('button', { name: /^edit$/i }).first().click()
   await expect(editor.locator('.mapboxgl-map')).toHaveCount(1, { timeout: 15_000 })
 })
 
