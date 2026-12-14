@@ -10,6 +10,7 @@ import {
   filtersDoneWords,
   findingLine,
   latestLine,
+  latestParts,
   missRows,
   puttMissHeadline,
   mostlyTeeShots,
@@ -152,6 +153,17 @@ describe('latestLine', () => {
   it('under a yard apart: about the same', () => {
     // 2·12 = 24 vs 2·12.4 = 24.8: 0.8 yd apart.
     expect(latestLine(rva(12, 12.4), 20, 30, 'yards')).toBe('Your latest 20: two in three inside 24 yd wide, about the same as 25 over all 30.')
+  })
+})
+
+describe('latestParts', () => {
+  const rva = (recent: number, all: number) => ({ recent: { cone68: { lateral: recent } }, all: { cone68: { lateral: all } } }) as unknown as RecentVsAll
+  it('marks the change word and which way the pattern moved', () => {
+    const wider = latestParts(rva(15, 10), 20, 24, 'yards')
+    expect(wider).toMatchObject({ change: 'up from', trend: 'wider', now: 30, was: 20 })
+    expect(wider.before + wider.change + wider.after).toBe('Your latest 20: two in three inside 30 yd wide, up from 20 over all 24.')
+    expect(latestParts(rva(12, 15.5), 20, 98, 'yards')).toMatchObject({ change: 'down from', trend: 'narrower' })
+    expect(latestParts(rva(12, 12.4), 20, 30, 'yards')).toMatchObject({ change: 'about the same as', trend: 'same' })
   })
 })
 

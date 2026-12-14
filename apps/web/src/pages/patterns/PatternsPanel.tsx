@@ -17,7 +17,7 @@ import {
   distanceText as dist,
   filtersDoneWords,
   findingLine,
-  latestLine,
+  latestParts,
   mostlyTeeShots,
   practiceCategory,
   puttMissHeadline,
@@ -359,7 +359,7 @@ export function PatternsPanel() {
     </div>
   )
   const scopeControl = rva ? <ScopeControl value={scope} onChange={setScope} total={filteredPoints.length} /> : null
-  const recentLine = rva ? latestLine(rva, RECENT, filteredPoints.length, unit) : null
+  const recent = rva ? latestParts(rva, RECENT, filteredPoints.length, unit) : null
 
   return (
     <div>
@@ -372,7 +372,15 @@ export function PatternsPanel() {
         {clubShots > 0 && points.length > 0
           ? `${points.length} shot${points.length === 1 ? '' : 's'} with your ${noun}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from the aim you set: ${readQuality(points.length)}.`
           : 'Where each club finishes, measured from the aim you set before the shot.'}
-        {recentLine && ` ${recentLine}`}
+        {recent && (
+          <>
+            {' '}
+            <SpreadPair now={recent.now} was={recent.was} />
+            {recent.before}
+            <span className={recent.trend === 'same' ? undefined : recent.trend === 'wider' ? 'text-caddie-neg' : 'text-caddie-accent'}>{recent.change}</span>
+            {recent.after}
+          </>
+        )}
       </p>
 
       {ladderRow}
@@ -809,6 +817,19 @@ function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void
         </div>
       </div>
     </dialog>
+  )
+}
+
+// The latest shots' 68% width beside all of them, as two nested rings
+// (#1651): the dotted one is all of them, as on the chart.
+function SpreadPair({ now, was }: { now: number; was: number }) {
+  const big = Math.max(now, was, 1)
+  const ring = (w: number) => ({ rx: (w / big) * 12, ry: (w / big) * 8 })
+  return (
+    <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden style={{ display: 'inline-block', verticalAlign: '-4px', marginRight: 6 }}>
+      <ellipse cx="13" cy="9" {...ring(was)} fill="none" stroke="#5C6356" strokeWidth={1} strokeDasharray="1 2" />
+      <ellipse cx="13" cy="9" {...ring(now)} fill="none" stroke="#1C211C" strokeWidth={1.3} />
+    </svg>
   )
 }
 

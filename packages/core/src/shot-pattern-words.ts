@@ -148,11 +148,33 @@ export function readQuality(n: number): string {
 }
 
 /** "Your latest 20: two in three inside 24 yd wide, down from 31 over all 98." */
-export function latestLine(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit): string {
+/** The latest-vs-all line in pieces, so a screen can mark the change word
+ *  (#1651): `trend` says whether the latest pattern is wider or narrower than
+ *  all of them, and `now`/`was` are the two full 68% widths in yards. */
+export function latestParts(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit): {
+  before: string
+  change: string
+  after: string
+  trend: 'wider' | 'narrower' | 'same'
+  now: number
+  was: number
+} {
   const now = rva.recent.cone68.lateral * 2
   const was = rva.all.cone68.lateral * 2
-  const change = Math.abs(now - was) < 1 ? 'about the same as' : now < was ? 'down from' : 'up from'
-  return `Your latest ${count}: two in three inside ${distanceText(now, unit)} wide, ${change} ${wholeDistance(was, unit)} over all ${total}.`
+  const trend = Math.abs(now - was) < 1 ? 'same' : now < was ? 'narrower' : 'wider'
+  return {
+    before: `Your latest ${count}: two in three inside ${distanceText(now, unit)} wide, `,
+    change: trend === 'same' ? 'about the same as' : trend === 'narrower' ? 'down from' : 'up from',
+    after: ` ${wholeDistance(was, unit)} over all ${total}.`,
+    trend,
+    now,
+    was,
+  }
+}
+
+export function latestLine(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit): string {
+  const p = latestParts(rva, count, total, unit)
+  return p.before + p.change + p.after
 }
 
 /** The miss tally as two rows, one per axis (#1645): the side most shots

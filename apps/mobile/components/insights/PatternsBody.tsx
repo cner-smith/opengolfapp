@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { captureRef } from 'react-native-view-shot'
+import Svg, { Ellipse } from 'react-native-svg'
 import * as Sharing from 'expo-sharing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -23,7 +24,7 @@ import {
   filterDispersionByLie,
   filtersDoneWords,
   findingLine,
-  latestLine,
+  latestParts,
   puttMissHeadline,
   puttMissTally,
   mostlyTeeShots,
@@ -394,7 +395,7 @@ export function PatternsBody() {
   const finding = shownStats && !loading ? findingLine(shownStats, shown, club, unit, tee) : null
   // One line, so the chart starts higher: the club is in the finding and the ladder.
   const subline = `${shownN} shot${shownN === 1 ? '' : 's'}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from your aim${shownStats ? `: ${readQuality(shownN)}` : ''}.`
-  const recentLine = rva ? latestLine(rva, RECENT, n, unit) : null
+  const recent = rva ? latestParts(rva, RECENT, n, unit) : null
 
   // The legend: each group of shots under the chosen colour, with its count
   // (under Latest, the latest only: the older ones are in pencil).
@@ -526,10 +527,15 @@ export function PatternsBody() {
               {subline}
             </Text>
           )}
-          {recentLine && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: 4 }]}>
-              {recentLine}
-            </Text>
+          {recent && (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 }}>
+              <SpreadPair now={recent.now} was={recent.was} />
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, color: P.inkDim, fontSize: 13, lineHeight: 19 }]}>
+                {recent.before}
+                <Text style={recent.trend === 'same' ? null : { color: recent.trend === 'wider' ? P.neg : P.forest }}>{recent.change}</Text>
+                {recent.after}
+              </Text>
+            </View>
           )}
           <View style={{ marginTop: 12 }}>
             {ladderRow}
@@ -670,5 +676,18 @@ export function PatternsBody() {
         </View>
       )}
     </View>
+  )
+}
+
+// The latest shots' 68% width beside all of them, as two nested rings
+// (#1651): the dotted one is all of them, as on the chart.
+function SpreadPair({ now, was }: { now: number; was: number }) {
+  const big = Math.max(now, was, 1)
+  const ring = (w: number) => ({ rx: (w / big) * 12, ry: (w / big) * 8 })
+  return (
+    <Svg width={26} height={18} style={{ marginTop: 1 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Ellipse cx={13} cy={9} {...ring(was)} fill="none" stroke={P.inkDim} strokeWidth={1} strokeDasharray="1,2" />
+      <Ellipse cx={13} cy={9} {...ring(now)} fill="none" stroke={P.ink} strokeWidth={1.3} />
+    </Svg>
   )
 }
