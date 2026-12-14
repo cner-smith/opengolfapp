@@ -63,6 +63,7 @@ export function CourseSearch({
   // it — search never asks. Not used to place a new course: past-round entry
   // happens anywhere.
   const [knownPos, setKnownPos] = useState<{ lat: number; lng: number } | null>(null)
+  const [knownAllowed, setKnownAllowed] = useState(false)
   useEffect(() => {
     if (requestGps || typeof navigator === 'undefined' || !navigator.permissions) return
     let live = true
@@ -70,6 +71,7 @@ export function CourseSearch({
       .query({ name: 'geolocation' })
       .then((s) => {
         if (s.state !== 'granted') return
+        if (live) setKnownAllowed(true)
         navigator.geolocation.getCurrentPosition(
           (pos) => live && setKnownPos({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
           () => {},
@@ -82,6 +84,9 @@ export function CourseSearch({
     }
   }, [requestGps])
   const near = gps.status === 'ok' ? { lat: gps.lat!, lng: gps.lng! } : knownPos
+  // Allowed but no fix yet: Near you says it's finding them, not 'allow
+  // location' (#1807).
+  const locating = knownAllowed || gps.status === 'pending'
   const search = useCourseSearch(query, near)
   const importApi = useImportApiCourse()
 
@@ -202,6 +207,7 @@ export function CourseSearch({
       {showNearby && query.trim().length === 0 && !creatingManual && (
         <NearYou
           near={near}
+          locating={locating}
           onPick={(c) => onSelect(c.id, c.name)}
           row={(c, i) => {
             const line = courseResultLine(c, near, unit)
@@ -405,18 +411,29 @@ function SearchGroup({
 }
 
 // The empty search box (#1665): up to 3 courses near the player, the closest
-// under a mile with 'Play here →'. Without a position, one line saying how.
+// under a mile with 'Play here →'. Without a position, one line saying how,
+// or, with location allowed, that the first fix is on its way (#1807).
 const PLAY_HERE_YARDS = 1760
 function NearYou({
   near,
+  locating,
   onPick,
   row,
 }: {
   near: { lat: number; lng: number } | null
+  locating: boolean
   onPick: (c: CourseRow) => void
   row: (c: CourseRow, i: number) => React.ReactNode
 }) {
   const [rows, setRows] = useState<CourseRow[]>([])
+  const [noFix, setNoFix] = useState(false)
+  const hasPos = near != null
+  useEffect(() => {
+    setNoFix(false)
+    if (!locating || hasPos) return
+    const t = setTimeout(() => setNoFix(true), 15_000)
+    return () => clearTimeout(t)
+  }, [locating, hasPos])
   const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
   const [failed, setFailed] = useState<unknown>(null)
   useEffect(() => {
@@ -438,7 +455,11 @@ function NearYou({
   if (!near) {
     return (
       <p className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
-        Type a course name, or allow location to see courses near you.
+        {!locating
+          ? 'Type a course name, or allow location to see courses near you.'
+          : noFix
+            ? 'No location fix yet. Type a course name instead.'
+            : 'Finding courses near you…'}
       </p>
     )
   }
