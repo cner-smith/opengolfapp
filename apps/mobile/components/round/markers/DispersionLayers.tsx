@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import Mapbox from '@rnmapbox/maps'
 import { useReducedMotion } from 'react-native-reanimated'
-import { coneRingGeoJSON, scatterGeoJSON, type AimRelativeDispersion } from '@oga/core'
+import { RING_MIN_SHOTS, coneRingGeoJSON, scatterGeoJSON, type AimRelativeDispersion } from '@oga/core'
 import type { LatLng } from '../HoleMap.types'
 import { P } from '../../paper/tokens'
 
-// The ring and bias line need this many shots to mean anything (§8).
-export const RING_MIN_SHOTS = 10
 const MAX_DOTS = 40
 // Draw-in (§15): the ring draws in 280 ms; dots fade in 3 batches of 120 ms,
 // inner → outer; the bias line and mean dot follow at 280 ms.

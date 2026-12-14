@@ -15,6 +15,7 @@ import {
   practiceCategory,
   readQuality,
   recordedNote,
+  ringSpread,
   shortDate,
   shotParts,
   shotWords,
@@ -169,6 +170,20 @@ describe('distance words', () => {
     expect(wholeDistance(-4.6, 'yards')).toBe(5)
     expect(distanceText(10, 'meters')).toBe('9 m')
     expect(distanceText(-12.4, 'yards')).toBe('12 yd')
+  })
+})
+
+describe('ringSpread', () => {
+  const d = (sampleSize: number) => ({
+    alongMean: 0, perpMean: 0, along68: 19.6, along95: 30, perp68: 38.4, perp95: 60, points: [], sampleSize,
+  })
+  it('the 68% ring\'s half-width and half-length, whole units', () => {
+    expect(ringSpread(d(10), 'yards')).toBe('±38 wide · ±20 long')
+    expect(ringSpread(d(12), 'meters')).toBe('±35 wide · ±18 long')
+  })
+  it('none below the ring\'s ten shots, or with no pattern', () => {
+    expect(ringSpread(d(9), 'yards')).toBeNull()
+    expect(ringSpread(null, 'yards')).toBeNull()
   })
 })
 

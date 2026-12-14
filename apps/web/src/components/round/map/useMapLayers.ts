@@ -14,6 +14,9 @@ import {
   haversineYards,
   scatterGeoJSON,
   holeTeeBox,
+  coneRingGeoJSON,
+  ringSpread,
+  type AimRelativeDispersion,
 } from '@oga/core'
 import { useUnits } from '../../../hooks/useUnits'
 import type { ExistingShot, PlacedPoint } from '../RoundMap'
@@ -40,6 +43,7 @@ import {
   upsertDashedLines,
   upsertDottedLine,
   upsertLine,
+  upsertPatternRing,
   upsertScatter,
 } from './lineHelpers'
 
@@ -47,7 +51,7 @@ import {
 // local so this map hook doesn't import a page-level hook type. Structurally
 // compatible with useClubDispersion's ClubDispersion.
 export type ClubPick = {
-  dispersion: { points: { alongYards: number; perpYards: number }[] }
+  dispersion: AimRelativeDispersion
 }
 
 interface UseMapLayersInput {
@@ -104,6 +108,22 @@ const AIM_COLOR = '#FBF8F1'
 // start→aim line.
 type AimSeg = { start: [number, number]; aim: [number, number]; id?: string }
 
+// The ring, the aim→mean bias line and the mean dot for one aimed shot; [] when
+// the ring has no shape (ball on the aim).
+function patternRingFeatures(seg: AimSeg, d: AimRelativeDispersion): GeoJSON.Feature[] {
+  const ball = { lat: seg.start[1], lng: seg.start[0] }
+  const aim = { lat: seg.aim[1], lng: seg.aim[0] }
+  const ring = coneRingGeoJSON(ball, aim, d.along68, d.perp68, { alongMeanYards: d.alongMean, perpMeanYards: d.perpMean })
+  const mean = scatterGeoJSON(ball, aim, [{ alongYards: d.alongMean, perpYards: d.perpMean }]).features[0]
+  if (!ring || !mean) return []
+  const bias: GeoJSON.Feature = {
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'LineString', coordinates: [seg.aim, mean.geometry.coordinates] },
+  }
+  return [ring, bias, mean]
+}
+
 export function useMapLayers({
   mapRef,
   userPlacedRef,
@@ -127,7 +147,7 @@ export function useMapLayers({
   selectedShotId,
   onSelectShot,
 }: UseMapLayersInput): void {
-  const { toDisplay, toDisplayFt } = useUnits()
+  const { unit, toDisplay, toDisplayFt } = useUnits()
   const markerRefs = useRef<mapboxgl.Marker[]>([])
   const calloutRef = useRef<HTMLElement | null>(null)
   // Re-fans the saved shots' plates for the current zoom/rotation (#1215).
@@ -559,6 +579,8 @@ export function useMapLayers({
     // aim-relative around the active aim. Sparse clubs resolve to null → no
     // dots (silent). Always upserted so toggling off / switching shots clears.
     let dotCoords: [number, number][] = []
+    let ringFeatures: GeoJSON.Feature[] = []
+    let spread: string | null = null
     if (dotsVisible && activeSeg) {
       const ballToPin =
         effectivePin != null
@@ -577,8 +599,22 @@ export function useMapLayers({
           club.dispersion.points,
         ).features.map((f) => f.geometry.coordinates)
       }
+      // The 68% ring on the mean, the aim→mean bias line and the mean dot
+      // (mobile DispersionLayers); its spread rides on the aim tag.
+      spread = ringSpread(club?.dispersion ?? null, unit)
+      if (club && spread) {
+        ringFeatures = patternRingFeatures(activeSeg, club.dispersion)
+        if (ringFeatures.length === 0) spread = null
+      }
     }
     upsertScatter(map, 'aim-dots', dotCoords, AIM_COLOR)
+    upsertPatternRing(map, 'aim-ring', ringFeatures, AIM_COLOR)
+    // With the ring up the arc steps back to a hairline (mobile AimOverlay dimArc).
+    const ringUp = ringFeatures.length > 0
+    if (map.getLayer('aim-arc-band')) {
+      map.setPaintProperty('aim-arc-band', 'line-opacity', ringUp ? 0 : 0.18)
+      map.setPaintProperty('aim-arc-core', 'line-opacity', ringUp ? 0.5 : 0.9)
+    }
 
     // Non-active segments stay on their original source so switching flow
     // (placed ↔ saved) clears the other source cleanly. The active seg is
@@ -633,7 +669,7 @@ export function useMapLayers({
         ]
         markerRefs.current.push(
           new mapboxgl.Marker({
-            element: makeDistancePill(toDisplay(toAim), { sublabel: 'to aim' }),
+            element: makeDistancePill(toDisplay(toAim), { sublabel: 'to aim', spread }),
           })
             .setLngLat(mid)
             .addTo(map),
@@ -680,6 +716,7 @@ export function useMapLayers({
     effectiveTee,
     dotsVisible,
     selectClub,
+    unit,
     toDisplay,
     toDisplayFt,
   ])
