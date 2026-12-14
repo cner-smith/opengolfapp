@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -19,6 +19,7 @@ import {
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { TYPE } from '../../../lib/typography'
+import { haptic } from '../../../lib/haptics'
 import { HardShadow, Key, KeyText } from '../../paper/Paper'
 import { GolfMark, PencilTick } from '../../paper/GolfMark'
 import { Icon } from '../../paper/icons'
@@ -55,6 +56,7 @@ export function RoundScorecardTab({
   onCommit,
   onOpenShots,
   banner,
+  sgUpdatedAt,
   children,
 }: {
   round: RoundRow
@@ -77,6 +79,8 @@ export function RoundScorecardTab({
   onOpenShots: (hole: HoleRow) => void
   /** Under the totals: the greens to fix (#1504). */
   banner?: ReactNode
+  /** Bumped when strokes gained is updated: back to the top to watch it move (#1703). */
+  sgUpdatedAt: number
   /** Tee selector + Save SG + Delete, below the card. */
   children: ReactNode
 }) {
@@ -88,9 +92,17 @@ export function RoundScorecardTab({
     if (score > 0) scored.push({ number: h.number, score, par: resolvedHoleByNumber.get(h.number)?.par ?? h.par })
   }
   const bestWorst = roundBestWorst(scored)
+  // Strokes gained updated: scroll up so the figures are seen moving from the
+  // old values to the new (#1703). Reduce Motion: a jump.
+  const reduce = useReducedMotion()
+  const scroll = useRef<ScrollView>(null)
+  useEffect(() => {
+    if (sgUpdatedAt) scroll.current?.scrollTo({ y: 0, animated: !reduce })
+  }, [sgUpdatedAt, reduce])
+  const sgTotal = useCountUp(round.sg_total, { duration: 420, onceKey: `round-${round.id}-sg_total` })
 
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 40 + insets.bottom }}>
+    <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 40 + insets.bottom }}>
       {/* Totals: the score at hero size, to-par beside it, SG on the right. */}
       <CoachTarget id="past.totals">
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginBottom: 18 }}>
@@ -117,7 +129,7 @@ export function RoundScorecardTab({
               },
             ]}
           >
-            {round.sg_total == null ? '—' : sg(round.sg_total)}
+            {round.sg_total == null || sgTotal == null ? '—' : sg(sgTotal)}
           </Text>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 12, lineHeight: 15, color: P.ink, textAlign: 'right' }]}>
             strokes gained{handicap != null ? `\nvs a ${formatHandicapIndex(handicap)} handicap` : ''}
@@ -139,7 +151,7 @@ export function RoundScorecardTab({
         </Text>
       )}
 
-      <SGBars round={round} />
+      <SGBars round={round} updatedAt={sgUpdatedAt} />
       </CoachTarget>
 
       {banner}
@@ -173,14 +185,17 @@ const SG_ROWS = [
 // value, the figure in Fraunces italic in the bar's colour. The first view of
 // the round this session grows each bar out of the tick as its figure counts
 // up from 0.00, 60 ms down the rows. Reduce Motion: all there, a 150 ms fade.
-function SGBars({ round }: { round: RoundRow }) {
+function SGBars({ round, updatedAt }: { round: RoundRow; updatedAt: number }) {
   const values = SG_ROWS.map((r) => round[r.key])
   const max = Math.max(1, ...values.map((v) => Math.abs(v ?? 0)))
   const reduce = useReducedMotion()
   const fade = useSharedValue(reduce ? 0 : 1)
+  // Under Reduce Motion the new figures swap in with the same fade.
   useEffect(() => {
-    if (reduce) fade.value = withTiming(1, { duration: 150 })
-  }, [reduce, fade])
+    if (!reduce) return
+    fade.value = 0
+    fade.value = withTiming(1, { duration: 150 })
+  }, [reduce, fade, updatedAt])
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }))
   return (
     <Animated.View style={[{ borderTopWidth: 1, borderColor: P.ink }, fadeStyle]}>
@@ -217,6 +232,59 @@ function SGBarRow({ label, value, max, delay, onceKey }: { label: string; value:
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { minWidth: 54, textAlign: 'right', fontSize: 17, color, fontVariant: ['tabular-nums'] }]}>
         {value == null || shown == null ? '—' : sg(shown)}
       </Text>
+    </View>
+  )
+}
+
+// What changed since strokes gained was worked out (#1703). SG reads only the
+// shots (core computeRoundSG), so a shot edit makes it stale; a score or putts
+// edit leaves it standing and moves only the round's totals.
+export type SGStale = 'shots' | 'scores' | null
+const STALE_LINE = {
+  shots: 'Shots changed. Strokes gained is from before.',
+  scores: 'Scores changed. Strokes gained comes from your shots, so it still stands. Update to refresh the totals and differential.',
+} as const
+
+// The card's one forest key: the line on what is out of date, then the key.
+// Updated, its face shows a pencil tick and "Updated" for 1.2 s.
+export function UpdateSGKey({
+  busy,
+  stale,
+  updatedAt,
+  onPress,
+}: {
+  busy: boolean
+  stale: SGStale
+  updatedAt: number
+  onPress: () => void
+}) {
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!updatedAt) return
+    haptic('success')
+    setDone(true)
+    const t = setTimeout(() => setDone(false), 1200)
+    return () => clearTimeout(t)
+  }, [updatedAt])
+  return (
+    <View style={{ marginTop: 28 }}>
+      {stale && (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, lineHeight: 18, color: P.ink, marginBottom: 10 }]}>
+          {STALE_LINE[stale]}
+        </Text>
+      )}
+      <Key
+        accessibilityLabel={done ? 'Strokes gained updated' : 'Update strokes gained'}
+        tone="primary"
+        onPress={onPress}
+        disabled={busy}
+        faceStyle={{ minHeight: 50, paddingHorizontal: 12, flexDirection: 'row', gap: 4 }}
+      >
+        {done && <PencilTick seed={7} ink={P.raised} />}
+        <KeyText tone="primary" bold size={16} disabled={busy}>
+          {busy ? 'Updating…' : done ? 'Updated' : 'Update strokes gained'}
+        </KeyText>
+      </Key>
     </View>
   )
 }
