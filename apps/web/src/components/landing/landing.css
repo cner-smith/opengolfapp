@@ -419,15 +419,11 @@
   padding: 16px 18px 14px;
 }
 .lb-demo-wait {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* The chart's opening height (7-iron, around the aim) at this width, so
-     the lazy load doesn't move anything below it. */
-  min-height: 915px;
-  font-family: 'Epilogue', sans-serif;
-  font-size: 13px;
-  color: #5c6356;
+  /* The demo's opening height (7-iron, around the aim) at this width, so the
+     lazy load doesn't move anything below it, and its chart's frame drawn
+     where the chart will be (LandingPage DemoFrame, #1739). */
+  min-height: 978px;
+  padding-top: 210px;
 }
 .lb-demo-foot {
   padding: 10px 18px 12px;
@@ -452,7 +448,8 @@
     margin-top: 32px;
   }
   .lb-demo-wait {
-    min-height: 961px;
+    min-height: 1060px;
+    padding-top: 210px;
   }
   .lb-key {
     order: 1;
@@ -482,7 +479,8 @@
     display: none;
   }
   .lb-demo-wait {
-    min-height: 787px;
+    min-height: 943px;
+    padding-top: 281px;
   }
   .lb-demo-foot {
     padding-left: 12px;
