@@ -83,11 +83,11 @@ export function GolfMark({
 // Drawn at 1.4× so its weight matches the golf marks beside it.
 const TICK = 24
 const TICK_VIEW = TICK / 1.4
-export function PencilTick({ seed }: { seed: number }) {
+export function PencilTick({ seed, ink = GRAPHITE }: { seed: number; ink?: string }) {
   const d = useMemo(() => marksPath(pencilTick(seed), 1e9), [seed])
   return (
     <Svg width={TICK} height={TICK} viewBox={`${-TICK_VIEW / 2} ${-TICK_VIEW / 2} ${TICK_VIEW} ${TICK_VIEW}`}>
-      <Path d={d} fill={GRAPHITE} opacity={0.9} />
+      <Path d={d} fill={ink} opacity={0.9} />
     </Svg>
   )
 }

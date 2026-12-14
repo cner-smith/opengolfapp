@@ -5,12 +5,22 @@ import { captureRef } from 'react-native-view-shot'
 import * as Sharing from 'expo-sharing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, {
+  Easing,
+  cancelAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
 import { haptic } from '../../../lib/haptics'
 import type { ShareCardModel } from '@oga/core'
 import { TYPE } from '../../../lib/typography'
 import { Key, KeyText, PaperSurface, Rocker } from '../../paper/Paper'
 import { Icon } from '../../paper/icons'
+import { PencilTick } from '../../paper/GolfMark'
 import { FONT_CAP, P, R } from '../../paper/tokens'
 import { PressableTouch } from '../../ui/PressableTouch'
 import { useSwipeToDismiss } from '../../ui/useSwipeToDismiss'
@@ -71,6 +81,15 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
   const [tone, setTone] = useState<ShareTone>(DEFAULT.tone)
   const [pageW, setPageW] = useState(0)
   const [sharing, setSharing] = useState(false)
+  // PST-15: the capture itself (the preview's print sheen), then 'Shared' on
+  // the key for 1.2 s once the share sheet returns.
+  const [rendering, setRendering] = useState(false)
+  const [shared, setShared] = useState(false)
+  useEffect(() => {
+    if (!shared) return
+    const t = setTimeout(() => setShared(false), 1200)
+    return () => clearTimeout(t)
+  }, [shared])
   // Share waits for the remembered choice, or it could capture the default.
   const [loaded, setLoaded] = useState(false)
   const scroller = useRef<ScrollView>(null)
@@ -146,7 +165,10 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
 
   async function share() {
     if (sharing || !loaded || !captureTarget.current) return
+    haptic('confirm')
+    setShared(false)
     setSharing(true)
+    setRendering(true)
     try {
       const k = Platform.OS === 'ios' ? PixelRatio.get() : 1
       const uri = await captureRef(captureTarget, {
@@ -155,13 +177,16 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
         result: 'tmpfile',
         width: OUT_W / k,
         height: (OUT_W * CARD_H) / CARD_W / k,
-      })
+      }).finally(() => setRendering(false))
       if (!(await Sharing.isAvailableAsync())) {
         Alert.alert('Sharing unavailable', 'This device cannot share files.')
         return
       }
+      // Resolves when the sheet closes, sent or not (expo-sharing 14: iOS
+      // completionWithItemsHandler, Android onActivityResult); neither says which.
       await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share round' })
       saveChoice(current.id, tone)
+      setShared(true)
     } catch (err) {
       // console.error is what reaches logcat on a device build.
       // eslint-disable-next-line no-console
@@ -256,6 +281,7 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
                             <Preview model={model} tone={tone} />
                           )}
                         </View>
+                        {id === current.id && <PrintSheen on={rendering} height={CARD_H * scale} />}
                       </View>
                     </View>
                   ))}
@@ -326,16 +352,23 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
             />
 
             <Key
-              accessibilityLabel="Share"
+              accessibilityLabel={shared ? 'Shared' : 'Share'}
               tone="primary"
+              pressHaptic={false}
               onPress={share}
               disabled={sharing || !loaded}
               style={{ marginTop: 14 }}
               faceStyle={{ minHeight: 50, paddingHorizontal: 12, flexDirection: 'row', gap: 8 }}
             >
-              <Icon.share size={18} color={sharing || !loaded ? P.ink35 : P.raised} />
+              {shared ? (
+                <View style={{ width: 18, height: 18, alignItems: 'center', justifyContent: 'center' }}>
+                  <PencilTick seed={7} ink={P.raised} />
+                </View>
+              ) : (
+                <Icon.share size={18} color={sharing || !loaded ? P.ink35 : P.raised} />
+              )}
               <KeyText tone="primary" bold size={16} disabled={sharing || !loaded}>
-                {sharing ? 'Rendering…' : 'Share'}
+                {sharing ? 'Rendering…' : shared ? 'Shared' : 'Share'}
               </KeyText>
             </Key>
           </PaperSurface>
@@ -372,5 +405,29 @@ function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, to
         </Animated.View>
       )}
     </>
+  )
+}
+
+// The preview 'prints' while the PNG renders (PST-15): a 1 dp paper-white
+// line sweeps top to bottom, 240 ms a pass. None under Reduce Motion.
+function PrintSheen({ on, height }: { on: boolean; height: number }) {
+  const reduce = useReducedMotion()
+  const y = useSharedValue(0)
+  useEffect(() => {
+    if (!on || reduce) return
+    y.value = 0
+    y.value = withRepeat(withTiming(1, { duration: 240, easing: Easing.linear }), -1, false)
+    return () => {
+      cancelAnimation(y)
+      y.value = 0
+    }
+  }, [on, reduce, y])
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * height }] }))
+  if (!on || reduce) return null
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: P.raised }, style]}
+    />
   )
 }
