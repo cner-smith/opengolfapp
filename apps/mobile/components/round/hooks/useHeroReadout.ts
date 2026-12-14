@@ -17,8 +17,6 @@ export function useHeroReadout({
   editMode,
   selected,
   puttingLive,
-  holeNumber,
-  shotNumber,
 }: {
   userId: string | undefined
   heroBall: LatLng | null
@@ -31,9 +29,6 @@ export function useHeroReadout({
   selected: { lie_type: string | null; putt_distance_ft?: number | null } | undefined
   /** Live capture: the round is on the green. */
   puttingLive: boolean
-  holeNumber: number
-  /** The live shot the player stands at, or the picked shot in played-hole mode. */
-  shotNumber: number
 }) {
   const ballToPinYards = useMemo(() => {
     if (!heroBall || !pin) return null
@@ -87,8 +82,5 @@ export function useHeroReadout({
     const [value = '', u = ''] = text.split(' ')
     return { value, unit: u }
   }, [hero, unit, toDisplay])
-  // LIV-08: the hero rolls over only on a discrete event (a Mark moves the
-  // shot on, a hole change, a picked shot), never on GPS jitter.
-  const heroRollKey = `${holeNumber}:${shotNumber}`
-  return { ballToPinYards, puttDistanceFt, hero, heroDistance, heroRollKey }
+  return { ballToPinYards, puttDistanceFt, hero, heroDistance }
 }

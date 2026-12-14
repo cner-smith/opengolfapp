@@ -50,10 +50,25 @@ export function RollSwap({
     setLeaving({ node: lastNode.current, n: turns.current })
     pIn.value = 0
     pOut.value = 0
-    pIn.value = withTiming(1, { duration: reduce ? 120 : inMs, easing: Easing.out(Easing.cubic) })
-    pOut.value = withTiming(1, { duration: reduce ? 120 : outMs, easing: Easing.out(Easing.cubic) }, (done) => {
-      if (done) runOnJS(setLeaving)(null)
+    // Held at the start pose for two frames, then run. The key usually changes
+    // with a hole change or a Mark, whose commit also adds and removes map
+    // layers and MarkerViews; on Android rnmapbox does that style work on the
+    // main thread, the thread Reanimated animates on, so a turn started in
+    // the same frame stalled at its start and then snapped to its end. A JS
+    // frame callback only fires once the main thread has drawn a frame.
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        pIn.value = withTiming(1, { duration: reduce ? 120 : inMs, easing: Easing.out(Easing.cubic) })
+        pOut.value = withTiming(1, { duration: reduce ? 120 : outMs, easing: Easing.out(Easing.cubic) }, (done) => {
+          if (done) runOnJS(setLeaving)(null)
+        })
+      })
     })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
     // A turn happens on the key alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [swapKey])
