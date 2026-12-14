@@ -232,7 +232,7 @@ export function StatsBody() {
                   </Pressable>
                 )}
               </View>
-              <TrendChart rounds={wholeRounds} focus={focus} width={screenWidth - 36} />
+              <TrendChart rounds={wholeRounds} focus={focus} width={screenWidth - 36} revealKey={n} />
               {stats && (
                 <>
                   <SubHead style={{ marginTop: 22 }}>Approach by distance</SubHead>

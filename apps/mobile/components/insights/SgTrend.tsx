@@ -220,7 +220,18 @@ const courseName = (r: DetailedRound) => (r as { courses?: { name: string | null
 // faint. Hold and drag (or tap) to read a round: an ink rule snaps to the
 // nearest round with a tick, and a paper plate gives its date, course and the
 // four values; tapping the plate opens the round (#1635).
-export function TrendChart({ rounds, focus, width }: { rounds: DetailedRound[]; focus: SeriesKey | null; width: number }) {
+export function TrendChart({
+  rounds,
+  focus,
+  width,
+  revealKey,
+}: {
+  rounds: DetailedRound[]
+  focus: SeriesKey | null
+  width: number
+  /** The rounds window: the lines ink on again when it changes. */
+  revealKey: number
+}) {
   const router = useRouter()
   const reduce = useReducedMotion()
   const points = useMemo(() => sgTrend(rounds), [rounds])
@@ -284,6 +295,24 @@ export function TrendChart({ rounds, focus, width }: { rounds: DetailedRound[]; 
   )
   const ruleStyle = useAnimatedStyle(() => ({ transform: [{ translateX: ruleX.value }] }))
 
+  // The lines ink on left to right, once per mount and per window (#1636): a
+  // clip whose width runs across the plot, like a pen crossing the page. A
+  // clip keeps the dashes whole, where a dash offset would not; the grid and
+  // zero line stay put. Reduce Motion: no clip, a 150 ms fade.
+  const clipW = useSharedValue(reduce ? width : PAD.left)
+  const fade = useSharedValue(1)
+  useEffect(() => {
+    if (reduce) {
+      clipW.value = width
+      fade.value = 0
+      fade.value = withTiming(1, { duration: 150 })
+      return
+    }
+    clipW.value = PAD.left
+    clipW.value = withTiming(width, { duration: 700, easing: Easing.out(Easing.cubic) })
+  }, [revealKey, reduce, width, clipW, fade])
+  const clipStyle = useAnimatedStyle(() => ({ width: clipW.value, opacity: fade.value }))
+
   const p = sel == null ? null : points[sel]
   const plateLeft = sel != null && px(xs[sel]!) > PAD.left + plotW / 2 ? PAD.left + 4 : width - PAD.right - PLATE_W - 4
 
@@ -321,7 +350,8 @@ export function TrendChart({ rounds, focus, width }: { rounds: DetailedRound[]; 
               </>
             )}
           </Svg>
-          <Svg width={width} height={CHART_HEIGHT} style={{ position: 'absolute' }}>
+          <Animated.View style={[{ position: 'absolute', left: 0, top: 0, height: CHART_HEIGHT, overflow: 'hidden' }, clipStyle]}>
+          <Svg width={width} height={CHART_HEIGHT}>
             {series.map((s) => {
               if (s.data.length < 2) return null
               const lead = focus === s.key
@@ -350,6 +380,7 @@ export function TrendChart({ rounds, focus, width }: { rounds: DetailedRound[]; 
               )
             })}
           </Svg>
+          </Animated.View>
           {sel != null && (
             <Animated.View
               pointerEvents="none"
