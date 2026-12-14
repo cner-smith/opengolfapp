@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, ScrollView, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
+import { Alert, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -29,6 +29,7 @@ import { FONT_CAP, P } from '../../components/paper/tokens'
 import { openWebImport } from '../../lib/webLinks'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../../components/ui/PressableTouch'
+import { useShake } from '../../components/ui/useShake'
 
 const SKILL_LABEL: Record<SkillLevel, string> = {
   beginner: 'Just starting out',
@@ -88,15 +89,34 @@ export default function MobileOnboarding() {
     })
   }
 
+  // ONB-13: no Alert for a missing answer. The keys wait for skill and goal;
+  // a tap on them then scrolls to the first unanswered question, shakes its
+  // row and fires the penalty haptic. A handicap that won't save says so
+  // under the field.
+  const scrollRef = useRef<ScrollView>(null)
+  const sectionY = useRef<Record<'skill' | 'handicap' | 'goal', number>>({ skill: 0, handicap: 0, goal: 0 })
+  const skillShake = useShake()
+  const goalShake = useShake()
+  const handicapShake = useShake()
+  const reduceMotion = useReducedMotion()
+  const [handicapError, setHandicapError] = useState<string | null>(null)
+  const ready = skill != null && goal != null
+  function nudge(to: 'skill' | 'handicap' | 'goal') {
+    haptic('penalty')
+    scrollRef.current?.scrollTo({ y: Math.max(0, sectionY.current[to] - 12), animated: !reduceMotion })
+    ;({ skill: skillShake, handicap: handicapShake, goal: goalShake })[to].shake()
+  }
+  function nudgeUnanswered() {
+    nudge(!skill ? 'skill' : 'goal')
+  }
+
   async function save(opts: { seedBag: boolean } = { seedBag: true }) {
     if (!user) return
-    if (!skill || !goal) {
-      Alert.alert('Pick a skill level and a goal first')
-      return
-    }
+    if (!skill || !goal) return nudgeUnanswered()
     const handicapField = readHandicapIndexField({ text: handicap, plus: plusToggle.plus })
     if ('error' in handicapField) {
-      Alert.alert(handicapField.error)
+      setHandicapError(handicapField.error)
+      nudge('handicap')
       return
     }
     setSaving(true)
@@ -185,6 +205,7 @@ export default function MobileOnboarding() {
     // status bar. Bottom inset clears the 3-button nav bar.
     <PaperSurface style={{ flex: 1, paddingTop: insets.top }}>
     <ScrollView
+      ref={scrollRef}
       style={{ flex: 1 }}
       contentContainerStyle={{ padding: 16, paddingTop: 14, paddingBottom: insets.bottom + 32 }}
       keyboardShouldPersistTaps="handled"
@@ -193,14 +214,14 @@ export default function MobileOnboarding() {
         Welcome to OGA
       </Text>
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 28, lineHeight: 34, marginBottom: 4 }]}>
-        Three quick questions
+        Three quick questions, then your bag.
       </Text>
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 18, marginBottom: 22 }]}>
         Calibrates strokes-gained baselines. You can edit these in Profile later.
       </Text>
 
-      <Field label="Skill level">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <Field label="Skill level" onY={(y) => (sectionY.current.skill = y)}>
+        <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, skillShake.style]}>
           {SKILL_LEVELS.map((s) => (
             <Chip
               key={s}
@@ -209,24 +230,33 @@ export default function MobileOnboarding() {
               onPress={() => pickSkill(s)}
             />
           ))}
-        </View>
+        </Animated.View>
       </Field>
 
-      <Field label="Handicap index">
+      <Field label="Handicap index" onY={(y) => (sectionY.current.handicap = y)}>
+        <Animated.View style={handicapShake.style}>
         <HandicapStepper
           text={handicap}
           plus={plusToggle.plus}
           onStep={(delta) => {
             setHandicapTouched(true)
+            setHandicapError(null)
             setHandicap((t) => stepHandicapText({ text: t, plus: plusToggle.plus }, delta))
           }}
           onType={(v) => {
             setHandicapTouched(true)
+            setHandicapError(null)
             const typed = typedHandicapSign(v)
             setHandicap(typed.text)
             if (typed.plus) stepPlus('on')
           }}
         />
+        </Animated.View>
+        {handicapError && (
+          <Text maxFontSizeMultiplier={FONT_CAP} accessibilityLiveRegion="polite" style={[TYPE.body, { color: P.neg, fontSize: 13, marginTop: 8 }]}>
+            {handicapError}
+          </Text>
+        )}
         <View style={{ flexDirection: 'row', marginTop: 12 }}>
           <Chip
             label="Plus handicap"
@@ -256,8 +286,8 @@ export default function MobileOnboarding() {
         ) : null}
       </Field>
 
-      <Field label="Goal">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <Field label="Goal" onY={(y) => (sectionY.current.goal = y)}>
+        <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, goalShake.style]}>
           {GOALS.map((g) => (
             <Chip
               key={g}
@@ -266,7 +296,7 @@ export default function MobileOnboarding() {
               onPress={() => setGoal(g)}
             />
           ))}
-        </View>
+        </Animated.View>
       </Field>
 
       <View style={{ marginTop: 4, marginBottom: 18 }}>
@@ -290,38 +320,47 @@ export default function MobileOnboarding() {
         </Text>
       </View>
 
-      <Key
-        tone="primary"
-        accessibilityLabel="Start tracking"
-        onPress={() => save({ seedBag: true })}
-        disabled={saving || plusToggle.asking}
-        style={{ marginTop: 8 }}
-        faceStyle={{ minHeight: 50 }}
-      >
-        <KeyText tone="primary" bold size={15} disabled={saving || plusToggle.asking}>
-          {saving ? 'Saving…' : 'Start tracking'}
-        </KeyText>
-      </Key>
+      {/* A tap on a key still down for a missing answer lands here (a
+          disabled Pressable doesn't take the touch) and shows the way. */}
+      <Pressable accessible={false} disabled={ready || saving} onPress={nudgeUnanswered} style={{ marginTop: 8 }}>
+        <Key
+          tone="primary"
+          accessibilityLabel="Start tracking"
+          onPress={() => save({ seedBag: true })}
+          disabled={!ready || saving || plusToggle.asking}
+          faceStyle={{ minHeight: 50 }}
+        >
+          <KeyText tone="primary" bold size={15} disabled={!ready || saving || plusToggle.asking}>
+            {saving ? 'Saving…' : 'Start tracking'}
+          </KeyText>
+        </Key>
+      </Pressable>
+      {!ready && (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 8 }]}>
+          Pick a skill level and a goal.
+        </Text>
+      )}
 
-      <Key
-        accessibilityLabel="Set up bag later"
-        onPress={() => save({ seedBag: false })}
-        disabled={saving || plusToggle.asking}
-        style={{ marginTop: 12 }}
-        faceStyle={{ minHeight: 46 }}
-      >
-        <KeyText size={14} disabled={saving || plusToggle.asking}>
-          Set up later →
-        </KeyText>
-      </Key>
+      <Pressable accessible={false} disabled={ready || saving} onPress={nudgeUnanswered} style={{ marginTop: 12 }}>
+        <Key
+          accessibilityLabel="Set up bag later"
+          onPress={() => save({ seedBag: false })}
+          disabled={!ready || saving || plusToggle.asking}
+          faceStyle={{ minHeight: 46 }}
+        >
+          <KeyText size={14} disabled={!ready || saving || plusToggle.asking}>
+            Set up later →
+          </KeyText>
+        </Key>
+      </Pressable>
     </ScrollView>
     </PaperSurface>
   )
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, onY, children }: { label: string; onY: (y: number) => void; children: React.ReactNode }) {
   return (
-    <View style={{ marginBottom: 18 }}>
+    <View style={{ marginBottom: 18 }} onLayout={(e) => onY(e.nativeEvent.layout.y)}>
       <SectionHead title={label} />
       {children}
     </View>
