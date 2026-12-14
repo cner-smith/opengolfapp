@@ -543,7 +543,7 @@ function FindingLede({ text }: { text: string }) {
         {figure}
         {m[3]}
       </Text>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} importantForAccessibility="no-hide-descendants">
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <Text
           maxFontSizeMultiplier={FONT_CAP}
           style={style}
