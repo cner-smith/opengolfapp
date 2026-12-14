@@ -212,6 +212,15 @@ function NewRoundScreen() {
     }
   }, [])
   const near = gps.status === 'ok' ? { lat: gps.lat!, lng: gps.lng! } : knownPos
+  // Allowed but no fix yet: Near you says it's finding them, not 'allow
+  // location' (#1807). Live mode's own request counts while it's pending.
+  const [locAllowed, setLocAllowed] = useState(false)
+  useEffect(() => {
+    Location.getForegroundPermissionsAsync()
+      .then((p) => setLocAllowed(p.status === 'granted'))
+      .catch(() => {})
+  }, [])
+  const locating = locAllowed || gps.status === 'pending'
   // ~1 km of rounding, so a later or jittering fix doesn't re-run the search.
   const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
 
@@ -648,7 +657,7 @@ function NewRoundScreen() {
 
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {!facility && query.trim() === '' && (
-          <NearYou near={near} disabled={busy} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
+          <NearYou near={near} locating={locating} disabled={busy} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
         )}
         {facility ? (
           <View style={{ marginBottom: 14 }}>

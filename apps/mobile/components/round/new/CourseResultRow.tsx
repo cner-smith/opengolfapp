@@ -72,17 +72,27 @@ export function CourseResultRow({
 
 // The empty search box (#1665): up to 3 courses near the phone, the closest
 // under a mile with 'Play here →'. Without a position, one line saying how to
-// get them.
+// get them, or, with location allowed, that the first fix is on its way (#1807).
 export function NearYou({
   near,
+  locating,
   disabled,
   onPick,
 }: {
   near: Pos | null
+  locating: boolean
   disabled: boolean
   onPick: (c: CourseRow) => void
 }) {
   const [rows, setRows] = useState<CourseRow[]>([])
+  const [noFix, setNoFix] = useState(false)
+  const hasPos = near != null
+  useEffect(() => {
+    setNoFix(false)
+    if (!locating || hasPos) return
+    const t = setTimeout(() => setNoFix(true), 15_000)
+    return () => clearTimeout(t)
+  }, [locating, hasPos])
   const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -105,7 +115,11 @@ export function NearYou({
   if (!near) {
     return (
       <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...TYPE.body, color: P.inkDim, fontSize: 13, paddingVertical: 6 }}>
-        Type a course name, or allow location to see courses near you.
+        {!locating
+          ? 'Type a course name, or allow location to see courses near you.'
+          : noFix
+            ? 'No location fix yet. Type a course name instead.'
+            : 'Finding courses near you…'}
       </Text>
     )
   }
