@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { AccessibilityInfo, DeviceEventEmitter, FlatList, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { isStaleEmptyRound } from '@oga/core'
+import { bestRound, isStaleEmptyRound } from '@oga/core'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { logReadError } from '../../lib/offlineCache'
@@ -92,13 +92,22 @@ export default function RoundsList() {
     [user],
   )
 
+  // The best whole round of the newest 20 carries its pencil ring (#1723).
+  const best = useMemo(() => bestRound(rounds, 20), [rounds])
+
   const renderRound = useCallback(
     ({ item: r, index }: { item: ListedRound; index: number }) => {
-      const row = <RoundRow round={r} onRequestDelete={(id, name) => setPendingDelete({ id, name })} />
+      const row = (
+        <RoundRow
+          round={r}
+          onRequestDelete={(id, name) => setPendingDelete({ id, name })}
+          bestOf={r.id === best?.id ? best.of : undefined}
+        />
+      )
       // Stagger only the first screenful; rows further down mount as they scroll in.
       return index < 8 ? <Entrance index={index}>{row}</Entrance> : row
     },
-    [],
+    [best],
   )
 
   return (

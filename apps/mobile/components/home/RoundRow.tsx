@@ -1,12 +1,14 @@
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { Link } from 'expo-router'
 import { Swipeable } from 'react-native-gesture-handler'
-import { formatPlayedDate, formatSG, partialRoundScore } from '@oga/core'
+import { formatPlayedDate, formatSG, partialRoundScore, pencilEllipse } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../ui/PressableTouch'
 import { PaperSurface } from '../paper/Paper'
+import { PencilDraw } from '../paper/PencilDraw'
 import { FONT_CAP, P } from '../paper/tokens'
 
 export interface RoundRowData {
@@ -31,7 +33,7 @@ function teeLabel(tee: string): string {
 
 // Screen-reader label: TalkBack and VoiceOver read the numbers but not what
 // they are, so each field is spelled out.
-function a11yLabel(r: RoundRowData, partial: ReturnType<typeof partialRoundScore>): string {
+function a11yLabel(r: RoundRowData, partial: ReturnType<typeof partialRoundScore>, bestOf?: number): string {
   const parts = [`Round at ${r.courses?.name ?? 'unnamed course'}`, formatPlayedDate(r.played_at)]
   if (r.tee_color) parts.push(teeLabel(r.tee_color))
   if (partial) {
@@ -39,6 +41,7 @@ function a11yLabel(r: RoundRowData, partial: ReturnType<typeof partialRoundScore
     if (partial.strokes > 0) parts.push(`${partial.strokes} strokes through ${partial.thru}`)
   } else if (r.total_score) parts.push(`scored ${r.total_score}`)
   if (r.sg_total != null) parts.push(`strokes gained ${formatSG(r.sg_total)}`)
+  if (bestOf != null) parts.push(`Your best of the last ${bestOf}`)
   return parts.join('. ') + '.'
 }
 
@@ -47,14 +50,39 @@ function a11yLabel(r: RoundRowData, partial: ReturnType<typeof partialRoundScore
 // whole shows the strokes so far with "thru N" (#1623), never a total. Delete
 // is the quiet paper word behind a swipe, and also a long-press and a
 // screen-reader action, all opening the caller's confirm.
+//
+// The best whole round of the last `bestOf` carries a pencil ring round its
+// score and says so (#1723). A `fresh` round (just arrived on Home, #1620)
+// prints in, its score inks 90 ms later, and if it is the best its ring is
+// drawn by hand with a success haptic. Reduce Motion: finished at once, the
+// haptic kept.
 export function RoundRow({
   round: r,
   onRequestDelete,
+  bestOf,
+  fresh = false,
 }: {
   round: RoundRowData
   onRequestDelete: (id: string, name: string) => void
+  bestOf?: number
+  fresh?: boolean
 }) {
   const swipe = useRef<Swipeable>(null)
+  const reduce = useReducedMotion()
+  const print = fresh && !reduce
+  const shown = useSharedValue(print ? 0 : 1)
+  const inked = useSharedValue(print ? 0 : 1)
+  useEffect(() => {
+    if (!fresh) return
+    if (bestOf != null) haptic('success')
+    if (reduce) return
+    shown.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) })
+    inked.value = withDelay(350, withTiming(1, { duration: 120 }))
+    // Once, when the round arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fresh])
+  const printStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: (1 - shown.value) * 6 }] }))
+  const inkStyle = useAnimatedStyle(() => ({ opacity: inked.value }))
   const name = r.courses?.name ?? 'Round'
   const partial = partialRoundScore(r)
   const requestDelete = () => {
@@ -89,11 +117,12 @@ export function RoundRow({
       )}
     >
       {/* Opaque paper (grain included) so the Delete stays hidden behind the row. */}
+      <Animated.View style={printStyle}>
       <PaperSurface>
         <Link href={`/(app)/round/${r.id}`} asChild>
           <PressableTouch
             onLongPress={requestDelete}
-            accessibilityLabel={a11yLabel(r, partial)}
+            accessibilityLabel={a11yLabel(r, partial, bestOf)}
             accessibilityHint="Opens round detail"
             accessibilityActions={[{ name: 'delete', label: 'Delete round' }]}
             onAccessibilityAction={(e) => {
@@ -129,9 +158,17 @@ export function RoundRow({
                   <Text style={{ color: partial.ended ? P.inkDim : P.warn }}>{` · ${partial.note}`}</Text>
                 ) : null}
               </Text>
+              {bestOf != null && (
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyItalic, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>
+                  Your best of the last {bestOf}
+                </Text>
+              )}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 14 }}>
-              <Score round={r} partial={partial} />
+              <Animated.View style={inkStyle}>
+                {bestOf != null && <BestRing id={r.id} draw={fresh} />}
+                <Score round={r} partial={partial} />
+              </Animated.View>
               {/* A partial round's SG column stays empty unless it has one. */}
               {partial && r.sg_total == null ? <View style={{ minWidth: 44 }} /> : (
                 <Text
@@ -148,6 +185,7 @@ export function RoundRow({
           </PressableTouch>
         </Link>
       </PaperSurface>
+      </Animated.View>
     </Swipeable>
   )
 }
@@ -176,5 +214,24 @@ function Score({ round: r, partial }: { round: RoundRowData; partial: ReturnType
         </Text>
       )}
     </View>
+  )
+}
+
+// Pencil ring round the best score: core pencilEllipse(22, 16), seeded by the
+// round so it stays the same; drawn over 500 ms once the score has inked.
+const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7)
+function BestRing({ id, draw }: { id: string; draw: boolean }) {
+  const marks = useMemo(() => pencilEllipse(22, 16, 500, seedOf(id)), [id])
+  return (
+    <PencilDraw
+      marks={marks}
+      width={56}
+      height={42}
+      viewBox="-28 -21 56 42"
+      play={draw}
+      delay={470}
+      duration={500}
+      style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -28, marginTop: -21 }}
+    />
   )
 }

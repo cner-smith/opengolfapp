@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native'
+import type { BestRound } from '@oga/core'
 import { useRouter } from 'expo-router'
 import { TYPE } from '../../lib/typography'
 import { SectionHead } from '../paper/Section'
@@ -10,11 +11,16 @@ export type RecentRoundRow = RoundRowData
 interface RecentRoundsListProps {
   rounds: RecentRoundRow[]
   onRequestDelete: (id: string, name: string) => void
+  best: BestRound | null
+  /** A round that arrived since Home last looked (#1620). */
+  freshId: string | null
 }
 
 export function RecentRoundsList({
   rounds,
   onRequestDelete,
+  best,
+  freshId,
 }: RecentRoundsListProps) {
   const router = useRouter()
   return (
@@ -25,7 +31,13 @@ export function RecentRoundsList({
       ) : (
         <View style={{ borderTopWidth: 1, borderColor: '#D9D2BF' }}>
           {rounds.slice(0, 5).map((r) => (
-            <RoundRow key={r.id} round={r} onRequestDelete={onRequestDelete} />
+            <RoundRow
+              key={r.id}
+              round={r}
+              onRequestDelete={onRequestDelete}
+              bestOf={r.id === best?.id ? best.of : undefined}
+              fresh={r.id === freshId}
+            />
           ))}
           {rounds.length > 5 && (
             <SeeAllLink

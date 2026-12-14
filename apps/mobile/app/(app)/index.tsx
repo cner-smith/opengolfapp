@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
-import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick, pencilUnderline } from '@oga/core'
+import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick, pencilUnderline } from '@oga/core'
 import Svg, { Path } from 'react-native-svg'
 import Animated, {
   cancelAnimation,
@@ -78,6 +78,15 @@ export default function Home() {
   // A genuinely-new user has no cache → starts true (rounds not loaded yet);
   // a returning user with cache → starts false, harmless since their
   // rounds.length === 0 is already false. Drives the intro-tour anti-race gate.
+  // Round ids Home has already shown, so one that arrives on a focus fetch
+  // (a round just ended) can print in (#1620). Null until a list is known.
+  const knownIds = useRef<Set<string> | null>(
+    (() => {
+      const cached = getCached<RecentRound[]>('home:rounds')
+      return cached ? new Set(cached.map((r) => r.id)) : null
+    })(),
+  )
+  const [freshId, setFreshId] = useState<string | null>(null)
   const [roundsLoading, setRoundsLoading] = useState(
     () => getCached<RecentRound[]>('home:rounds') == null,
   )
@@ -172,6 +181,9 @@ export default function Home() {
         if (data) {
           // Old rounds with no scored hole stay off Home (#1055).
           const kept = (data as RecentRound[]).filter((r) => !isStaleEmptyRound(r))
+          const known = knownIds.current
+          setFreshId(known ? (kept.find((r) => !known.has(r.id))?.id ?? null) : null)
+          knownIds.current = new Set(kept.map((r) => r.id))
           setRounds(kept)
           setCached('home:rounds', kept)
           writeCache(offlineKeys.homeRounds(user.id), kept)
@@ -244,6 +256,7 @@ export default function Home() {
   // counted, and a round with no SG is not a trend point.
   const summary = useMemo(() => homeSummary(rounds), [rounds])
   const wholeRounds = summary.whole
+  const best = useMemo(() => bestRound(rounds, 20), [rounds])
   // x is an ordinal over the kept rounds, so the points sit evenly spaced.
   const trend = useMemo(() => summary.trend.map((t, i) => ({ x: i + 1, y: t.sg, date: t.date })), [summary])
 
@@ -408,6 +421,8 @@ export default function Home() {
             // clears both and reads as "deleted two rounds". (#639)
             rounds={rounds.filter((r) => r.id !== activeRound?.id)}
             onRequestDelete={(id, name) => setPendingDelete({ id, name })}
+            best={best}
+            freshId={freshId}
           />}
         </Entrance>
 

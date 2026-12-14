@@ -51,7 +51,7 @@ export function RoundRow({ round: r, bestOf }: { round: RoundRowData; bestOf?: n
           {partial && <span className={partial.ended ? undefined : 'text-caddie-warn'}>{` · ${partial.note}`}</span>}
         </div>
         {bestOf != null && (
-          <div className="text-caddie-ink-dim" style={{ fontSize: 13, marginTop: 2 }}>
+          <div className="text-caddie-ink-dim" style={{ fontSize: 12, fontStyle: 'italic', marginTop: 2 }}>
             Your best of the last {bestOf}
           </div>
         )}
