@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../../lib/typography'
 import { Icon } from '../../paper/icons'
-import { Key, PaperSurface, Rocker } from '../../paper/Paper'
-import { FONT_CAP, GAP, MARGIN, P } from '../../paper/tokens'
+import { HardShadow, Key, PaperSurface, Rocker } from '../../paper/Paper'
+import { FONT_CAP, GAP, MARGIN, P, R } from '../../paper/tokens'
 import { Em, NoPinVoice, Primary, Secondary, SmallKey, Voice } from '../../paper/Dock'
 import { CoachTarget } from '../../help/CoachMarks'
 
@@ -177,6 +178,7 @@ export function PastControls(p: {
               label={`Remove\nshot ${n}`}
               a11y="Remove this shot"
               onPress={onRemove}
+              pressHaptic={false}
               disabled={!placedNow && onlyDraft}
             />
             <Primary
@@ -212,7 +214,7 @@ export function PastControls(p: {
             onNext={() => onStep(pos + 1)}
           />
           <ButtonRow>
-            <Secondary label="Remove" a11y="Remove this shot" color={P.neg} onPress={onRemove} />
+            <Secondary label="Remove" a11y="Remove this shot" color={P.neg} pressHaptic={false} onPress={onRemove} />
             {/* Adding is only offered off the last shot (#593). */}
             {isLast && (
               <Secondary
@@ -233,5 +235,59 @@ export function PastControls(p: {
       )}
     </PastFooter>
     </CoachTarget>
+  )
+}
+
+// The Remove undo slip (PST-02), over the map just above the footer: paper
+// chrome on a hard 2/2 shadow. Rises 12 dp and fades in over 180 ms, leaves
+// with a 140 ms fade; Reduce Motion only fades.
+export function UndoSlip({ label, bottom, onUndo }: { label: string | null; bottom: number; onUndo: () => void }) {
+  const reduce = useReducedMotion()
+  const [shown, setShown] = useState(label)
+  const o = useSharedValue(0)
+  const y = useSharedValue(0)
+  useEffect(() => {
+    if (label) {
+      setShown(label)
+      o.value = 0
+      o.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) })
+      y.value = reduce ? 0 : 12
+      y.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.cubic) })
+    } else {
+      o.value = withTiming(0, { duration: 140 }, (done) => {
+        if (done) runOnJS(setShown)(null)
+      })
+    }
+  }, [label, reduce, o, y])
+  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }))
+  if (!shown) return null
+  return (
+    <Animated.View
+      pointerEvents={label ? 'box-none' : 'none'}
+      style={[{ position: 'absolute', left: MARGIN, right: MARGIN, bottom }, style]}
+    >
+      <HardShadow>
+        <PaperSurface
+          accessibilityLiveRegion="polite"
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            borderWidth: 1,
+            borderColor: P.ink,
+            borderRadius: R,
+            overflow: 'hidden',
+            paddingVertical: 6,
+            paddingLeft: 14,
+            paddingRight: 6,
+          }}
+        >
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: 20, color: P.ink }]}>
+            {shown}
+          </Text>
+          <SmallKey label="Undo" a11y="Undo remove" pressHaptic={false} onPress={onUndo} />
+        </PaperSurface>
+      </HardShadow>
+    </Animated.View>
   )
 }

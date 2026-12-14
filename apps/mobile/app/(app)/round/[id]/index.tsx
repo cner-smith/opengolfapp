@@ -14,6 +14,7 @@ import {
   type ResolvedHole,
   formatPlayedDate,
   bestRound,
+  withoutShot,
 } from '@oga/core'
 import {
   deleteRound,
@@ -818,9 +819,8 @@ function RoundScreen() {
               return n
             })
           }
-          onShotRemoved={(shotId) =>
-            setShots((prev) => prev.filter((x) => x.id !== shotId))
-          }
+          // As delete_shot leaves them: the later shots renumbered.
+          onShotRemoved={(shotId) => setShots((prev) => withoutShot(prev, shotId))}
           onHoleScoreChanged={(hs) =>
             setHoleScores((prev) => prev.map((x) => (x.id === hs.id ? hs : x)))
           }
