@@ -18,7 +18,6 @@ export function StrokesGainedArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Understanding the game · Strokes gained"
         title="Strokes gained, in plain English."
       />
 

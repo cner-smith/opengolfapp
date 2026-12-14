@@ -22,7 +22,6 @@ export function SwingVariationsArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Improving your game · Swing variations"
         title="Swing your swing."
       />
 

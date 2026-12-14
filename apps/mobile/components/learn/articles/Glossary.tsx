@@ -5,7 +5,6 @@ export function GlossaryArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Understanding the game · Glossary"
         title="Glossary of golf terms."
       />
       <P>

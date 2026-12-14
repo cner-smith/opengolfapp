@@ -22,7 +22,6 @@ export function PracticeVsScoringRoundArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="On the course · Practice vs scoring"
         title="Decide which round you're playing."
       />
 

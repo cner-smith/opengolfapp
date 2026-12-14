@@ -22,7 +22,7 @@ import { FONT_CAP, P as PAPER } from '../../paper/tokens'
 export function SelfDiagnosisArticle() {
   return (
     <View>
-      <ArticleHeader kicker="On the course · Self-diagnosis" title="Self-diagnosis." />
+      <ArticleHeader title="Self-diagnosis." />
 
       <H3>You know something is off</H3>
       <P>

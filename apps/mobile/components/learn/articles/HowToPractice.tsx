@@ -18,7 +18,7 @@ import { FONT } from '../../../lib/typography'
 export function HowToPracticeArticle() {
   return (
     <View>
-      <ArticleHeader kicker="Improving your game · How to practice" title="How to practice." />
+      <ArticleHeader title="How to practice." />
 
       <P>
         Hitting balls and getting better are two different activities. This is

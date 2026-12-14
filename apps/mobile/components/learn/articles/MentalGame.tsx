@@ -14,7 +14,7 @@ import {
 export function MentalGameArticle() {
   return (
     <View>
-      <ArticleHeader kicker="On the course · The mental game" title="The mental game." />
+      <ArticleHeader title="The mental game." />
 
       <H3>Golf is you versus you</H3>
       <P>

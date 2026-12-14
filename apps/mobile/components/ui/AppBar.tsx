@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { StatusBar, Text, View } from 'react-native'
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import { useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../lib/typography'
@@ -7,14 +8,15 @@ import { FONT_CAP } from '../paper/tokens'
 import { PressableTouch } from './PressableTouch'
 
 interface AppBarProps {
-  eyebrow?: string
   title: string
+  /** A second title that takes over as `shown` goes 0 → 1 (a crossfade). */
+  scrolledTitle?: { text: string; shown: SharedValue<number> }
   right?: React.ReactNode
   /** The way back, named for where it goes ('Practice', 'Learn'). */
   back?: { label: string; onPress: () => void }
 }
 
-export function AppBar({ eyebrow, title, right, back }: AppBarProps) {
+export function AppBar({ title, scrolledTitle, right, back }: AppBarProps) {
   const insets = useSafeAreaInsets()
   // The bar is near-black in both themes, so its status icons stay light; the
   // root's `auto` gave dark-on-dark in light mode. Tab screens stay mounted,
@@ -39,33 +41,7 @@ export function AppBar({ eyebrow, title, right, back }: AppBarProps) {
     >
       {/* flex + gap so a long title wraps instead of running under `right`. */}
       <View style={{ flex: 1, marginRight: right || back ? 12 : 0 }}>
-        {eyebrow && (
-          <Text
-            style={[
-              TYPE.kicker,
-              {
-                color: 'rgba(242,238,229,0.45)',
-                fontSize: 10,
-                letterSpacing: 1.4,
-                textTransform: 'uppercase',
-                marginBottom: 4,
-              },
-            ]}
-          >
-            {eyebrow}
-          </Text>
-        )}
-        <Text
-          style={[
-            TYPE.serifUpright,
-            {
-              color: '#F2EEE5',
-              fontSize: 17,
-            },
-          ]}
-        >
-          {title}
-        </Text>
+        <BarTitle title={title} scrolled={scrolledTitle} />
       </View>
       {right}
       {back ? (
@@ -82,6 +58,22 @@ export function AppBar({ eyebrow, title, right, back }: AppBarProps) {
           </Text>
         </PressableTouch>
       ) : null}
+    </View>
+  )
+}
+
+const TITLE_STYLE = [TYPE.serifUpright, { color: '#F2EEE5', fontSize: 17 }]
+
+function BarTitle({ title, scrolled }: { title: string; scrolled?: AppBarProps['scrolledTitle'] }) {
+  const out = useAnimatedStyle(() => ({ opacity: 1 - (scrolled?.shown.value ?? 0) }))
+  const inn = useAnimatedStyle(() => ({ opacity: scrolled?.shown.value ?? 0 }))
+  if (!scrolled) return <Text style={TITLE_STYLE}>{title}</Text>
+  return (
+    <View>
+      <Animated.Text style={[TITLE_STYLE, out]}>{title}</Animated.Text>
+      <Animated.Text numberOfLines={1} style={[TITLE_STYLE, { position: 'absolute', left: 0, right: 0, bottom: 0 }, inn]}>
+        {scrolled.text}
+      </Animated.Text>
     </View>
   )
 }

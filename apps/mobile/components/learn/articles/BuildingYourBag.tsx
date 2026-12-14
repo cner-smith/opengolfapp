@@ -18,7 +18,7 @@ import {
 export function BuildingYourBagArticle() {
   return (
     <View>
-      <ArticleHeader kicker="Your equipment · Building your bag" title="Building your bag." />
+      <ArticleHeader title="Building your bag." />
 
       <H3>Fourteen clubs is a budget, not a checklist</H3>
       <P>
