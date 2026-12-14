@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { pastWeekLine, weekDoneLine, type WeekProgress } from '@oga/core'
 import { useOnChange } from '../../hooks/useOnChange'
+import { useCountUp } from '../../hooks/useCountUp'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
 
@@ -35,12 +36,14 @@ export function WeekBar({ week, past }: { week: WeekProgress; past: boolean }) {
         </Text>
       ) : (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 14 }]}>
-            <Text style={[TYPE.serifUpright, { fontSize: 20 }]}>{doneSessions}</Text> of {sessions.length} session
-            {sessions.length === 1 ? '' : 's'} done this week
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+            <RollNumber value={doneSessions} />
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 14 }]}>
+              {' '}of {sessions.length} session{sessions.length === 1 ? '' : 's'} done this week
+            </Text>
+          </View>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>
-            <Text style={[TYPE.serifUpright, { color: P.ink, fontSize: 16 }]}>{doneMin}</Text> of {totalMin} min
+            <CountedMinutes value={doneMin} /> of {totalMin} min
           </Text>
         </View>
       )}
@@ -82,11 +85,53 @@ function useFinish(done: boolean) {
   }
 }
 
+// The minutes count from the old value to the new one alongside the fill
+// (420 ms, the same ease-out quart); static under Reduce Motion (useCountUp).
+function CountedMinutes({ value }: { value: number }) {
+  const shown = useCountUp(value, { duration: FILL_MS, onceKey: 'practice-week-minutes' })
+  return <Text style={[TYPE.serifUpright, { color: P.ink, fontSize: 16 }]}>{Math.round(shown)}</Text>
+}
+
+// The sessions numeral rolls one step: the old figure slides up 8 dp and fades
+// as the new one rises into place (200 ms). Reduce Motion: it swaps.
+function RollNumber({ value }: { value: number }) {
+  const reduce = useReducedMotion()
+  const [cur, setCur] = useState(value)
+  const [old, setOld] = useState<number | null>(null)
+  const t = useSharedValue(1)
+  if (cur !== value) {
+    setOld(reduce ? null : cur)
+    setCur(value)
+  }
+  useOnChange(value, () => {
+    if (reduce) return
+    t.value = 0
+    t.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) })
+  })
+  const incoming = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: 8 * (1 - t.value) }] }))
+  const outgoing = useAnimatedStyle(() => ({ opacity: 1 - t.value, transform: [{ translateY: -8 * t.value }] }))
+  const numStyle = [TYPE.serifUpright, { color: P.ink, fontSize: 20, lineHeight: 24 }]
+  return (
+    <View>
+      <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[numStyle, incoming]}>
+        {cur}
+      </Animated.Text>
+      {old != null ? (
+        <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[numStyle, { position: 'absolute', left: 0, top: 0 }, outgoing]}>
+          {old}
+        </Animated.Text>
+      ) : null}
+    </View>
+  )
+}
+
+const FILL_MS = 420
+
 function FillBar({ pct }: { pct: number }) {
   const reduce = useReducedMotion()
   const w = useSharedValue(pct)
   useEffect(() => {
-    w.value = reduce ? pct : withTiming(pct, { duration: 420 })
+    w.value = reduce ? pct : withTiming(pct, { duration: FILL_MS, easing: Easing.out(Easing.poly(4)) })
   }, [pct, w, reduce])
   const style = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }))
   return <Animated.View style={[{ height: '100%', backgroundColor: P.forest }, style]} />
