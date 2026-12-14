@@ -185,10 +185,12 @@ function NewRoundScreen() {
       if (live && Number.isFinite(lat) && Number.isFinite(lng)) setKnownPos({ lat: lat!, lng: lng! })
     }
     let since = Infinity
+    let fresh = false
     const onFix = (l: Parameters<typeof take>[0] & { timestamp?: number }) => {
       // addListener replays the remembered fix first: wait for one taken since
       // (a fix without a timestamp counts as new).
       if (l?.timestamp != null && l.timestamp < since) return
+      fresh = true
       take(l)
       locationManager.removeListener(onFix)
       clearTimeout(giveUp)
@@ -197,12 +199,14 @@ function NewRoundScreen() {
     ;(async () => {
       const perm = await Location.getForegroundPermissionsAsync().catch(() => null)
       if (!live || perm?.status !== 'granted') return
-      const last = await locationManager.getLastKnownLocation().catch(() => null)
-      if (last?.timestamp != null && Date.now() - last.timestamp < 10 * 60_000) take(last)
-      if (!live) return
+      // Listen before asking for the remembered fix: on Android, with none
+      // remembered, rnmapbox's getLastLocation never calls back, so awaiting it
+      // first never started the GPS request (#1807).
       since = Date.now() - 2_000
       locationManager.addListener(onFix)
       giveUp = setTimeout(() => locationManager.removeListener(onFix), 10_000)
+      const last = await locationManager.getLastKnownLocation().catch(() => null)
+      if (!fresh && last?.timestamp != null && Date.now() - last.timestamp < 10 * 60_000) take(last)
     })()
     return () => {
       live = false
