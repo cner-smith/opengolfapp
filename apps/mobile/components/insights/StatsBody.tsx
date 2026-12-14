@@ -36,7 +36,7 @@ import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPrevie
 import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 import { StatsSkeleton } from './InsightsSkeleton'
-import { SERIES, SgTiles } from './SgTrend'
+import { SERIES, SgTiles, type SeriesKey } from './SgTrend'
 import { useCountUp } from '../../hooks/useCountUp'
 import { Rocker } from '../paper/Paper'
 import { WEB_URL } from '../../lib/webLinks'
@@ -65,8 +65,8 @@ const N_OPTIONS = ['5', '10', '20'] as const
 export function StatsBody() {
   const { user } = useAuth()
   const [n, setN] = useState(10)
-  // The trend opens on all four; picking one brings it forward.
-  const [focus, setFocus] = useState<(typeof SERIES)[number]['key'] | null>(null)
+  // The trend opens on all four; a tile brings its line forward.
+  const [focus, setFocus] = useState<SeriesKey | null>(null)
   // Fetch the max window (L20) once and slice client-side per toggle — the
   // L5/L10/L20 chips used to refire the whole nested query (#599). Seeded
   // from the screen cache so a revisit renders instantly.
@@ -252,31 +252,13 @@ export function StatsBody() {
                 Per round, last {wholeRounds.length} round{wholeRounds.length === 1 ? '' : 's'}, against a{' '}
                 {formatWholeHandicap(handicap ?? DEFAULT_HANDICAP)}-handicap.
               </Text>
-              <SgTiles avgs={avgs} />
+              <SgTiles avgs={avgs} focus={focus} onFocus={setFocus} />
             </Section>
             </Entrance>
 
             <Entrance index={1}>
             <View style={{ marginBottom: 28 }}>
               <SubHead>Round by round</SubHead>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                {[{ key: null, label: 'All four' }, ...SERIES].map((s) => {
-                  const on = focus === s.key
-                  return (
-                    <Pressable
-                      key={s.label}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      onPress={() => setFocus(s.key)}
-                      style={{ paddingHorizontal: 10, paddingVertical: 7, backgroundColor: on ? P.ink : '#EBE5D6' }}
-                    >
-                      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, color: on ? '#FBF8F1' : P.ink }]}>
-                        {s.label}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
               <Svg width={chartWidth} height={CHART_HEIGHT}>
                 {/* Y gridlines + tick labels */}
                 {sgAxis.ticks.map((t) => (
@@ -387,38 +369,6 @@ export function StatsBody() {
                     }),
                 )}
               </Svg>
-              {focus == null && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: 14,
-                  marginTop: 8,
-                }}
-              >
-                {SERIES.map((s) => (
-                  <View
-                    key={s.key}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                  >
-                    <Svg width={16} height={4}>
-                      <SvgLine
-                        x1={0}
-                        y1={2}
-                        x2={16}
-                        y2={2}
-                        stroke={s.color}
-                        strokeWidth={1.5}
-                        strokeDasharray={s.dash}
-                      />
-                    </Svg>
-                    <Text style={[TYPE.body, { color: '#5C6356', fontSize: 12 }]}>
-                      {s.label}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-              )}
               {stats && (
                 <>
                   <SubHead style={{ marginTop: 22 }}>Approach by distance</SubHead>
