@@ -358,6 +358,17 @@ function HoleTable({
   }
   const front = nine(1, 9)
   const back = holes.length > 9 ? nine(10, 99) : null
+  // The hole just re-scored redraws its mark by hand (#1704); a par clears the
+  // old one with a 120 ms fade.
+  const [lastEdit, setLastEdit] = useState<{ holeId: string; prevToPar: number } | null>(null)
+  const commit = (h: HoleRow, par: number, patch: { score?: number; putts?: number | null }) => {
+    haptic('tick')
+    if (patch.score !== undefined) {
+      const prev = scoresByHoleId.get(h.id)?.score ?? 0
+      setLastEdit({ holeId: h.id, prevToPar: prev > 0 ? prev - par : 0 })
+    }
+    onCommit(h.id, patch)
+  }
   const parts: { label: string; t: { score: number; toPar: number } }[] = []
   if (front) parts.push({ label: holes.length > 9 ? 'Out' : 'Front nine', t: front })
   if (back) parts.push({ label: 'In', t: back })
@@ -420,20 +431,25 @@ function HoleTable({
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { width: COL.hole, fontSize: 15, color: P.ink }]}>{h.number}</Text>
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { width: COL.par, textAlign: 'center', fontSize: 15, color: P.ink }]}>{par}</Text>
             <View style={{ width: COL.score, alignItems: 'center', justifyContent: 'center' }}>
-              {score > 0 && <GolfMark toPar={score - par} seed={h.number} />}
+              {score > 0 && <GolfMark key={score} toPar={score - par} seed={h.number} animate={lastEdit?.holeId === h.id} />}
+              {lastEdit?.holeId === h.id && lastEdit.prevToPar !== 0 && (score === 0 || score === par) && (
+                <FadeOut>
+                  <GolfMark toPar={lastEdit.prevToPar} seed={h.number} />
+                </FadeOut>
+              )}
               <ScoreCell
                 value={score}
                 width={COL.score}
                 serif
                 label={`Hole ${h.number} score`}
-                onCommit={(n) => onCommit(h.id, { score: n })}
+                onCommit={(n) => commit(h, par, { score: n })}
               />
             </View>
             <ScoreCell
               value={hs?.putts ?? null}
               width={COL.putts}
               label={`Hole ${h.number} putts`}
-              onCommit={(n) => onCommit(h.id, { putts: n > 0 ? n : null })}
+              onCommit={(n) => commit(h, par, { putts: n > 0 ? n : null })}
             />
             {([fairway, gir] as const).map((v, i) =>
               v === true ? (
@@ -474,6 +490,20 @@ function HoleTable({
         )
       })}
     </View>
+  )
+}
+
+// A mark on its way out: 120 ms to nothing (also under Reduce Motion).
+function FadeOut({ children }: { children: ReactNode }) {
+  const o = useSharedValue(1)
+  useEffect(() => {
+    o.value = withTiming(0, { duration: 120 })
+  }, [o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, style]}>
+      {children}
+    </Animated.View>
   )
 }
 
