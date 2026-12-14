@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useRouter } from 'expo-router'
+import { useReducedMotion } from 'react-native-reanimated'
 import * as Sharing from 'expo-sharing'
 import { File, Paths } from 'expo-file-system'
 import {
@@ -46,7 +47,7 @@ import { getSoundsOn, setSoundsOn } from '../../lib/sounds'
 import { getKeepScreenOn, setKeepScreenOn } from '../../lib/keepScreenOn'
 import { readDiagLog } from '../../lib/db'
 import { AppBar } from '../../components/ui/AppBar'
-import { SectionHead } from '../../components/paper/Section'
+import { Chips, CLOSE_MS, Group, Hint, NavRow, Row } from '../../components/profile/SettingsRows'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { FONT_CAP, P, R } from '../../components/paper/tokens'
 import { HardShadow, Key, KeyText, PaperSurface } from '../../components/paper/Paper'
@@ -159,9 +160,20 @@ export default function ProfileTab() {
   const [usernameTouched, setUsernameTouched] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  // One settings row open at a time; its editor sits under it.
+  // One settings row open at a time; its editor sits under it. Opening one
+  // while another is open closes that first, then opens (no Reduce Motion
+  // wait: there is no close to watch).
+  const reduce = useReducedMotion()
   const [openRow, setOpenRow] = useState<string | null>(null)
-  const toggleRow = (key: string) => setOpenRow((cur) => (cur === key ? null : key))
+  const nextRow = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => clearTimeout(nextRow.current ?? undefined), [])
+  const toggleRow = (key: string) => {
+    clearTimeout(nextRow.current ?? undefined)
+    if (openRow === key) return setOpenRow(null)
+    if (openRow == null || reduce) return setOpenRow(key)
+    setOpenRow(null)
+    nextRow.current = setTimeout(() => setOpenRow(key), CLOSE_MS)
+  }
 
   async function deleteAccount() {
     setDeleting(true)
@@ -507,7 +519,7 @@ export default function ProfileTab() {
         </Group>
 
         <Group title="Your data">
-          <NavRow label="Import rounds on the web" value="↗" onPress={() => void openWebImport()} first />
+          <NavRow label="Import rounds on the web" external onPress={() => void openWebImport()} first />
         </Group>
 
         <Group title="Help">
@@ -517,8 +529,8 @@ export default function ProfileTab() {
             first
           />
           <NavRow label="Export diagnostic log" onPress={() => void exportDiagLog()} />
-          <NavRow label="Data sources" value="↗" onPress={() => Linking.openURL(`${WEB_URL}/data-sources`)} />
-          <NavRow label="OGA on the web" value="oga.golf ↗" onPress={() => Linking.openURL(WEB_URL)} />
+          <NavRow label="Data sources" external onPress={() => Linking.openURL(`${WEB_URL}/data-sources`)} />
+          <NavRow label="OGA on the web" value="oga.golf" external onPress={() => Linking.openURL(WEB_URL)} />
         </Group>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: -16, marginBottom: 28 }]}>
           Your rounds sync to the web: sign in at oga.golf with the same account for bigger charts.
@@ -529,8 +541,8 @@ export default function ProfileTab() {
             find Ko-fi / GitHub Sponsors on the site. Android keeps them. */}
         {Platform.OS !== 'ios' && (
           <Group title="Support OGA" note="OGA is free and open source. If it helps your game, consider buying us a round.">
-            <NavRow label="Ko-fi" value="↗" onPress={() => Linking.openURL('https://ko-fi.com/nartana')} first />
-            <NavRow label="GitHub Sponsors" value="↗" onPress={() => Linking.openURL('https://github.com/sponsors/cner-smith')} />
+            <NavRow label="Ko-fi" external onPress={() => Linking.openURL('https://ko-fi.com/nartana')} first />
+            <NavRow label="GitHub Sponsors" external onPress={() => Linking.openURL('https://github.com/sponsors/cner-smith')} />
           </Group>
         )}
 
@@ -583,124 +595,6 @@ export default function ProfileTab() {
       />
     </PaperSurface>
   )
-}
-
-function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <View style={{ marginBottom: 28 }}>
-      <SectionHead title={title} style={{ marginBottom: note ? 2 : 0 }} />
-      {note ? (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginBottom: 4 }]}>
-          {note}
-        </Text>
-      ) : null}
-      {children}
-    </View>
-  )
-}
-
-// A settings row: plain label left, the current value right. Tapping opens
-// its editor underneath (one at a time).
-function Row({
-  label,
-  value,
-  serifValue,
-  open,
-  onToggle,
-  first,
-  children,
-}: {
-  label: string
-  value: string
-  serifValue?: boolean
-  open: boolean
-  onToggle: () => void
-  first?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <View style={{ borderTopWidth: first ? 0 : 1, borderColor: P.line }}>
-      <PressableTouch
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${value}`}
-        accessibilityState={{ expanded: open }}
-        onPress={onToggle}
-        style={rowStyle}
-      >
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15 }]}>
-          {label}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
-          <Text
-            maxFontSizeMultiplier={FONT_CAP}
-            numberOfLines={1}
-            style={[
-              serifValue ? TYPE.serifUpright : TYPE.body,
-              { color: serifValue ? P.ink : P.inkDim, fontSize: serifValue ? 18 : 15, flexShrink: 1, textAlign: 'right' },
-            ]}
-          >
-            {value}
-          </Text>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink45, fontSize: 16 }]}>
-            {open ? '⌃' : '⌄'}
-          </Text>
-        </View>
-      </PressableTouch>
-      {open ? <View style={{ paddingBottom: 16 }}>{children}</View> : null}
-    </View>
-  )
-}
-
-function NavRow({
-  label,
-  value,
-  danger,
-  first,
-  onPress,
-}: {
-  label: string
-  value?: string
-  danger?: boolean
-  first?: boolean
-  onPress: () => void
-}) {
-  return (
-    <PressableTouch
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[rowStyle, { borderTopWidth: first ? 0 : 1, borderColor: P.line }]}
-    >
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: danger ? P.neg : P.ink, fontSize: 15 }]}>
-        {label}
-      </Text>
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 15 }]}>
-        {value ?? ''}
-        {danger ? '' : '  ›'}
-      </Text>
-    </PressableTouch>
-  )
-}
-
-function Chips({ children }: { children: React.ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{children}</View>
-}
-
-function Hint({ children }: { children: React.ReactNode }) {
-  return (
-    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginTop: 8 }]}>
-      {children}
-    </Text>
-  )
-}
-
-const rowStyle = {
-  minHeight: 52,
-  flexDirection: 'row' as const,
-  alignItems: 'center' as const,
-  justifyContent: 'space-between' as const,
-  gap: 16,
-  paddingVertical: 12,
 }
 
 const inputStyle = {
