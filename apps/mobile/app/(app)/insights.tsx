@@ -87,6 +87,7 @@ export default function Insights() {
           }}
           height={36}
           fontSize={13}
+          onDark
         />
       </View>
       <View style={{ flex: 1 }}>

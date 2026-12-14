@@ -319,6 +319,7 @@ export function Rocker<T extends string>({
   height = 44,
   fontSize = 14,
   iconBeside = false,
+  onDark = false,
   style,
 }: {
   options: RockerOption<T>[]
@@ -329,6 +330,9 @@ export function Rocker<T extends string>({
   fontSize?: number
   /** Glyph left of the label instead of above it. */
   iconBeside?: boolean
+  /** On a near-black band the idle white halves outshine the pressed one
+   *  (#1652): idle faces drop to chrome 88% with an ink-dim label. */
+  onDark?: boolean
   style?: StyleProp<ViewStyle>
 }) {
   return (
@@ -340,7 +344,7 @@ export function Rocker<T extends string>({
           borderColor: P.ink,
           borderRadius: R,
           overflow: 'hidden',
-          backgroundColor: P.raised,
+          backgroundColor: onDark ? 'transparent' : P.raised,
         },
         style,
       ]}
@@ -367,7 +371,7 @@ export function Rocker<T extends string>({
               alignItems: 'center',
               justifyContent: 'center',
               gap: iconBeside ? 5 : 1,
-              backgroundColor: on ? P.well : o.disabled ? P.chrome : P.raised,
+              backgroundColor: on ? P.well : o.disabled ? P.chrome : onDark ? 'rgba(242,238,229,0.88)' : P.raised,
               borderLeftWidth: i === 0 ? 0 : 1,
               borderLeftColor: P.ink,
               opacity: o.disabled ? 0.45 : 1,
@@ -394,7 +398,7 @@ export function Rocker<T extends string>({
             <Text maxFontSizeMultiplier={FONT_CAP}
               style={[
                 on ? TYPE.bodyBold : TYPE.body,
-                { fontSize, lineHeight: Math.round(fontSize * (stacked ? 1.05 : 1.2)), color: P.ink, textAlign: 'center' },
+                { fontSize, lineHeight: Math.round(fontSize * (stacked ? 1.05 : 1.2)), color: onDark && !on ? P.inkDim : P.ink, textAlign: 'center' },
               ]}
             >
               {o.label}
