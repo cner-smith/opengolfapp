@@ -11,6 +11,14 @@ import {
   View,
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   DEFAULT_BAG,
@@ -24,6 +32,7 @@ import {
   lieSlopeLabel,
   applyReviewRowDelete,
   applyReviewRowEdit,
+  holeReviewHeadline,
   reviewRowsAfterEdit,
   seedReviewTally,
   PUTTING_BASELINES,
@@ -56,6 +65,7 @@ import {
   type ResultValue,
 } from '../paper/Pickers'
 import { Icon } from '../paper/icons'
+import { GolfMark } from '../paper/GolfMark'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 
 export interface HoleReviewSheetProps {
@@ -174,10 +184,38 @@ export function HoleReviewSheet({
     // The caller marks a live OB on its row (shotResult 'ob'), so the seed
     // counts its stroke; without it Save would persist the struck count back
     // over the live chip's bump (#839).
-    setTally(seedReviewTally(next))
-  }, [visible, holeNumber])
+    const seeded = seedReviewTally(next)
+    setTally(seeded)
+    // A birdie or better is marked once, as the sheet opens; a par is not.
+    if (seeded.score > 0 && seeded.score - par <= -1) haptic('success')
+  }, [visible, holeNumber, par])
 
-  if (!visible) return null
+  // LIV-09 entrance: the scrim fades in (180 ms) while the sheet rises 48 dp
+  // (240 ms, out-cubic); closing fades both out in 160 ms, then unmounts.
+  // Reduce motion: fade only, 120 ms. Nothing waits on it: the keys are live.
+  const reduceMotion = useReducedMotion()
+  const [mounted, setMounted] = useState(visible)
+  const scrimIn = useSharedValue(0)
+  const sheetIn = useSharedValue(0)
+  useEffect(() => {
+    if (visible) {
+      setMounted(true)
+      scrimIn.value = withTiming(1, { duration: reduceMotion ? 120 : 180 })
+      sheetIn.value = withTiming(1, { duration: reduceMotion ? 120 : 240, easing: Easing.out(Easing.cubic) })
+      return
+    }
+    scrimIn.value = withTiming(0, { duration: reduceMotion ? 120 : 160 })
+    sheetIn.value = withTiming(0, { duration: reduceMotion ? 120 : 160 }, (done) => {
+      if (done) runOnJS(setMounted)(false)
+    })
+  }, [visible, reduceMotion, scrimIn, sheetIn])
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrimIn.value }))
+  const sheetStyle = useAnimatedStyle(() => ({
+    opacity: sheetIn.value,
+    transform: [{ translateY: reduceMotion ? 0 : (1 - sheetIn.value) * 48 }],
+  }))
+
+  if (!visible && !mounted) return null
 
   const setRow = (idx: number, nextRow: ReviewedShotRow) => {
     // Transition-driven, so a hand-set ticker is kept (#839, #1039).
@@ -232,16 +270,15 @@ export function HoleReviewSheet({
     // root. Our own GestureHandlerRootView lets the aimer overlay's
     // GreenDiagram pan work (#496).
     <GestureHandlerRootView
-      style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: P.scrim, zIndex: 40 }}
+      pointerEvents={visible ? 'auto' : 'none'}
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 40 }}
     >
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: P.scrim }, scrimStyle]} />
       {/* Hole review sheet (#611 §11): paper, top ≈ 85 % of the screen. */}
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, top: insets.top + 123 }, sheetStyle]}>
       <PaperSurface
         style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          top: insets.top + 123,
+          flex: 1,
           borderTopWidth: 1,
           borderColor: P.ink,
           borderTopLeftRadius: R,
@@ -251,10 +288,24 @@ export function HoleReviewSheet({
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingTop: 16, paddingRight: 8, paddingBottom: 10, paddingLeft: 22 }}>
           <View style={{ flex: 1 }}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>Nice — how’d it go?</Text>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>
-              Hole {holeNumber} · par {par}
-            </Text>
+            {/* LIV-02: a measurement of the score, never praise. */}
+            <Swap value={holeReviewHeadline(holeNumber, par, score)} dist={0} duration={160}>
+              {(v) => (
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>
+                  {v}
+                </Text>
+              )}
+            </Swap>
+            {score === 1 ? (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2 }]}>
+                In one.
+              </Text>
+            ) : null}
+            {score > 0 ? (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>
+                Hole {holeNumber} · par {par}
+              </Text>
+            ) : null}
           </View>
           {/* ✕ = back to the map to fix a marker. Disabled while a save is in
               flight: onEditOnMap drops roundState to PLACE_BALL, but an
@@ -273,7 +324,12 @@ export function HoleReviewSheet({
         </View>
 
         <View style={{ flexDirection: 'row', gap: GAP, paddingTop: 4, paddingHorizontal: 22, paddingBottom: 14 }}>
-          <Ticker label="Score" value={score} onChange={(n) => setTally((t) => ({ ...t, score: n }))} />
+          <Ticker
+            label="Score"
+            value={score}
+            onChange={(n) => setTally((t) => ({ ...t, score: n }))}
+            mark={score > 0 ? <GolfMark toPar={score - par} seed={holeNumber} animate /> : null}
+          />
           <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} />
           <Ticker
             label="Penalties"
@@ -332,6 +388,7 @@ export function HoleReviewSheet({
           </Key>
         </View>
       </PaperSurface>
+      </Animated.View>
 
       {aimingShot != null &&
         (() => {
@@ -360,42 +417,102 @@ export function HoleReviewSheet({
   )
 }
 
-// Score / putts / penalties plate (§11): [− value +], 44 dp steppers.
+// Score / putts / penalties plate (§11): [− value +], paper key steppers
+// (ledge, sink, tick). The value rolls 8 dp the way it changed (140 ms).
 function Ticker({
   label,
   value,
   onChange,
   warn,
+  mark,
 }: {
   label: string
   value: number
   onChange: (n: number) => void
   warn?: boolean
+  /** The scorecard's pencil mark drawn round the number (Score only). */
+  mark?: React.ReactNode
 }) {
-  const Step = ({ delta, disabled }: { delta: number; disabled: boolean }) => (
-    <Pressable
-      accessibilityRole="button"
+  const lastDir = useRef(1)
+  const step = (delta: number, disabled: boolean) => (
+    <Key
       accessibilityLabel={`${delta < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
-      accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={() => onChange(Math.max(0, value + delta))}
-      style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : 1 }}
+      pressHaptic={false}
+      onPress={() => {
+        haptic('tick')
+        lastDir.current = delta
+        onChange(Math.max(0, value + delta))
+      }}
+      style={{ width: 40, opacity: disabled ? 0.3 : 1 }}
+      faceStyle={{ height: 38, paddingHorizontal: 0 }}
     >
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22 }]}>{delta < 0 ? '−' : '+'}</Text>
-    </Pressable>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22, lineHeight: 26 }]}>{delta < 0 ? '−' : '+'}</Text>
+    </Key>
   )
   return (
     <PaperSurface
       fill={P.raised}
-      style={{ flex: 1, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingTop: 6, paddingBottom: 4 }}
+      style={{ flex: 1, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 4 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 12, textAlign: 'center', paddingHorizontal: 8 }]}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Step delta={-1} disabled={value === 0} />
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && value > 0 ? P.warn : P.ink }]}>{value}</Text>
-        <Step delta={1} disabled={false} />
+        {step(-1, value === 0)}
+        <View style={{ alignItems: 'center', justifyContent: 'center', minWidth: 30 }}>
+          {mark}
+          <Swap value={value} dist={lastDir.current * 8} duration={140}>
+            {(v) => (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
+            )}
+          </Swap>
+        </View>
+        {step(1, false)}
       </View>
     </PaperSurface>
+  )
+}
+
+// Swaps `value` with motion: the old one leaves `dist` dp up (a negative dist
+// leaves down) as the new one arrives from the other side, both fading.
+// dist 0 is a plain crossfade. Reduce motion: an instant swap.
+function Swap<T extends string | number>({
+  value,
+  dist,
+  duration,
+  children,
+}: {
+  value: T
+  dist: number
+  duration: number
+  children: (v: T) => React.ReactNode
+}) {
+  const reduce = useReducedMotion()
+  const [prev, setPrev] = useState<{ v: T; d: number } | null>(null)
+  const shown = useRef(value)
+  const p = useSharedValue(1)
+  useEffect(() => {
+    if (shown.current === value) return
+    const old = shown.current
+    shown.current = value
+    if (reduce) return
+    setPrev({ v: old, d: dist })
+    p.value = 0
+    p.value = withTiming(1, { duration, easing: Easing.out(Easing.cubic) }, (done) => {
+      if (done) runOnJS(setPrev)(null)
+    })
+  }, [value, dist, duration, reduce, p])
+  const d = prev?.d ?? 0
+  const inStyle = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * d }] }))
+  const outStyle = useAnimatedStyle(() => ({ opacity: 1 - p.value, transform: [{ translateY: -p.value * d }] }))
+  return (
+    <View>
+      {prev ? (
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, outStyle]}>
+          {children(prev.v)}
+        </Animated.View>
+      ) : null}
+      <Animated.View style={inStyle}>{children(value)}</Animated.View>
+    </View>
   )
 }
 

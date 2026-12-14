@@ -163,3 +163,23 @@ export function holeTallyPatch(
     gir: current.gir ?? inferred.gir,
   }
 }
+
+const SCORE_NAMES: Record<number, string> = {
+  [-3]: 'Albatross',
+  [-2]: 'Eagle',
+  [-1]: 'Birdie',
+  0: 'Par',
+  1: 'Bogey',
+  2: 'Double bogey',
+  3: 'Triple bogey',
+}
+
+/** The review sheet's headline (#1654): the hole's score named against par, a
+ *  measurement and never praise. No score yet: the hole and its par. */
+export function holeReviewHeadline(holeNumber: number, par: number, score: number): string {
+  if (score <= 0 || par <= 0) return `Hole ${holeNumber} · par ${par}`
+  const toPar = score - par
+  const name =
+    SCORE_NAMES[toPar] ?? (toPar < 0 ? `${-toPar} under par` : `${toPar} over par`)
+  return `${name} on ${holeNumber}.`
+}

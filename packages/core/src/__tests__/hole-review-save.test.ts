@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  holeReviewHeadline,
   holeTallyPatch,
   localPairsEveryRow,
   pairReviewedRows,
@@ -235,5 +236,24 @@ describe('localPairsEveryRow', () => {
 
   it('is false when the local queue is unreadable JSON', () => {
     expect(localPairsEveryRow([row(1)], ['{not json'])).toBe(false)
+  })
+})
+
+describe('holeReviewHeadline', () => {
+  it('names the score against par', () => {
+    expect(holeReviewHeadline(1, 4, 3)).toBe('Birdie on 1.')
+    expect(holeReviewHeadline(1, 4, 4)).toBe('Par on 1.')
+    expect(holeReviewHeadline(1, 4, 5)).toBe('Bogey on 1.')
+    expect(holeReviewHeadline(9, 4, 6)).toBe('Double bogey on 9.')
+    expect(holeReviewHeadline(9, 4, 7)).toBe('Triple bogey on 9.')
+    expect(holeReviewHeadline(2, 3, 1)).toBe('Eagle on 2.')
+    expect(holeReviewHeadline(2, 5, 2)).toBe('Albatross on 2.')
+  })
+  it('counts strokes past triple bogey instead of inventing names', () => {
+    expect(holeReviewHeadline(3, 4, 8)).toBe('4 over par on 3.')
+    expect(holeReviewHeadline(3, 6, 2)).toBe('4 under par on 3.')
+  })
+  it('shows the hole and par when there is no score', () => {
+    expect(holeReviewHeadline(1, 4, 0)).toBe('Hole 1 · par 4')
   })
 })

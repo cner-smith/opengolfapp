@@ -392,11 +392,25 @@ dialog.pat-dialog::backdrop {
 
 /* Hole review sheet: slides up over 220 ms (out-cubic). */
 .review-sheet {
-  transition: transform 220ms cubic-bezier(0.33, 1, 0.68, 1);
+  transition:
+    transform 240ms cubic-bezier(0.33, 1, 0.68, 1),
+    opacity 240ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+.review-headline {
+  animation: review-headline-in 160ms ease-out;
+}
+@keyframes review-headline-in {
+  from {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .review-sheet {
-    transition: none;
+    transform: none !important;
+    transition: opacity 120ms linear;
+  }
+  .review-headline {
+    animation: none;
   }
 }
 
