@@ -146,7 +146,9 @@ function PlayTab() {
         <MdiIcon path={active ? mdiPlay : mdiGolf} />
       </span>
       <span className="shell-play-face" style={{ fontSize: 11, fontWeight: 500 }}>
-        {active ? 'Resume' : 'Play'}
+        {/* The soft hyphen lets Resume break inside its own tab under large
+            text instead of pushing Practice off the screen (#1784). */}
+        {active ? 'Re\u00ADsume' : 'Play'}
       </span>
     </Link>
   )
