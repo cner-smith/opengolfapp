@@ -25,10 +25,14 @@ import { StatRow, StatTile } from '../../stats/components/StatTiles'
 import { styledCategories } from '../layers'
 import { Marker } from './chartParts'
 import { FOCUS_RING } from './LayerControls'
+import { useCountUp } from '../../../hooks/useCountUp'
 
 // The numbers beside the chart: two tiles for the pattern's size and where it
 // finishes, then rows. Shape and start line are printed tallies of what was
 // recorded, so one word never hides the spread.
+
+// The app's ring tween (320 ms).
+const useTween = (v: number | null) => useCountUp(v, { duration: 320 })
 
 export function PatternNumbers({
   stats,
@@ -51,11 +55,24 @@ export function PatternNumbers({
   leftHanded: boolean
   onColour: (by: ColourBy) => void
 }) {
-  const n = points.length
   const u = unitWord(unit)
   const pair = (a: number, b: number) => `${num(a, unit)}\u00a0×\u00a0${num(b, unit)}\u00a0${u}`
   const nb = (s: string) => s.replace(/ /g, '\u00a0')
   const finish = stats.avgAimDistance != null ? stats.avgAimDistance + stats.avgDistanceOffset : null
+  const misses = missRows(points)
+  // Each figure moves from its old value to the new one when the club
+  // changes (#1644), as on the app. Static under reduced motion.
+  const total = points.length
+  const n = Math.round(useTween(total)!)
+  const w68 = useTween(stats.cone68.lateral * 2)!
+  const d68 = useTween(stats.cone68.distance * 2)!
+  const w95 = useTween(stats.cone95.lateral * 2)!
+  const d95 = useTween(stats.cone95.distance * 2)!
+  const lo = useTween(finish != null ? finish - stats.cone68.distance : null)
+  const hi = useTween(finish != null ? finish + stats.cone68.distance : null)
+  const typical = useTween(typicalYards)
+  const miss0 = Math.round(useTween(misses[0]!.count)!)
+  const miss1 = Math.round(useTween(misses[1]!.count)!)
   const shape = shapeTally(points, leftHanded)
   const start = startLineTally(points, leftHanded)
   const [leftKey, rightKey] = leftHanded ? (['push', 'pull'] as const) : (['pull', 'push'] as const)
@@ -67,36 +84,36 @@ export function PatternNumbers({
       <div className="grid grid-cols-2" style={{ gap: 12, marginBottom: 8 }}>
         <StatTile
           label="68% of shots"
-          value={`${num(stats.cone68.lateral * 2, unit)} × ${num(stats.cone68.distance * 2, unit)}`}
+          value={`${num(w68, unit)} × ${num(d68, unit)}`}
           subtle={`${u}, wide × deep`}
         />
         {finish != null ? (
           <StatTile
             label="Finishes"
-            value={`${num(finish - stats.cone68.distance, unit)}–${num(finish + stats.cone68.distance, unit)}`}
+            value={`${num(lo!, unit)}–${num(hi!, unit)}`}
             subtle={`${u} from where it was hit`}
           />
         ) : (
-          <StatTile label="Typical distance" value={typicalYards != null ? dist(typicalYards, unit) : '—'} subtle="how far it goes, every lie" />
+          <StatTile label="Typical distance" value={typical != null ? dist(typical, unit) : '—'} subtle="how far it goes, every lie" />
         )}
       </div>
       <div>
         {finish != null && (
           <StatRow
             label="Typical distance"
-            value={typicalYards != null ? nb(dist(typicalYards, unit)) : '—'}
+            value={typical != null ? nb(dist(typical, unit)) : '—'}
             note={`How far it goes, ${filtered ? 'all lies, not just these' : 'every lie'}.${aimNote}`}
           />
         )}
         <StatRow label="Shots" value={String(n)} note={shotsNote} />
-        {missRows(points).map((r) => (
-          <StatRow key={r.label} label={r.label} value={nb(`${r.count} of ${n}`)} note={r.note} />
+        {misses.map((r, i) => (
+          <StatRow key={r.label} label={r.label} value={nb(`${i === 0 ? miss0 : miss1} of ${n}`)} note={r.note} />
         ))}
-        <StatRow label="95% of shots" value={pair(stats.cone95.lateral * 2, stats.cone95.distance * 2)} note="Wide × deep: nearly every shot." />
+        <StatRow label="95% of shots" value={pair(w95, d95)} note="Wide × deep: nearly every shot." />
         <TallyRow
           label="Shape"
           tally={shape}
-          words={tallyWords(shape, SHOT_SHAPE_LABELS, n)}
+          words={tallyWords(shape, SHOT_SHAPE_LABELS, total)}
           by="shape"
           leftHanded={leftHanded}
           onColour={onColour}
@@ -105,7 +122,7 @@ export function PatternNumbers({
           label="Start line"
           tally={start}
           words={(() => {
-            const w = tallyWords(start, SHOT_START_LINE_LABELS, n)
+            const w = tallyWords(start, SHOT_START_LINE_LABELS, total)
             if (start.recorded === 0) return w
             return { ...w, note: `${w.note}. Starts right of your aim on ${start.counts[rightKey]}, left on ${start.counts[leftKey]}` }
           })()}
