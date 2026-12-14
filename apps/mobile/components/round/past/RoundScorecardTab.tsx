@@ -236,7 +236,8 @@ function HoleTable({
   if (back) parts.push({ label: 'In', t: back })
 
   const head = (label: string, width: number, align: 'left' | 'center' = 'center') => (
-    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { width, textAlign: align, fontSize: 12, color: P.ink }]}>{label}</Text>
+    // One line: at FONT_CAP 'Green' (46.7 dp) and 'Hole' (34.2) outgrow their columns, so they shrink rather than wrap.
+    <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} adjustsFontSizeToFit style={[TYPE.body, { width, textAlign: align, fontSize: 12, color: P.ink }]}>{label}</Text>
   )
 
   return (
