@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  barScale,
+  focusAreaSG,
+  formatSG,
   generateMaySendToAi,
   isAiWrittenPlan,
   homeSummary,
@@ -74,12 +77,12 @@ function asFocusAreas(value: unknown): StoredFocusArea[] {
   return Array.isArray(value) ? (value as StoredFocusArea[]) : []
 }
 
-// Home's strokes-gained finding over the same newest 20 whole rounds (the
+// Home's strokes-gained summary over the same newest 20 whole rounds (the
 // Dashboard's query, so the cache is shared): the plan exists because of that
-// leak, so the leak leads. Null with no counted category.
-function useFinding(): string | null {
+// leak, so the leak leads, and the focus areas show the same numbers.
+function useSummary() {
   const sg = useRecentSG(40)
-  return useMemo(() => homeSummary(sg.data ?? []).finding, [sg.data])
+  return useMemo(() => (sg.data ? homeSummary(sg.data) : null), [sg.data])
 }
 
 // ---------------------------------------------------------------------------
@@ -652,31 +655,80 @@ function WhyThisPlan({
   )
 }
 
-function FocusAreas({ areas }: { areas: StoredFocusArea[] }) {
+// Each focus area as a diverging strokes-gained bar over the finding's window
+// (DESIGN.md: hairline track, centre tick, brick left, the value in Fraunces
+// italic at the end), growing from the tick 60 ms apart (index.css prac-bar).
+// With no number for the area yet (a starter plan), the plan's reason says why.
+function FocusAreas({ areas, summary }: { areas: StoredFocusArea[]; summary: ReturnType<typeof homeSummary> | null }) {
   if (areas.length === 0) return null
+  const max = barScale(summary?.maxAbs ?? 0)
   return (
     <section style={{ marginBottom: 28 }}>
       <SideHead>What to work on</SideHead>
-      {areas.map((area, i) => (
-        <div key={`${area.category}-${i}`} style={{ borderTop: `1px solid ${LINE}`, padding: '12px 0' }}>
-          <div className="text-caddie-ink" style={{ fontSize: 15, fontWeight: 600 }}>
-            {CATEGORY_LABEL[area.category] ?? area.category}
+      {areas.map((area, i) => {
+        const sg = summary ? focusAreaSG(summary.areas, area.category) : null
+        const label = CATEGORY_LABEL[area.category] ?? area.category
+        return (
+          <div key={`${area.category}-${i}`} style={{ borderTop: `1px solid ${LINE}`, padding: '12px 0' }}>
+            {sg != null ? (
+              <FocusBar label={label} value={sg} max={max} d={i} />
+            ) : (
+              <>
+                <div className="text-caddie-ink" style={{ fontSize: 15, fontWeight: 600 }}>
+                  {label}
+                </div>
+                <p className="text-caddie-ink-dim" style={{ fontSize: 14, lineHeight: 1.5, marginTop: 3 }}>
+                  {normalizeCategoryProse(area.reason)}
+                </p>
+              </>
+            )}
+            {area.article ? (
+              <Link
+                to={`/learn/${area.article.slug}`}
+                className="text-caddie-ink underline underline-offset-4 hover:opacity-80"
+                style={{ display: 'inline-block', marginTop: 6, fontSize: 13 }}
+              >
+                Read: {area.article.title}
+              </Link>
+            ) : null}
           </div>
-          <p className="text-caddie-ink-dim" style={{ fontSize: 14, lineHeight: 1.5, marginTop: 3 }}>
-            {normalizeCategoryProse(area.reason)}
-          </p>
-          {area.article ? (
-            <Link
-              to={`/learn/${area.article.slug}`}
-              className="text-caddie-ink underline underline-offset-4 hover:opacity-80"
-              style={{ display: 'inline-block', marginTop: 6, fontSize: 13 }}
-            >
-              Read: {area.article.title}
-            </Link>
-          ) : null}
-        </div>
-      ))}
+        )
+      })}
     </section>
+  )
+}
+
+function FocusBar({ label, value, max, d }: { label: string; value: number; max: number; d: number }) {
+  const pct = Math.min(Math.abs(value) / max, 1) * 50
+  const gain = value > 0
+  const color = value > 0 ? '#1F3D2C' : value < 0 ? '#A33A2A' : '#8A8B7E'
+  return (
+    <div className="flex items-center" style={{ gap: 12 }} role="img" aria-label={`${label} ${formatSG(value)} strokes a round`}>
+      <div className="text-caddie-ink" style={{ width: 120, fontSize: 14, flexShrink: 0 }}>
+        {label}
+      </div>
+      <div className="relative flex-1" style={{ height: 10 }}>
+        <div className="absolute inset-x-0" style={{ top: '50%', height: 1, backgroundColor: LINE }} />
+        <div className="absolute" style={{ left: '50%', top: -2, bottom: -2, width: 1, backgroundColor: '#9F9580' }} />
+        <div
+          className="prac-bar absolute"
+          style={
+            {
+              '--d': d,
+              left: gain ? '50%' : `${50 - pct}%`,
+              top: 1,
+              bottom: 1,
+              width: `${pct}%`,
+              backgroundColor: color,
+              transformOrigin: gain ? 'left center' : 'right center',
+            } as React.CSSProperties
+          }
+        />
+      </div>
+      <div className="font-serif tabular text-right" style={{ width: 54, fontSize: 17, fontStyle: 'italic', fontWeight: 500, color }}>
+        {formatSG(value)}
+      </div>
+    </div>
   )
 }
 
@@ -743,7 +795,8 @@ export function PracticePlanPage() {
   const planQuery = useLatestPracticePlan()
   const roundsWithSG = useRoundsWithSGCount()
   const generate = useGeneratePlan()
-  const finding = useFinding()
+  const summary = useSummary()
+  const finding = summary?.finding ?? null
 
   const plan = planQuery.data
   const sessions = planSessions(plan?.drills)
@@ -869,7 +922,7 @@ export function PracticePlanPage() {
             basis={basis}
             aiWritten={isAiWrittenPlan(plan.raw_model_output)}
           />
-          <FocusAreas areas={focusAreas} />
+          <FocusAreas areas={focusAreas} summary={summary} />
           <div ref={noteRef}>
             {plan.id ? <FeedbackSection planId={plan.id} initial={plan.feedback ?? ''} aiReadsNote={mayUseAi} /> : null}
           </div>

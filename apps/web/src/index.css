@@ -411,6 +411,16 @@ dialog.pat-dialog::backdrop {
 .prac-fill {
   transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* A focus area's strokes-gained bar grows out of the centre tick. */
+.prac-bar {
+  animation: prac-bar 360ms cubic-bezier(0.33, 1, 0.68, 1) both;
+  animation-delay: calc(var(--d, 0) * 60ms + 120ms);
+}
+@keyframes prac-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
 /* A session finished here: a letterpress stamp presses on, and the week's
    finish wipes a cream highlight along the bar and fades its line in. */
 .prac-stamp {
@@ -462,6 +472,7 @@ dialog.pat-dialog::backdrop {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .prac-bar,
   .prac-wipe[data-fresh='true'],
   .prac-done-line[data-fresh='true'] {
     animation: none;

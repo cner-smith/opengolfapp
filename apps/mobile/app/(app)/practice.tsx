@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type T
 import { Link } from 'expo-router'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import {
+  barScale,
+  focusAreaSG,
   generateMaySendToAi,
   isAiWrittenPlan,
   homeSummary,
@@ -22,6 +24,7 @@ import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { CATEGORY_LABEL } from '../../components/practice/drillDisplay'
 import { SessionBlock } from '../../components/practice/SessionBlock'
+import { SGBar } from '../../components/home/SGBreakdown'
 import { WeekBar } from '../../components/practice/WeekBar'
 import { OpenMark, Reveal } from '../../components/practice/OpenMark'
 import { getRecentRounds } from '@oga/supabase'
@@ -67,11 +70,12 @@ function formatDate(value: string | null): string {
   return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-// Home's finding over the same window (the 20 most recent whole rounds), so
-// the plan opens on the leak it was built for; null with no counted category.
-function useFinding(): string | null {
+// Home's strokes-gained summary over the same window (the 20 most recent whole
+// rounds), so the plan opens on the leak it was built for and its focus areas
+// show the same numbers; null until it loads.
+function useSummary(): ReturnType<typeof homeSummary> | null {
   const { user } = useAuth()
-  const [text, setText] = useState<string | null>(null)
+  const [summary, setSummary] = useState<ReturnType<typeof homeSummary> | null>(null)
   useEffect(() => {
     if (!user) return
     let active = true
@@ -82,17 +86,18 @@ function useFinding(): string | null {
         console.warn('[practice/getRecentRounds]', error.message)
         return
       }
-      setText(homeSummary(data ?? []).finding)
+      setSummary(homeSummary(data ?? []))
     })
     return () => {
       active = false
     }
   }, [user])
-  return text
+  return summary
 }
 
 export default function Practice() {
-  const finding = useFinding()
+  const summary = useSummary()
+  const finding = summary?.finding ?? null
   const {
     plan,
     drillsById,
@@ -268,7 +273,7 @@ export default function Practice() {
                 }
                 aiWritten={isAiWrittenPlan(plan.raw_model_output)}
               />
-              {focusAreas.length > 0 ? <FocusAreas areas={focusAreas} /> : null}
+              {focusAreas.length > 0 ? <FocusAreas areas={focusAreas} summary={summary} /> : null}
             </Entrance>
 
             <View onLayout={(e) => (noteY.current = e.nativeEvent.layout.y)}>
@@ -450,29 +455,44 @@ function PastSessions({ count, children }: { count: number; children: React.Reac
   )
 }
 
-function FocusAreas({ areas }: { areas: StoredFocusArea[] }) {
+// Each focus area as a diverging strokes-gained bar over the finding's window
+// (DESIGN.md: hairline track, centre tick, brick left, the value in Fraunces
+// italic at the end), growing from the tick 60 ms apart. With no number for
+// the area yet (a starter plan), the plan's reason says why instead.
+function FocusAreas({ areas, summary }: { areas: StoredFocusArea[]; summary: ReturnType<typeof homeSummary> | null }) {
+  const max = barScale(summary?.maxAbs ?? 0)
   return (
     <View style={{ marginBottom: 24 }}>
       <SectionHead title="What to work on" />
-      {areas.map((a, i) => (
-        <View key={`focus-${i}`} style={{ borderTopWidth: i === 0 ? 0 : 1, borderColor: LINE, paddingVertical: 10 }}>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: INK, fontSize: 15 }]}>
-            {CATEGORY_LABEL[a.category] ?? a.category}
-          </Text>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19, marginTop: 2 }]}>
-            {normalizeCategoryProse(a.reason)}
-          </Text>
-          {a.article ? (
-            <Link href={{ pathname: '/(app)/learn/[article]', params: { article: a.article.slug } }} asChild>
-              <PressableTouch accessibilityRole="link" hitSlop={6} style={{ marginTop: 6 }}>
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: ACCENT, fontSize: 13 }]}>
-                  Read: {a.article.title}
+      {areas.map((a, i) => {
+        const sg = summary ? focusAreaSG(summary.areas, a.category) : null
+        const label = CATEGORY_LABEL[a.category] ?? a.category
+        return (
+          <View key={`focus-${i}`} style={{ borderTopWidth: i === 0 ? 0 : 1, borderColor: LINE, paddingVertical: 10 }}>
+            {sg != null ? (
+              <SGBar label={label} value={sg} max={max} growDelay={120 + i * 60} />
+            ) : (
+              <>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: INK, fontSize: 15 }]}>
+                  {label}
                 </Text>
-              </PressableTouch>
-            </Link>
-          ) : null}
-        </View>
-      ))}
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19, marginTop: 2 }]}>
+                  {normalizeCategoryProse(a.reason)}
+                </Text>
+              </>
+            )}
+            {a.article ? (
+              <Link href={{ pathname: '/(app)/learn/[article]', params: { article: a.article.slug } }} asChild>
+                <PressableTouch accessibilityRole="link" hitSlop={6} style={{ marginTop: 6 }}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: ACCENT, fontSize: 13 }]}>
+                    Read: {a.article.title}
+                  </Text>
+                </PressableTouch>
+              </Link>
+            ) : null}
+          </View>
+        )
+      })}
     </View>
   )
 }
