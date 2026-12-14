@@ -44,3 +44,35 @@ test.describe('MobileTabBar responsive gate', () => {
     expect(r.width).toBeGreaterThan(300)
   })
 })
+
+// #1771: at 200% text-only zoom the labels ran edge to edge
+// ("HomeRounds Play InsightsPractice"). Text-only zoom (Firefox's "Zoom text
+// only") scales every font size, px ones included; doubling each element's
+// computed font size reproduces it in Chromium.
+test('tab labels keep a gap at 200% text zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/learn')
+  const nav = page.locator('nav[aria-label="Primary"]')
+  await expect(nav.getByText('Practice', { exact: true })).toHaveCount(1)
+  await page.evaluate(() => {
+    const els = [document.documentElement, ...document.querySelectorAll<HTMLElement>('body *')]
+    const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize))
+    els.forEach((e, i) => e.style.setProperty('font-size', `${sizes[i] * 2}px`, 'important'))
+  })
+  const labels = await nav.evaluate((el) =>
+    [...el.querySelectorAll('span')]
+      .filter((s) => s.children.length === 0 && /^[A-Z][a-z]+$/.test(s.textContent ?? ''))
+      .map((s) => {
+        const range = document.createRange()
+        range.selectNodeContents(s)
+        const r = range.getBoundingClientRect()
+        return { name: s.textContent, left: r.left, right: r.right }
+      }),
+  )
+  expect(labels.map((l) => l.name)).toEqual(['Home', 'Rounds', 'Play', 'Insights', 'Practice'])
+  expect(labels[0].left).toBeGreaterThanOrEqual(0)
+  expect(labels[4].right).toBeLessThanOrEqual(390)
+  for (let i = 1; i < labels.length; i++) {
+    expect(labels[i].left - labels[i - 1].right, `${labels[i - 1].name} to ${labels[i].name}`).toBeGreaterThanOrEqual(4)
+  }
+})
