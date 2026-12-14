@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatHandicapIndex, formatSG, isPartialRound, parseLocalDate, partialRoundLabel } from '@oga/core'
+import { formatHandicapIndex, formatPlayedDate, formatSG, isPartialRound, parseLocalDate, partialRoundLabel } from '@oga/core'
 import { useDeleteRound, useRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { toUserMessage } from '../../lib/errors'
-import { formatPlayed } from '../dashboard/DashboardPage'
 import './rounds.css'
 
 // Tee names are stored as typed ("black", "Blue"); read them in sentence case.
@@ -143,7 +142,7 @@ export function RoundsPage() {
                       {name}
                     </div>
                     <div className="text-caddie-ink-dim truncate" style={{ fontSize: 13, marginTop: 3 }}>
-                      {formatPlayed(r.played_at)}
+                      {formatPlayedDate(r.played_at)}
                       {r.tee_color ? ` · ${teeLabel(r.tee_color)}` : ''}
                       {partialRoundLabel(r.hole_scores, r.hole_count)}
                     </div>

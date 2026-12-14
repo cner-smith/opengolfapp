@@ -135,3 +135,17 @@ export function todayLocalDate(): string {
 export function parseLocalDate(value: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value)
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+// A round's date as both apps print it (#1732): 'list' = "Nov 27" in the round
+// lists, 'header' = "Fri, Oct 9" on the round itself. Either adds ", 2025" when
+// the round isn't from this year. Junk comes back as given.
+export function formatPlayedDate(value: string, form: 'list' | 'header' = 'list', now: Date = new Date()): string {
+  const d = parseLocalDate(value)
+  if (Number.isNaN(d.getTime())) return value
+  const day = `${MONTHS[d.getMonth()]} ${d.getDate()}`
+  const text = form === 'header' ? `${DAYS[d.getDay()]}, ${day}` : day
+  return d.getFullYear() === now.getFullYear() ? text : `${text}, ${d.getFullYear()}`
+}

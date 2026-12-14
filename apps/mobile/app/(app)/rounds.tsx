@@ -10,7 +10,7 @@ import {
 import { Link, useFocusEffect, useRouter } from 'expo-router'
 import { Swipeable } from 'react-native-gesture-handler'
 import { PressableTouch } from '../../components/ui/PressableTouch'
-import { formatSG, isStaleEmptyRound, parseLocalDate, partialRoundLabel } from '@oga/core'
+import { formatPlayedDate, formatSG, isStaleEmptyRound, partialRoundLabel } from '@oga/core'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { logReadError } from '../../lib/offlineCache'
@@ -38,13 +38,9 @@ interface RoundRow {
   hole_scores?: { score: number; holes: { number: number } | null }[] | null
 }
 
-// "Oct 19, 2026 · Black tees", as Home's recent rounds date a round.
+// "Oct 19 · Black tees", as Home's recent rounds date a round.
 function playedLine(r: RoundRow): string {
-  const date = parseLocalDate(r.played_at).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  const date = formatPlayedDate(r.played_at)
   const tee = r.tee_color
     ? ` · ${r.tee_color.charAt(0).toUpperCase()}${r.tee_color.slice(1)} tees`
     : ''

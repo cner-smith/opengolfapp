@@ -1,5 +1,5 @@
 import type { Database } from '@oga/supabase'
-import { formatToPar, isFinishedRound, resolveCourseTee } from '@oga/core'
+import { formatPlayedDate, formatToPar, isFinishedRound, resolveCourseTee } from '@oga/core'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type CourseTeeRow = Database['public']['Tables']['course_tees']['Row']
@@ -67,7 +67,7 @@ export function RoundHeader({
           </div>
         )}
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.4 }}>
-          {playedOn(round.played_at)}
+          {formatPlayedDate(round.played_at, 'header')}
           {round.tee_color ? ` · ${round.tee_color[0]!.toUpperCase()}${round.tee_color.slice(1)} tees` : ''}
           {' · '}
           {holesPlayed === holeCount ? `${holeCount} holes` : `${holesPlayed} of ${holeCount} holes`}
@@ -112,13 +112,6 @@ export function RoundHeader({
       </div>
     </header>
   )
-}
-
-// "Sun 18 Oct", from the round's local yyyy-mm-dd date.
-function playedOn(date: string) {
-  const [y, m, d] = date.split('-').map(Number)
-  if (!y || !m || !d) return date
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 function RoundRatingLine({

@@ -12,7 +12,7 @@ import {
   shareCardModel,
   type CaptureMode,
   type ResolvedHole,
-  parseLocalDate,
+  formatPlayedDate,
 } from '@oga/core'
 import {
   deleteRound,
@@ -649,11 +649,8 @@ function RoundScreen() {
     })),
   )
 
-  // "Fri 25 Sep".
-  const played = parseLocalDate(round.played_at)
-  const dateLabel = Number.isNaN(played.getTime())
-    ? round.played_at
-    : `${DAYS[played.getDay()]} ${played.getDate()} ${MONTHS[played.getMonth()]}`
+  // "Fri, Sep 25", as the web round header prints it (#1732).
+  const dateLabel = formatPlayedDate(round.played_at, 'header')
 
   return (
     <CoachProvider>
@@ -873,5 +870,3 @@ function RoundScreen() {
   )
 }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

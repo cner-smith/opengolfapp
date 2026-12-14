@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, formatHandicapIndex, formatSG, homeSummary, parseLocalDate, partialRoundLabel } from '@oga/core'
+import { barScale, formatHandicapIndex, formatPlayedDate, formatSG, homeSummary, parseLocalDate, partialRoundLabel } from '@oga/core'
 import { useRecentSG } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
@@ -156,7 +156,7 @@ export function DashboardPage() {
                           {r.courses?.name ?? 'Round'}
                         </div>
                         <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 2 }}>
-                          {formatPlayed(r.played_at)}
+                          {formatPlayedDate(r.played_at)}
                           {partialRoundLabel(r.hole_scores, r.hole_count)}
                         </div>
                       </div>
@@ -401,8 +401,4 @@ function DashboardSkeleton() {
       </div>
     </div>
   )
-}
-
-export function formatPlayed(date: string): string {
-  return parseLocalDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
