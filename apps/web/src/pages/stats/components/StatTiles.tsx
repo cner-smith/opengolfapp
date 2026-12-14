@@ -49,7 +49,7 @@ export function SgTile({
               position: 'absolute',
               top: 1,
               height: 7,
-              background: value >= 0 ? '#1C211C' : '#A33A2A',
+              background: value >= 0 ? '#1F3D2C' : '#A33A2A',
               left: value >= 0 ? '50%' : `${50 - half}%`,
               width: `${half}%`,
               transformOrigin: value >= 0 ? 'left' : 'right',
