@@ -14,7 +14,7 @@ import {
   FEET_PER_YARD,
 } from '@oga/core'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
-import { runOnJS } from 'react-native-reanimated'
+import { runOnJS, useReducedMotion } from 'react-native-reanimated'
 import { distanceYards, ensureMapboxInitialized } from '../../lib/maps'
 import { useUnits } from '../../hooks/useUnits'
 import { Marker } from './markers/Marker'
@@ -621,7 +621,7 @@ export function HoleMap({
               navigation, no panning relative to heading).
               Conditional mount (not visible={...}) is required to actually
               pause the native GPS subscription — see HoleMapProps.showLocationPuck. */}
-          {showLocationPuck && <Mapbox.LocationPuck visible />}
+          {showLocationPuck && <PaperPuck />}
 
           {styleLoaded && !isPinMode && <MapTagsContext.Provider value={mapTags}>{greenLayers}</MapTagsContext.Provider>}
 
@@ -893,4 +893,37 @@ export function HoleMap({
 // annotation already was, each time a shot is picked.
 function OwnLayer({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <Mapbox.PointAnnotationManager>{children}</Mapbox.PointAnnotationManager> : <>{children}</>
+}
+
+// LIV-06: the GPS puck as paper, not Mapbox's stock blue: an ink dot in a
+// cream ring (a view rendered to a map image, rnmapbox 10 <Image> children;
+// topImage + pulsing are honoured on both platforms in 10.3.5's native
+// RNMBXNativeUserLocation). The halo pulses to the fix's real accuracy;
+// reduce motion: no pulse (rnmapbox exposes no static accuracy ring).
+const PUCK_INK = 16
+function PaperPuck() {
+  const reduceMotion = useReducedMotion()
+  return (
+    <>
+      <Mapbox.Images>
+        <Mapbox.Image name="gps-ink">
+          <View
+            style={{
+              width: PUCK_INK,
+              height: PUCK_INK,
+              borderRadius: PUCK_INK / 2,
+              backgroundColor: P.ink,
+              borderWidth: 2.5,
+              borderColor: P.raised,
+            }}
+          />
+        </Mapbox.Image>
+      </Mapbox.Images>
+      <Mapbox.LocationPuck
+        visible
+        topImage="gps-ink"
+        pulsing={{ isEnabled: !reduceMotion, color: 'rgba(28,33,28,0.22)', radius: 'accuracy' }}
+      />
+    </>
+  )
 }
