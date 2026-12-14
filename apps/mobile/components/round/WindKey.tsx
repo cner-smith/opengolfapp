@@ -7,7 +7,7 @@ import { Text, View } from 'react-native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { windArrowDeg, windGustText, windSpeedText, type DistanceUnit, type WindHour } from '@oga/core'
 import { TYPE } from '../../lib/typography'
-import { MAP_KEY, P, R } from '../paper/tokens'
+import { MAP_FONT_CAP, MAP_KEY, P, R } from '../paper/tokens'
 
 const RING = 28
 const CHIP = 11
@@ -38,8 +38,8 @@ export function WindKey({ wind, heading, unit }: { wind: WindHour; heading: numb
         }}
       >
         <View>
-          <Text style={[TYPE.bodyBold, { fontSize: 12, lineHeight: 14, color: P.ink }]}>{speed}</Text>
-          {gust && <Text style={[TYPE.body, { fontSize: 10, lineHeight: 12, color: P.inkDim }]}>gusts {gust.split(' ')[0]}</Text>}
+          <Text maxFontSizeMultiplier={MAP_FONT_CAP} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[TYPE.bodyBold, { fontSize: 12, color: P.ink }]}>{speed}</Text>
+          {gust && <Text maxFontSizeMultiplier={MAP_FONT_CAP} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[TYPE.body, { fontSize: 10, color: P.inkDim }]}>gusts {gust.split(' ')[0]}</Text>}
         </View>
         <View style={{ width: BOX, height: BOX, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: RING, height: RING, borderRadius: RING / 2, borderWidth: 0.75, borderColor: P.inkDim, alignItems: 'center', justifyContent: 'center' }}>
@@ -60,12 +60,12 @@ export function WindKey({ wind, heading, unit }: { wind: WindHour; heading: numb
               justifyContent: 'center',
             }}
           >
-            <Text style={[TYPE.bodyBold, { fontSize: 7, lineHeight: 8, color: P.raised }]}>N</Text>
+            <Text allowFontScaling={false} style={[TYPE.bodyBold, { fontSize: 7, lineHeight: 8, color: P.raised }]}>N</Text>
           </View>
         </View>
       </View>
       {/* Open-Meteo's wording, folded to the chip's width */}
-      <Text style={[TYPE.body, { fontSize: 8.5, lineHeight: 10, textAlign: 'right', color: '#F2EEE5', marginTop: 2, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 }]}>
+      <Text maxFontSizeMultiplier={MAP_FONT_CAP} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={[TYPE.body, { fontSize: 8.5, textAlign: 'right', color: '#F2EEE5', marginTop: 2, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 }]}>
         {'Weather data by\nOpen-Meteo.com'}
       </Text>
     </View>

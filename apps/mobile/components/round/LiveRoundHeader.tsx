@@ -6,7 +6,7 @@ import { HardShadow, Key, KeyText, PaperSurface } from '../paper/Paper'
 import { HeroRow } from '../paper/HeroRow'
 import { RollSwap } from '../paper/RollSwap'
 import { Icon } from '../paper/icons'
-import { FONT_CAP, P, R } from '../paper/tokens'
+import { FONT_CAP, MAP_FONT_CAP, P, R } from '../paper/tokens'
 import { PressableTouch } from '../ui/PressableTouch'
 import { CoachTarget } from '../help/CoachMarks'
 
@@ -67,7 +67,13 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
               </Text>
             </RollSwap>
           </View>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, lineHeight: 17, color: P.ink, textAlign: 'center' }]}>
+          <Text
+            maxFontSizeMultiplier={MAP_FONT_CAP}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={[TYPE.body, { fontSize: 13, color: P.ink, textAlign: 'center' }]}
+          >
             Par {p.par}
             {p.yardsLabel ? ` · ${p.yardsLabel}` : ''} · {ordinal} shot
           </Text>
@@ -97,7 +103,7 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
               faceStyle={{ minHeight: 44, flexDirection: 'row', gap: 6, paddingLeft: 9, paddingRight: 10 }}
             >
               <Icon.card size={18} />
-              <KeyText>Card</KeyText>
+              <KeyText fit>Card</KeyText>
             </Key>
           </CoachTarget>
         }

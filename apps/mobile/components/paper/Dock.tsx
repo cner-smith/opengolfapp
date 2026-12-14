@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { PixelRatio, Pressable, Text, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText } from './Paper'
 import { Icon } from './icons'
-import { FONT_CAP, P } from './tokens'
+import { FONT_CAP, MAP_FONT_CAP, P, scaledLine } from './tokens'
 
 // Footer pieces (#611 §6) shared by the live dock and the past-round footer:
 // the voice line and the bottom row's keys.
@@ -34,7 +34,7 @@ export function Voice({
     >
       {/* lineHeight 22 holds an Em's Fraunces 17 (ascent + descent ≈ 21): at 18 Android's
           line-height span cut the descender ('yd'). */}
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: 22, color: P.ink }]}>{children}</Text>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: scaledLine(14, 22 / 14), color: P.ink }]}>{children}</Text>
       {trailing}
     </View>
   )
@@ -136,6 +136,9 @@ export function Primary({
   a11y?: string
   pressHaptic?: boolean
 }) {
+  // LIV-01: at large text the subline goes rather than cut 'Mark my ball'.
+  // The label still says it to screen readers.
+  const shownSub = PixelRatio.getFontScale() > MAP_FONT_CAP ? undefined : sub
   return (
     <Key
       pressHaptic={pressHaptic}
@@ -151,7 +154,7 @@ export function Primary({
       faceStyle={{ minHeight: 49, paddingHorizontal: 8, paddingVertical: 3 }}
     >
       <LabelSwap
-        id={`${label}|${sub ?? ''}`}
+        id={`${label}|${shownSub ?? ''}`}
         render={(l) => {
           const [text, subText] = l.split('|')
           return (

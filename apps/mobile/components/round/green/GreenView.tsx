@@ -362,7 +362,7 @@ function GreenKey({
           {/* The trailing space keeps Android from clipping the italic's last figure. */}
           {sheet ? `${Math.round(sheet.onPaces)} on · ${Math.round(sheet.sidePaces)} ${sheet.side === 'left' ? 'L' : 'R'} ` : 'Set pin '}
         </Text>
-        <KeyText size={11}>Green</KeyText>
+        <KeyText size={11} fit>Green</KeyText>
       </View>
     </Pressable>
   )

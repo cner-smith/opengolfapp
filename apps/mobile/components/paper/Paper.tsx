@@ -14,7 +14,7 @@ import {
 } from 'react-native'
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { TYPE } from '../../lib/typography'
-import { FONT_CAP, LEDGE, MAP_KEY, P, R } from './tokens'
+import { FONT_CAP, LEDGE, MAP_FONT_CAP, MAP_KEY, P, R, scaledLine } from './tokens'
 
 const GRAIN = require('../../assets/grain.png')
 
@@ -245,6 +245,7 @@ export function KeyText({
   size = 14,
   style,
   numberOfLines,
+  fit,
 }: {
   children: ReactNode
   tone?: Tone
@@ -253,15 +254,19 @@ export function KeyText({
   size?: number
   style?: StyleProp<TextStyle>
   numberOfLines?: number
+  /** A one-line label over the map: capped at MAP_FONT_CAP and shrunk to fit. */
+  fit?: boolean
 }) {
   return (
-    <Text maxFontSizeMultiplier={FONT_CAP}
-      numberOfLines={numberOfLines}
+    <Text maxFontSizeMultiplier={fit ? MAP_FONT_CAP : FONT_CAP}
+      numberOfLines={fit ? 1 : numberOfLines}
+      adjustsFontSizeToFit={fit}
+      minimumFontScale={fit ? 0.85 : undefined}
       style={[
         bold ? TYPE.bodyBold : TYPE.body,
         {
           fontSize: size,
-          lineHeight: Math.round(size * 1.15),
+          lineHeight: scaledLine(size, 1.15, fit ? MAP_FONT_CAP : FONT_CAP),
           textAlign: 'center',
           color: disabled ? P.ink35 : tone === 'raised' ? P.ink : P.raised,
         },

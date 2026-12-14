@@ -230,7 +230,7 @@ export function LiveRoundDock(p: LiveRoundDockProps) {
           </>
         }
       >
-        <KeyText size={11}>{p.overlayMode === 'tee' ? 'Aim width' : 'Aim circle'}</KeyText>
+        <KeyText size={11} fit>{p.overlayMode === 'tee' ? 'Aim width' : 'Aim circle'}</KeyText>
         <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 26, lineHeight: 30, color: P.ink }]}>
           {rulerValues[Math.round(p.rulerPos)]}
           <Text style={[TYPE.body, { fontSize: 12 }]}> {p.overlayMode === 'tee' ? 'yd' : 'ft'}</Text>
