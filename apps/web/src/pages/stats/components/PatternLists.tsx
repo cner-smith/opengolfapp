@@ -9,6 +9,9 @@ import { formatClubLabel } from '@oga/core'
 import { useUnits } from '../../../hooks/useUnits'
 import { Insufficient } from './Section'
 
+// Scoring distribution as one strip in PuttStrip's family (square, 1px
+// line-strong), the % under it in serif rather than cream text on the slices,
+// which failed contrast on par and eagle (#1638, as mobile).
 export function ScoringDistributionBar({
   slices,
   total,
@@ -17,65 +20,43 @@ export function ScoringDistributionBar({
   total: number
 }) {
   if (total === 0) {
-    return <Insufficient note="Need scored holes to plot the distribution." />
+    return <Insufficient note="Score a few holes and how they finish shows up here." />
   }
   const visible = slices.filter((s) => s.count > 0)
   return (
     <div>
       <div
-        style={{
-          display: 'flex',
-          width: '100%',
-          height: 56,
-          border: '1px solid #1C211C',
-          borderRadius: 3,
-          overflow: 'hidden',
-          marginBottom: 14,
-        }}
+        role="img"
+        aria-label={visible.map((s) => `${s.label}: ${Math.round(s.pct)}%, ${s.count} holes`).join('; ')}
+        style={{ display: 'flex', width: '100%', height: 18, border: '1px solid #9F9580', marginBottom: 14 }}
       >
         {visible.map((s, i) => (
           <div
             key={s.key}
-            className="st-rise"
+            className="st-grow"
             title={`${s.label} · ${s.count} (${s.pct.toFixed(1)}%)`}
             style={{
-              animationDelay: `${i * 50}ms`,
-              borderLeft: i === 0 ? 'none' : '1px solid #FBF8F1',
+              animationDelay: `${i * 40}ms`,
+              borderLeft: i === 0 ? 'none' : '1px solid #F2EEE5',
               width: `${s.pct}%`,
               background: s.color,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontFamily: 'Fraunces, serif',
-              fontStyle: 'italic',
-              fontWeight: 500,
-              color: '#F2EEE5',
-              fontSize: 14,
-              fontVariantNumeric: 'tabular-nums',
+              transformOrigin: 'left',
             }}
-          >
-            {s.pct >= 8 ? `${s.pct.toFixed(0)}%` : ''}
-          </div>
+          />
         ))}
       </div>
-      <div
-        className="flex flex-wrap"
-        style={{ gap: 18, fontSize: 12, color: '#5C6356' }}
-      >
+      <div aria-hidden className="flex flex-wrap" style={{ columnGap: 28, rowGap: 12 }}>
         {slices.map((s) => (
-          <div
-            key={s.key}
-            style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-          >
-            <span
-              style={{ width: 10, height: 10, background: s.color, borderRadius: 2 }}
-            />
-            <span>
-              {s.label}{' '}
-              <span className="tabular text-caddie-ink-mute">
-                {s.count} · {s.pct.toFixed(1)}%
+          <div key={s.key}>
+            <div className="flex items-center" style={{ gap: 8 }}>
+              <span style={{ width: 10, height: 10, background: s.color }} />
+              <span className="font-serif tabular text-caddie-ink" style={{ fontSize: 18, fontWeight: 500, lineHeight: 1.1 }}>
+                {Math.round(s.pct)}%
               </span>
-            </span>
+            </div>
+            <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 2 }}>
+              {s.label} · {s.count}
+            </div>
           </div>
         ))}
       </div>

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 // The gesture-handler ScrollView, so the trend's hold-to-read takes over from
@@ -598,6 +599,9 @@ function StatRow({
   )
 }
 
+// Scoring distribution as one strip in PuttStrip's family (square, 1 px
+// lineStrong), the % under it in serif rather than cream text on the slices,
+// which failed contrast on par and eagle (#1638). Slices grow in from the left.
 function ScoringDistBar({
   slices,
   total,
@@ -605,42 +609,57 @@ function ScoringDistBar({
   slices: import('@oga/core').ScoringDistributionSlice[]
   total: number
 }) {
-  if (total === 0) return <Insufficient note="Need scored holes to plot the distribution." />
+  if (total === 0) return <Insufficient note="Score a few holes and how they finish shows up here." />
   const visible = slices.filter((s) => s.count > 0)
   return (
-    <View>
-      <View
-        style={{
-          flexDirection: 'row',
-          height: 44,
-          borderWidth: 1,
-          borderColor: '#D9D2BF',
-          borderRadius: 4,
-          overflow: 'hidden',
-          marginBottom: 10,
-        }}
-      >
-        {visible.map((s) => (
-          <View key={s.key} style={{ flex: s.count, backgroundColor: s.color, justifyContent: 'center', alignItems: 'center' }}>
-            {s.pct >= 8 && (
-              <Text style={[TYPE.bodyBold, { color: '#F2EEE5', fontSize: 11, fontVariant: ['tabular-nums'] }]}>
-                {s.pct.toFixed(0)}%
-              </Text>
-            )}
-          </View>
+    <View
+      accessible
+      accessibilityLabel={visible.map((s) => `${s.label}: ${Math.round(s.pct)}%, ${s.count} holes`).join('; ')}
+    >
+      <View style={{ flexDirection: 'row', height: 16, borderWidth: 1, borderColor: P.lineStrong, marginBottom: 10 }}>
+        {visible.map((s, i) => (
+          <GrowSlice key={s.key} flex={s.count} color={s.color} index={i} first={i === 0} />
         ))}
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 }}>
         {slices.map((s) => (
-          <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 8, height: 8, backgroundColor: s.color, borderRadius: 2 }} />
-            <Text style={[TYPE.body, { color: '#5C6356', fontSize: 11 }]}>
-              {s.label} {s.count} · {s.pct.toFixed(1)}%
+          <View key={s.key} style={{ width: '33.33%', paddingRight: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 8, height: 8, backgroundColor: s.color }} />
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 18, fontVariant: ['tabular-nums'] }]}>
+                {Math.round(s.pct)}%
+              </Text>
+            </View>
+            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>
+              {s.label} · {s.count}
             </Text>
           </View>
         ))}
       </View>
     </View>
+  )
+}
+
+// One slice, growing from its left edge (420 ms out-cubic, 40 ms stagger).
+// Reduce Motion: drawn.
+function GrowSlice({ flex, color, index, first }: { flex: number; color: string; index: number; first: boolean }) {
+  const reduce = useReducedMotion()
+  const k = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (reduce) {
+      k.value = 1
+      return
+    }
+    k.value = withDelay(index * 40, withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }))
+  }, [reduce, index, k])
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: k.value }] }))
+  return (
+    <Animated.View
+      style={[
+        { flex, backgroundColor: color, transformOrigin: 'left', borderLeftWidth: first ? 0 : 1, borderColor: P.chrome },
+        style,
+      ]}
+    />
   )
 }
 
