@@ -13,6 +13,7 @@ import {
   type CaptureMode,
   type ResolvedHole,
   formatPlayedDate,
+  bestRound,
 } from '@oga/core'
 import {
   deleteRound,
@@ -651,6 +652,9 @@ function RoundScreen() {
 
   // "Fri, Sep 25", as the web round header prints it (#1732).
   const dateLabel = formatPlayedDate(round.played_at, 'header')
+  // Best of the player's last 20, from the lists this phone last loaded; no
+  // list loaded, no stamp (#1723).
+  const best = bestRound(getCached<Parameters<typeof bestRound>[0]>('roundsList') ?? getCached('home:rounds') ?? [], 20)
 
   return (
     <CoachProvider>
@@ -732,6 +736,7 @@ function RoundScreen() {
           resolvedHoleByNumber={resolvedHoleByNumber}
           totals={totals}
           handicap={handicap}
+          bestOf={best?.id === round.id ? best.of : undefined}
           focus={focus}
           drills={focus ? selectNudgeDrills(nudgeDrills, nudgeFacilities) : []}
           onCommit={persistHoleScore}
