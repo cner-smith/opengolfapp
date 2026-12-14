@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Tabs, Redirect, router, usePathname } from 'expo-router'
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
 import { FONT_CAP, P } from '../../components/paper/tokens'
@@ -28,6 +20,7 @@ import { TYPE } from '../../lib/typography'
 import { BackOnlineToast } from '../../components/round/BackOnline'
 import { useActiveRoundOnRoute } from '../../hooks/useActiveRound'
 import { haptic } from '../../lib/haptics'
+import { useResumeBreath } from '../../components/home/ResumeRoundBanner'
 
 const ICON_SIZE = 18
 const TAB_LABEL = {
@@ -339,24 +332,11 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
   const active = useActiveRoundOnRoute()
   const reduceMotion = useReducedMotion()
   const press = useSharedValue(0)
-  const breath = useSharedValue(1)
-
-  useEffect(() => {
-    if (!active || reduceMotion) {
-      breath.value = 1
-      return
-    }
-    breath.value = withRepeat(
-      withSequence(withTiming(0.35, { duration: 1500 }), withTiming(1, { duration: 1500 })),
-      -1,
-      false,
-    )
-    return () => cancelAnimation(breath)
-  }, [active, reduceMotion, breath])
+  // The same breath as Home's resume banner, so the two stay in phase (#1621).
+  const rimStyle = useResumeBreath(!!active)
 
   const tone = active ? P.warn : P.forest
   const deepStyle = useAnimatedStyle(() => ({ opacity: press.value }))
-  const rimStyle = useAnimatedStyle(() => ({ opacity: breath.value }))
   const sinkStyle = useAnimatedStyle(() => (reduceMotion ? {} : { transform: [{ translateY: press.value }] }))
 
   const onPress = () =>

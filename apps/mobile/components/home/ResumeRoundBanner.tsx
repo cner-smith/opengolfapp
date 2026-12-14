@@ -3,8 +3,10 @@ import { Pressable, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import Animated, {
   cancelAnimation,
+  Easing,
+  makeMutable,
   useAnimatedStyle,
-  useSharedValue,
+  useReducedMotion,
   withRepeat,
   withSequence,
   withTiming,
@@ -15,28 +17,39 @@ import { Key, KeyText } from '../paper/Paper'
 import { PaperTile } from '../paper/Section'
 import { FONT_CAP, P } from '../paper/tokens'
 
-// Pulsing left bar on the active-round tile — slow 1.5s in / 1.5s
-// out breath so the player notices the live state without it nagging.
-// Cancel on unmount so we don't leak a running worklet on Android.
+// One breath for every resume mark (#1621): Home's ▶ and the tab bar's Resume
+// rim read the same value, so the two amber marks rise and fall together
+// rather than drifting out of phase. 1.5 s out, 1.5 s back; it runs while
+// anything uses it and stops with the last. Reduce Motion: still.
+const breath = makeMutable(1)
+let breathing = 0
+
+export function useResumeBreath(on: boolean) {
+  const reduce = useReducedMotion()
+  const run = on && !reduce
+  useEffect(() => {
+    if (!run) return
+    if (breathing++ === 0) {
+      const ease = Easing.inOut(Easing.sin)
+      breath.value = withRepeat(
+        withSequence(withTiming(0.35, { duration: 1500, easing: ease }), withTiming(1, { duration: 1500, easing: ease })),
+        -1,
+        false,
+      )
+    }
+    return () => {
+      if (--breathing === 0) {
+        cancelAnimation(breath)
+        breath.value = 1
+      }
+    }
+  }, [run])
+  return useAnimatedStyle(() => ({ opacity: run ? breath.value : 1 }))
+}
+
 export function ResumeRoundBanner({ round }: { round: ActiveRound }) {
   const router = useRouter()
-  const pulse = useSharedValue(1)
-
-  useEffect(() => {
-    pulse.value = withRepeat(
-      withSequence(
-        withTiming(0.4, { duration: 1500 }),
-        withTiming(1, { duration: 1500 }),
-      ),
-      -1,
-      false,
-    )
-    return () => {
-      cancelAnimation(pulse)
-    }
-  }, [pulse])
-
-  const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }))
+  const breathStyle = useResumeBreath(true)
   const resume = () =>
     router.push({
       pathname: '/(app)/round/[id]',
@@ -46,8 +59,10 @@ export function ResumeRoundBanner({ round }: { round: ActiveRound }) {
         mode: 'live',
       },
     })
+  const played = round.holesPlayed != null ? ` · ${round.holesPlayed} played` : ''
 
-  // The whole card resumes too; the Key carries the accessible label.
+  // The whole card resumes too; the Key carries the accessible label. An amber
+  // top rule marks the live round, and the ▶ is its one breathing mark.
   return (
     <Pressable accessible={false} onPress={resume} style={{ marginBottom: 14 }}>
       <PaperTile
@@ -58,28 +73,17 @@ export function ResumeRoundBanner({ round }: { round: ActiveRound }) {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          overflow: 'hidden',
+          borderTopWidth: 1.5,
+          borderTopColor: P.warn,
         }}
       >
-        <Animated.View
-          style={[
-            {
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 4,
-              backgroundColor: P.warn,
-            },
-            pulseStyle,
-          ]}
-        />
         <View style={{ flex: 1 }}>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.warn, fontSize: 12, marginBottom: 2 }]}>
             Active round
           </Text>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 17, lineHeight: 22 }]}>
-            {round.courseName} · Hole {round.currentHole}
+            {round.courseName}, hole {round.currentHole}
+            {played}
           </Text>
         </View>
         <Key
@@ -87,7 +91,12 @@ export function ResumeRoundBanner({ round }: { round: ActiveRound }) {
           onPress={resume}
           faceStyle={{ minHeight: 40, paddingHorizontal: 14 }}
         >
-          <KeyText bold>Resume →</KeyText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[{ color: P.warn, fontSize: 11 }, breathStyle]}>
+              {'\u25B6\uFE0E'}
+            </Animated.Text>
+            <KeyText bold>Resume</KeyText>
+          </View>
         </Key>
       </PaperTile>
     </Pressable>
