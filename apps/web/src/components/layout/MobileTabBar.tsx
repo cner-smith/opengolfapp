@@ -82,6 +82,9 @@ export function MobileTabBar() {
       className="flex lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-caddie-surface"
       style={{
         borderTop: '1px solid #D9D2BF',
+        // Large text can fill every tab to its label's width; the gap keeps
+        // the labels apart (#1771).
+        columnGap: 4,
         // Respect the iOS/Android home-indicator inset in mobile browsers.
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
@@ -143,7 +146,9 @@ function PlayTab() {
         <MdiIcon path={active ? mdiPlay : mdiGolf} />
       </span>
       <span className="shell-play-face" style={{ fontSize: 11, fontWeight: 500 }}>
-        {active ? 'Resume' : 'Play'}
+        {/* The soft hyphen lets Resume break inside its own tab under large
+            text instead of pushing Practice off the screen (#1784). */}
+        {active ? 'Re\u00ADsume' : 'Play'}
       </span>
     </Link>
   )

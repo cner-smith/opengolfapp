@@ -66,9 +66,9 @@
   position: absolute;
   top: 4px;
   left: 50%;
-  width: 66px;
+  width: min(66px, 100%);
+  /* 50px at normal text; grows with the tab when large text wraps Resume. */
   height: calc(100% - 8px);
-  max-height: 50px;
   transform: translateX(-50%);
   border-radius: 6px;
   background: rgb(31 61 44 / 0.08);

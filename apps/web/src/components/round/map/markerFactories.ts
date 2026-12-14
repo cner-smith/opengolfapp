@@ -280,7 +280,7 @@ export function makeTeeDotMarker(): HTMLElement {
 // an optional Epilogue sub ("to aim").
 export function makeDistancePill(
   label: string,
-  opts: { sublabel?: string } = {},
+  opts: { sublabel?: string; spread?: string | null } = {},
 ): HTMLElement {
   const el = document.createElement('div')
   el.style.cssText = [
@@ -315,6 +315,13 @@ export function makeDistancePill(
       'color:#1C211C',
     ].join(';')
     el.appendChild(sub)
+  }
+  // The Pattern key's spread while its 68% ring is up (mobile AimTag, #1468).
+  if (opts.spread) {
+    const spread = document.createElement('div')
+    spread.textContent = opts.spread
+    spread.style.cssText = 'font-family:Epilogue, system-ui, sans-serif;font-size:12px;line-height:15px;color:#1C211C'
+    el.appendChild(spread)
   }
   return el
 }

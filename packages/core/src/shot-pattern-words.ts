@@ -21,6 +21,7 @@ import {
   aimAdvice,
   missLean,
   topPuttCorner,
+  type AimRelativeDispersion,
   type DispersionPoint,
   type DispersionStats,
   type PuttBand,
@@ -61,6 +62,17 @@ export const wholeDistance = (yd: number, unit: DistanceUnit) =>
 export const distanceUnitAbbr = (unit: DistanceUnit) => (unit === 'meters' ? 'm' : 'yd')
 /** "12 yd", "11 m": the size of an offset, never its sign. */
 export const distanceText = (yd: number, unit: DistanceUnit) => `${wholeDistance(yd, unit)} ${distanceUnitAbbr(unit)}`
+
+/** The Pattern key's 68% ring (and the spread it puts on the aim tag) needs
+ *  this many shots to mean anything (#611 §8). */
+export const RING_MIN_SHOTS = 10
+
+/** The aim tag's line while the 68% ring is up: "±38 wide · ±20 long".
+ *  Null below RING_MIN_SHOTS. */
+export function ringSpread(d: AimRelativeDispersion | null, unit: DistanceUnit): string | null {
+  if (!d || d.sampleSize < RING_MIN_SHOTS) return null
+  return `±${wholeDistance(d.perp68, unit)} wide · ±${wholeDistance(d.along68, unit)} long`
+}
 
 /** Most of these shots were hit from the tee: their aim's distance is wherever
  *  the player dropped it, so the finding speaks only of width. */
