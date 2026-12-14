@@ -63,7 +63,7 @@ export const LIVE_AIM_STEPS: CoachStep[] = [
   {
     id: 'live.ruler',
     title: 'Aim guide',
-    body: 'Off the tee it draws the width you land in; on approaches, a circle round your aim. Drag the ruler to size it.',
+    body: 'Off the tee it draws the width you land in; on approaches, a circle round your aim. Tap it to change the size, or hold and drag.',
   },
   wheel,
   pattern,
