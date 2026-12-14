@@ -514,6 +514,20 @@ dialog.pat-dialog::backdrop {
     animation: none;
   }
 }
+.open-mark {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  transition: transform 180ms ease-out;
+}
+.open-mark[data-open='true'] {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .open-mark {
+    transition: none;
+  }
+}
 
 /* Onboarding: the handicap number ticks over; the current step's ring pops in. */
 .onb-tick {

@@ -27,6 +27,7 @@ import {
   FACILITY_LABEL,
   ModeBar,
   ModeSwatch,
+  OpenMark,
   planSessions,
   renderInstructions,
 } from './drillDisplay'
@@ -440,24 +441,29 @@ function DrillRow({
             className="text-caddie-ink hover:opacity-80 underline underline-offset-4"
             style={{ fontSize: 13, marginTop: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
           >
-            {open ? 'Hide how to run it' : 'How to run it'}
+            {open ? 'Hide how to run it' : 'How to run it'} <OpenMark open={open} />
           </button>
         ) : null}
         {instructions && open ? (
-          <div id={detailId} style={{ marginTop: 10, paddingLeft: 14, borderLeft: `2px solid ${LINE}` }}>
-            {renderInstructions(instructions)}
-            {drill?.source ? (
-              <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 12 }}>
-                From{' '}
-                {drill.source_url ? (
-                  <a href={drill.source_url} target="_blank" rel="noopener noreferrer" className="text-caddie-ink underline">
-                    {drill.source}
-                  </a>
-                ) : (
-                  drill.source
-                )}
+          // Grows open from 0fr to 1fr, as the drill library does (index.css .drl-open).
+          <div id={detailId} className="drl-open">
+            <div style={{ minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ marginTop: 10, paddingLeft: 14, borderLeft: `2px solid ${LINE}` }}>
+                {renderInstructions(instructions)}
+                {drill?.source ? (
+                  <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 12 }}>
+                    From{' '}
+                    {drill.source_url ? (
+                      <a href={drill.source_url} target="_blank" rel="noopener noreferrer" className="text-caddie-ink underline">
+                        {drill.source}
+                      </a>
+                    ) : (
+                      drill.source
+                    )}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
+            </div>
           </div>
         ) : null}
       </div>

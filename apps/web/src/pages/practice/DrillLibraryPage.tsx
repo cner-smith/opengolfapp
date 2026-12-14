@@ -4,7 +4,7 @@ import { todayLocalDate, type BlockType, type PlanCategory } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { useDrills, useLatestPracticePlan } from '../../hooks/useDrills'
 import { toUserMessage } from '../../lib/errors'
-import { BLOCK_TYPE_LABEL, CATEGORY_LABEL, FACILITY_LABEL, ModeSwatch, planSessions, renderInstructions } from './drillDisplay'
+import { BLOCK_TYPE_LABEL, CATEGORY_LABEL, FACILITY_LABEL, ModeSwatch, OpenMark, planSessions, renderInstructions } from './drillDisplay'
 
 type Drill = Database['public']['Tables']['drills']['Row']
 
@@ -222,6 +222,7 @@ function IndexLine({ drill, inPlan }: { drill: Drill; inPlan: boolean }) {
             </span>
           </span>
         ) : null}
+        {canExpand ? <OpenMark open={open} /> : null}
       </button>
       <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
         <ModeSwatch type={type} />

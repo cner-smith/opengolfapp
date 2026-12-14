@@ -15,6 +15,7 @@ import Svg, { Path } from 'react-native-svg'
 import type { BlockType, StoredBlock, StoredSession } from '@oga/core'
 import { PressableTouch } from '../ui/PressableTouch'
 import { BLOCK_TYPE_LABEL, FACILITY_LABEL, MODE_COLOR, renderInstructions } from './drillDisplay'
+import { OpenMark, Reveal } from './OpenMark'
 import { haptic } from '../../lib/haptics'
 import { TYPE } from '../../lib/typography'
 import { PaperTile } from '../paper/Section'
@@ -252,7 +253,11 @@ function DrillRowItem({
         <TickBox checked={completed} label={`Mark ${name} done`} onPress={onToggle} />
         {/* Everything but the box opens the how-to. */}
         <PressableTouch
-          onPress={() => canExpand && setOpen((o) => !o)}
+          onPress={() => {
+            if (!canExpand) return
+            if (!open) haptic('tick')
+            setOpen((o) => !o)
+          }}
           disabled={!canExpand}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
@@ -265,6 +270,11 @@ function DrillRowItem({
               {block.minutes}
               <Text style={[TYPE.body, { color: INK_DIM, fontSize: 12 }]}> min</Text>
             </Text>
+            {canExpand ? (
+              <View style={{ paddingTop: 4 }}>
+                <OpenMark open={open} />
+              </View>
+            ) : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
             <View style={{ width: 8, height: 8, backgroundColor: MODE_COLOR[block.type], borderRadius: 1 }} />
@@ -288,14 +298,14 @@ function DrillRowItem({
       </View>
 
       {open && canExpand ? (
-        <View style={{ marginTop: 12, marginLeft: 36, paddingLeft: 12, borderLeftWidth: 2, borderColor: LINE }}>
+        <Reveal style={{ marginTop: 12, marginLeft: 36, paddingLeft: 12, borderLeftWidth: 2, borderColor: LINE }}>
           {renderInstructions(instructions)}
           {drill?.source ? (
             <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11, marginTop: 12 }}>
               From {drill.source}
             </Text>
           ) : null}
-        </View>
+        </Reveal>
       ) : null}
     </View>
   )

@@ -14,6 +14,8 @@ import {
   MODE_COLOR,
   renderInstructions,
 } from '../../components/practice/drillDisplay'
+import { OpenMark, Reveal } from '../../components/practice/OpenMark'
+import { haptic } from '../../lib/haptics'
 import { TYPE } from '../../lib/typography'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -224,7 +226,11 @@ function IndexLine({ drill, inPlan }: { drill: Drill; inPlan: boolean }) {
   const meta = [BLOCK_TYPE_LABEL[type] ?? drill.drill_type, ...(drill.facility ?? []).map((f) => FACILITY_LABEL[f] ?? f)].join(' · ')
   return (
     <PressableTouch
-      onPress={() => canExpand && setOpen((o) => !o)}
+      onPress={() => {
+        if (!canExpand) return
+        if (!open) haptic('tick')
+        setOpen((o) => !o)
+      }}
       disabled={!canExpand}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
@@ -246,6 +252,11 @@ function IndexLine({ drill, inPlan }: { drill: Drill; inPlan: boolean }) {
             <Text style={[TYPE.body, { color: P.inkDim, fontSize: 11 }]}> min</Text>
           </Text>
         ) : null}
+        {canExpand ? (
+          <View style={{ paddingBottom: 3 }}>
+            <OpenMark open={open} />
+          </View>
+        ) : null}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
         {MODE_COLOR[type] ? <View style={{ width: 8, height: 8, borderRadius: 1, backgroundColor: MODE_COLOR[type] }} /> : null}
@@ -255,12 +266,12 @@ function IndexLine({ drill, inPlan }: { drill: Drill; inPlan: boolean }) {
         </Text>
       </View>
       {open && canExpand ? (
-        <View style={{ marginTop: 10 }}>
+        <Reveal style={{ marginTop: 10 }}>
           {renderInstructions(instructions)}
           {drill.source ? (
             <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11, marginTop: 12 }}>From {drill.source}</Text>
           ) : null}
-        </View>
+        </Reveal>
       ) : null}
     </PressableTouch>
   )
