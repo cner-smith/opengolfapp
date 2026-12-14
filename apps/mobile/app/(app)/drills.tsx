@@ -107,7 +107,8 @@ export default function Drills() {
           <PressableTouch
             accessibilityRole="link"
             hitSlop={6}
-            onPress={() => router.back()}
+            // Not router.back(): a hidden tab goes back to Home (#1773).
+            onPress={() => router.navigate('/(app)/practice')}
             style={{ marginBottom: 8, minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' }}
           >
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>← Practice</Text>

@@ -273,6 +273,20 @@ export function placeTags(tags: ScreenBox[], chrome: ScreenBox[], area: ScreenBo
   })
 }
 
+/** The Height view's low and high plates (#1747), px. The flag is drawn over
+ *  them, so it goes in as the first shown tag: a plate on it moves just above
+ *  or below it (and off the other plate), or hides when neither is clear. The
+ *  room takes in the whole flag so placeTags never moves the flag itself. */
+export function placeHeightPlates(plates: (ScreenBox | null)[], flag: ScreenBox | null, area: ScreenBox): (TagPlace | null)[] {
+  const lead = flag ? [flag] : []
+  const room = flag
+    ? { left: Math.min(area.left, flag.left), top: Math.min(area.top, flag.top), right: Math.max(area.right, flag.right), bottom: Math.max(area.bottom, flag.bottom) }
+    : area
+  const placed = placeTags([...lead, ...plates.filter((p): p is ScreenBox => p != null)], [], room).slice(lead.length)
+  let i = 0
+  return plates.map((p) => (p ? placed[i++]! : null))
+}
+
 /** The wayfinder and the bunker tags together: the tags first, off the chrome;
  *  then the wayfinder, off the chrome and the shown tags; then any tag it still
  *  covers is hidden (the arrow wins). */

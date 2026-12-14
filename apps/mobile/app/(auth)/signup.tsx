@@ -12,6 +12,7 @@ import {
 import { Link, useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { WebView } from 'react-native-webview'
+import { isValidUsername } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
 import { supabase } from '../../lib/supabase'
 import { FONT, TYPE } from '../../lib/typography'
@@ -25,6 +26,8 @@ export default function Signup() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const [username, setUsername] = useState('')
+  // The hint turns red once the name has been left (or submitted) bad.
+  const [usernameTouched, setUsernameTouched] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -59,6 +62,7 @@ export default function Signup() {
 
   const captchaEnabled = Boolean(TURNSTILE_SITE_KEY)
   const canSubmit = !loading && (!captchaEnabled || captchaToken !== null)
+  const usernameBad = usernameTouched && !isValidUsername(username.trim())
 
   async function tryConfirmSignIn(manual: boolean) {
     if (attemptInFlightRef.current) return
@@ -136,13 +140,19 @@ export default function Signup() {
   }, [submitted, captchaToken])
 
   async function handleSubmit() {
+    // The signup trigger swaps any other name for user_<id> (#1752); stop
+    // here, before the single-use captcha token is spent.
+    if (!isValidUsername(username.trim())) {
+      setUsernameTouched(true)
+      return
+    }
     setLoading(true)
     setError(null)
     const { error: signUpError } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: { username },
+        data: { username: username.trim() },
         // Deep link the confirmation email back into the app (handled by
         // app/auth-callback.tsx). Without this, GoTrue falls back to the
         // project Site URL (a localhost/web URL) and never returns to mobile.
@@ -203,7 +213,7 @@ export default function Signup() {
                   // ignore non-JSON WebView messages
                 }
               }}
-              style={{ height: 65, marginTop: 16 }}
+              style={{ height: 65, marginTop: 16, backgroundColor: 'transparent' }}
               scrollEnabled={false}
             />
           )}
@@ -257,14 +267,25 @@ export default function Signup() {
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 26, lineHeight: 32, marginBottom: 16, color: P.ink }]}>
           Create your OGA account
         </Text>
-        <FieldLabel>Username</FieldLabel>
+        <FieldLabel>What should we call you?</FieldLabel>
         <TextInput
           autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="nickname"
           value={username}
           onChangeText={setUsername}
+          onBlur={() => setUsernameTouched(username !== '')}
+          accessibilityHint="Home greets you by it. 3 to 32 letters or numbers, no spaces."
           maxFontSizeMultiplier={FONT_CAP}
-          style={inputStyle}
+          style={{ ...inputStyle, marginBottom: 6 }}
         />
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          accessibilityLiveRegion="polite"
+          style={[TYPE.body, { color: usernameBad ? P.neg : P.inkDim, fontSize: 12, marginBottom: 14 }]}
+        >
+          Home greets you by it. 3 to 32 letters or numbers, no spaces.
+        </Text>
         <FieldLabel>Email</FieldLabel>
         <TextInput
           autoCapitalize="none"
@@ -305,7 +326,9 @@ export default function Signup() {
                 // ignore non-JSON WebView messages
               }
             }}
-            style={{ height: 65, marginBottom: 14 }}
+            // react-native-webview paints its view #ffffff by default (styles.webView);
+            // transparent lets the paper show while Turnstile loads (#1751).
+            style={{ height: 65, marginBottom: 14, backgroundColor: 'transparent' }}
             scrollEnabled={false}
           />
         )}

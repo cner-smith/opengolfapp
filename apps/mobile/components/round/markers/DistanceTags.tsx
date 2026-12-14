@@ -204,12 +204,10 @@ function split(display: string): { whole: string; dec?: string; unit: string } {
 }
 
 // Aim (ball → aim), §3.2: number at 32 with the stacked [.4 / yd] column
-// the height of its figures, then "fairway · −0.1".
+// the height of its figures, then the pattern's spread.
 export function AimTag({
   at,
   display,
-  lie,
-  sg,
   lefty,
   toward,
   clamp,
@@ -224,8 +222,6 @@ export function AimTag({
   spread: string | null
   /** e.g. "101.4 yd" */
   display: string
-  lie: string | null
-  sg: number | null
   lefty: boolean
 }) {
   const { whole, dec, unit } = split(display)
@@ -248,15 +244,6 @@ export function AimTag({
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { fontSize: 11, lineHeight: 9, color: P.ink }]}>{unit}</Text>
         </View>
       </View>
-      {lie != null && sg != null && (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 12, lineHeight: 15, color: P.ink }]}>
-          {lie} ·{' '}
-          <Text maxFontSizeMultiplier={FONT_CAP} style={{ color: sg < 0 ? P.neg : P.ink }}>
-            {sg < 0 ? '−' : '+'}
-            {Math.abs(sg).toFixed(1)}
-          </Text>
-        </Text>
-      )}
       {spread != null && (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 12, lineHeight: 15, color: P.ink }]}>{spread}</Text>
       )}

@@ -219,7 +219,7 @@ export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: Dista
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginTop: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
           <View style={{ width: 18, height: 8, backgroundColor: BAR }}>
             <View style={{ position: 'absolute', left: 8, top: -4, width: 2, height: 16, backgroundColor: P.forest }} />
           </View>

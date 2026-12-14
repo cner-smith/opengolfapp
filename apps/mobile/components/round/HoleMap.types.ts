@@ -52,11 +52,6 @@ export interface HoleMapProps {
    *  the aim while aiming. Null = off. */
   pattern?: PatternOverlay | null
   /**
-   * Player handicap index, for the live expected-strokes / SG readouts.
-   * Defaults handled by the caller (falls back to DEFAULT_HANDICAP).
-   */
-  handicap: number
-  /**
    * Previously-logged shot start positions, in shot order. Rendered as
    * small amber waypoints with a line connecting consecutive points
    * AND a final segment from the last waypoint to the current ball, so
@@ -186,9 +181,6 @@ export interface HoleMapProps {
   projectRef?: { current: ((pts: LatLng[]) => Promise<[number, number][] | null>) | null }
   /** The putt-drop animation is drawing the ball (#611 §15). */
   hideBall?: boolean
-  /** The ball is on the tee of a par 4/5: the live SG readout starts from the
-   *  tee line, not the approach table (#998). */
-  teeShot?: boolean
   /** The green's map layers (#1381), drawn under the crumbs and aim. */
   greenLayers?: ReactNode
   /** The caller's chrome over the map (the wind key), map dp: the wayfinder and bunker tags keep off it. */

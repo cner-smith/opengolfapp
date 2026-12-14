@@ -63,6 +63,12 @@ function isRoundsTabPath(pathname: string): boolean {
   return pathname.startsWith('/rounds') && !pathname.startsWith('/rounds/new')
 }
 
+// Learn has no tab, and the app opens it from Practice, so Practice stays lit
+// there, as it does on Drills (#1754).
+function isLearnPath(pathname: string): boolean {
+  return pathname === '/learn' || pathname.startsWith('/learn/')
+}
+
 export function MobileTabBar() {
   return (
     <nav
@@ -89,7 +95,8 @@ export function MobileTabBar() {
 
 function TabLink({ tab: { to, label, icon, end } }: { tab: Tab }) {
   const { pathname } = useLocation()
-  const lit = (isActive: boolean) => (to === '/rounds' ? isRoundsTabPath(pathname) : isActive)
+  const lit = (isActive: boolean) =>
+    to === '/rounds' ? isRoundsTabPath(pathname) : isActive || (to === '/practice' && isLearnPath(pathname))
   return (
     <NavLink
       to={to}

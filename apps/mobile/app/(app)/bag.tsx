@@ -273,7 +273,9 @@ export default function BagScreen() {
         title="My bag"
         right={
           <PressableTouch
-            onPress={() => router.back()}
+            // Not router.back(): hidden tabs go back to Home (the tab router's
+            // firstRoute history), but Bag is only opened from Profile.
+            onPress={() => router.navigate('/(app)/profile')}
             accessibilityRole="button"
             accessibilityLabel="Back to profile"
             hitSlop={10}

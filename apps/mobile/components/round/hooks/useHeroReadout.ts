@@ -6,7 +6,7 @@ import { distanceYards } from '../../../lib/maps'
 import type { LatLng } from '../HoleMap.types'
 
 // The live round's ball → pin readouts: the header hero, the putt length the
-// dock saves, and the handicap they are read against.
+// dock saves, read against the player's handicap.
 export function useHeroReadout({
   userId,
   heroBall,
@@ -82,5 +82,5 @@ export function useHeroReadout({
     const [value = '', u = ''] = text.split(' ')
     return { value, unit: u }
   }, [hero, unit, toDisplay])
-  return { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance }
+  return { ballToPinYards, puttDistanceFt, hero, heroDistance }
 }

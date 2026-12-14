@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   DeviceEventEmitter,
@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native'
-import { Link, useRouter } from 'expo-router'
+import { Link, useFocusEffect, useRouter } from 'expo-router'
 import { Swipeable } from 'react-native-gesture-handler'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { formatSG, isStaleEmptyRound, parseLocalDate, partialRoundLabel } from '@oga/core'
@@ -63,8 +63,8 @@ function buildA11yLabel(r: RoundRow): string {
 export default function RoundsList() {
   const { user } = useAuth()
   const router = useRouter()
-  // Seed from the screen cache for an instant render on revisit; the mount
-  // fetch below re-runs every visit and replaces it (#599).
+  // Seed from the screen cache for an instant render on revisit; the
+  // focus fetch below re-runs every visit and replaces it (#599).
   const [rounds, setRounds] = useState<RoundRow[]>(
     () => getCached<RoundRow[]>('roundsList') ?? [],
   )
@@ -78,27 +78,31 @@ export default function RoundsList() {
   const [deleting, setDeleting] = useState(false)
   const swipeRefs = useRef<Map<string, Swipeable | null>>(new Map())
 
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    getRoundsList(supabase, user.id, 500).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        logReadError('[rounds/getRecentRounds]', error)
-        return
+  // On focus, not mount: tab screens stay mounted, so a round ended after the
+  // first visit would never appear (#1743; Home does the same, #705).
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      getRoundsList(supabase, user.id, 500).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          logReadError('[rounds/getRecentRounds]', error)
+          return
+        }
+        if (data) {
+          // Old rounds with no scored hole stay out of the list (#1055).
+          const kept = (data as RoundRow[]).filter((r) => !isStaleEmptyRound(r))
+          setRounds(kept)
+          setCached('roundsList', kept)
+          setLoaded(true)
+        }
+      })
+      return () => {
+        active = false
       }
-      if (data) {
-        // Old rounds with no scored hole stay out of the list (#1055).
-        const kept = (data as RoundRow[]).filter((r) => !isStaleEmptyRound(r))
-        setRounds(kept)
-        setCached('roundsList', kept)
-        setLoaded(true)
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
+    }, [user?.id]),
+  )
 
   const handleDelete = useCallback(
     async (id: string, courseName: string) => {

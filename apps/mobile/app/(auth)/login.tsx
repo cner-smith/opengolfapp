@@ -1,6 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,12 +13,20 @@ import { Link, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
 import { supabase } from '../../lib/supabase'
+import { WEB_URL } from '../../lib/webLinks'
 import { FONT, TYPE } from '../../lib/typography'
-import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
+import { HardShadow, Key, KeyText, PaperSurface } from '../../components/paper/Paper'
+import { PressableTouch } from '../../components/ui/PressableTouch'
 import { PaperTile } from '../../components/paper/Section'
 import { FONT_CAP, P, R } from '../../components/paper/tokens'
 
 const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY
+// The reset link opens web's /auth/reset, where the new password is set. The
+// reset email template carries ?token_hash= (verifyOtp), so the link works in
+// any browser; a PKCE ?code= would need this app's stored code verifier.
+const RESET_REDIRECT = `${WEB_URL}/auth/reset`
+
+type Mode = 'signin' | 'forgot' | 'sent'
 
 export default function Login() {
   const insets = useSafeAreaInsets()
@@ -32,11 +41,55 @@ export default function Login() {
   // the submit button stays disabled until the screen remounts. Same pattern
   // as signup's check-email screen introduced in #738.
   const [captchaNonce, setCaptchaNonce] = useState(0)
+  // 'forgot' asks for the password reset email, 'sent' confirms it (web's
+  // LoginPage forgot / sent modes).
+  const [mode, setMode] = useState<Mode>('signin')
+  // 'Send it again' rests for 30 s after each send.
+  const [resent, setResent] = useState(false)
+  useEffect(() => {
+    if (!resent) return
+    const t = setTimeout(() => setResent(false), 30_000)
+    return () => clearTimeout(t)
+  }, [resent])
+  // Android back returns to sign in, as the browser's Back does on web.
+  useEffect(() => {
+    if (mode === 'signin') return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      switchTo('signin')
+      return true
+    })
+    return () => sub.remove()
+  }, [mode])
 
   const captchaEnabled = Boolean(TURNSTILE_SITE_KEY)
-  const canSubmit = !loading && (!captchaEnabled || captchaToken !== null)
+  const canSubmit = !loading && (!captchaEnabled || captchaToken !== null) && (mode !== 'forgot' || email.trim() !== '')
+
+  function switchTo(next: Mode) {
+    setResent(false)
+    setError(null)
+    setMode(next)
+  }
+
+  async function sendResetLink(): Promise<boolean> {
+    setLoading(true)
+    setError(null)
+    const { error: sendError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: RESET_REDIRECT,
+      ...(captchaToken ? { captchaToken } : {}),
+    })
+    setLoading(false)
+    // Single-use token: remount the widget for the next send either way.
+    setCaptchaToken(null)
+    setCaptchaNonce((n) => n + 1)
+    if (sendError) setError(sendError.message)
+    return !sendError
+  }
 
   async function handleSubmit() {
+    if (mode === 'forgot') {
+      if (await sendResetLink()) setMode('sent')
+      return
+    }
     setLoading(true)
     setError(null)
     const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -76,26 +129,74 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
       >
       <PaperTile innerStyle={{ padding: 20 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 32, marginBottom: 16 }]}>
-          Sign in to OGA
-        </Text>
-        <FieldLabel>Email</FieldLabel>
-        <TextInput
-          autoCapitalize="none"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-          maxFontSizeMultiplier={FONT_CAP}
-          style={inputStyle}
-        />
-        <FieldLabel>Password</FieldLabel>
-        <TextInput
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          maxFontSizeMultiplier={FONT_CAP}
-          style={{ ...inputStyle, marginBottom: 14 }}
-        />
+        {mode === 'sent' ? (
+          <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+              <Title>Check your email.</Title>
+              <HardShadow
+                dx={3}
+                dy={3}
+                style={{ marginLeft: 8, marginBottom: 16, transform: [{ rotate: '-3deg' }] }}
+              >
+                <Text
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
+                  maxFontSizeMultiplier={FONT_CAP}
+                  style={[TYPE.hand, sentTag]}
+                >
+                  in the post
+                </Text>
+              </HardShadow>
+            </View>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, lineHeight: 20, marginBottom: 16 }]}>
+              A link is on its way to <Text style={{ color: P.ink }}>{email.trim()}</Text>, if it has an account. It works once.
+            </Text>
+          </>
+        ) : mode === 'forgot' ? (
+          <>
+            <Title>Reset your password.</Title>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, lineHeight: 20, marginBottom: 16 }]}>
+              Type the email you signed up with and we&apos;ll send a link to set a new one.
+            </Text>
+          </>
+        ) : (
+          <Title>Sign in to OGA</Title>
+        )}
+        {mode !== 'sent' && (
+          <>
+            <FieldLabel>Email</FieldLabel>
+            <TextInput
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+              maxFontSizeMultiplier={FONT_CAP}
+              style={{ ...inputStyle, marginBottom: mode === 'forgot' ? 14 : 12 }}
+            />
+          </>
+        )}
+        {mode === 'signin' && (
+          <>
+            <FieldLabel>Password</FieldLabel>
+            <TextInput
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              maxFontSizeMultiplier={FONT_CAP}
+              style={{ ...inputStyle, marginBottom: 6 }}
+            />
+            <PressableTouch
+              accessibilityRole="button"
+              onPress={() => switchTo('forgot')}
+              hitSlop={12}
+              style={{ alignSelf: 'flex-end', marginBottom: 14 }}
+            >
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, textDecorationLine: 'underline' }]}>
+                Forgot your password?
+              </Text>
+            </PressableTouch>
+          </>
+        )}
         {captchaEnabled && (
           <WebView
             key={captchaNonce}
@@ -114,7 +215,9 @@ export default function Login() {
                 // ignore non-JSON WebView messages
               }
             }}
-            style={{ height: 65, marginBottom: 14 }}
+            // react-native-webview paints its view #ffffff by default (styles.webView);
+            // transparent lets the paper show while Turnstile loads (#1751).
+            style={{ height: 65, marginBottom: 14, backgroundColor: 'transparent' }}
             scrollEnabled={false}
           />
         )}
@@ -123,17 +226,35 @@ export default function Login() {
             {error}
           </Text>
         )}
-        <Key
-          tone="primary"
-          accessibilityLabel="Sign in"
-          onPress={handleSubmit}
-          disabled={!canSubmit}
-          faceStyle={{ minHeight: 48 }}
-        >
-          <KeyText tone="primary" bold size={15} disabled={!canSubmit}>
-            {loading ? 'Signing in…' : 'Sign in'}
-          </KeyText>
-        </Key>
+        {mode === 'sent' ? (
+          <SentActions
+            loading={loading}
+            resent={resent}
+            canSend={canSubmit && !resent}
+            onResend={async () => setResent(await sendResetLink())}
+            onBack={() => switchTo('signin')}
+            onOtherEmail={() => switchTo('forgot')}
+          />
+        ) : (
+          <Key
+            tone="primary"
+            accessibilityLabel={mode === 'forgot' ? 'Send the link' : 'Sign in'}
+            onPress={handleSubmit}
+            disabled={!canSubmit}
+            faceStyle={{ minHeight: 48 }}
+          >
+            <KeyText tone="primary" bold size={15} disabled={!canSubmit}>
+              {mode === 'forgot' ? (loading ? 'Sending…' : 'Send the link') : loading ? 'Signing in…' : 'Sign in'}
+            </KeyText>
+          </Key>
+        )}
+        {mode === 'forgot' && (
+          <TextLink onPress={() => switchTo('signin')} style={{ marginTop: 18 }}>
+            Back to sign in
+          </TextLink>
+        )}
+        {mode === 'signin' && (
+        <>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18 }}>
           <View style={{ flex: 1, height: 1, backgroundColor: P.line }} />
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginHorizontal: 10 }]}>
@@ -154,6 +275,8 @@ export default function Login() {
         >
           No account? Sign up
         </Link>
+        </>
+        )}
       </PaperTile>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -173,6 +296,65 @@ const inputStyle = {
   fontFamily: FONT.body,
   marginBottom: 12,
 } as const
+
+// Web's .auth-sent-tag: a hand-lettered paper slip.
+const sentTag = {
+  color: P.ink,
+  fontSize: 17,
+  lineHeight: 19,
+  paddingHorizontal: 8,
+  paddingTop: 3,
+  paddingBottom: 2,
+  backgroundColor: P.raised,
+  borderWidth: 1.5,
+  borderColor: P.ink,
+  borderRadius: R,
+} as const
+
+function Title({ children }: { children: React.ReactNode }) {
+  return (
+    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 32, marginBottom: 16 }]}>
+      {children}
+    </Text>
+  )
+}
+
+function TextLink({ children, onPress, style }: { children: string; onPress: () => void; style?: { marginTop: number } }) {
+  return (
+    <PressableTouch accessibilityRole="button" onPress={onPress} hitSlop={12} style={style}>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.forest, fontSize: 14, textDecorationLine: 'underline' }]}>
+        {children}
+      </Text>
+    </PressableTouch>
+  )
+}
+
+/** The 'Check your email' keys, as on web's sent mode. */
+function SentActions({ loading, resent, canSend, onResend, onBack, onOtherEmail }: {
+  loading: boolean
+  resent: boolean
+  canSend: boolean
+  onResend: () => void
+  onBack: () => void
+  onOtherEmail: () => void
+}) {
+  return (
+    <>
+      <Key accessibilityLabel="Send it again" onPress={onResend} disabled={!canSend} faceStyle={{ minHeight: 48 }}>
+        <KeyText bold size={15} disabled={!canSend}>
+          {loading ? 'Sending…' : resent ? 'Sent again' : 'Send it again'}
+        </KeyText>
+      </Key>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginTop: 12 }]}>
+        {resent ? 'Give it a minute, and check spam.' : 'Nothing after a minute? Check spam first.'}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginTop: 22 }}>
+        <TextLink onPress={onBack}>Back to sign in</TextLink>
+        <TextLink onPress={onOtherEmail}>Use a different email</TextLink>
+      </View>
+    </>
+  )
+}
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (

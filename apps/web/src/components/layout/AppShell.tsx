@@ -101,9 +101,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
           <div className="flex items-center">
-            {location.pathname === '/settings/bag' && (
+            {/* My bag goes back to Profile, Profile to Home, as in the app (#1742). */}
+            {(location.pathname === '/settings/bag' || location.pathname === '/settings') && (
               <Link
-                to="/settings"
+                to={location.pathname === '/settings' ? '/dashboard' : '/settings'}
                 className="flex items-center text-caddie-bg/80 hover:text-caddie-bg"
                 style={{ minHeight: 44, paddingInline: 10, fontSize: 14 }}
               >
@@ -129,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main
         ref={mainRef}
-        className="flex-1 overflow-y-auto pt-[calc(52px+env(safe-area-inset-top))] lg:pt-0"
+        className="relative flex-1 overflow-y-auto pt-[calc(52px+env(safe-area-inset-top))] lg:pt-0"
         style={{ paddingInline: 'clamp(16px, 4vw, 40px)', overflowY: drawerOpen ? 'hidden' : undefined }}
       >
         <div

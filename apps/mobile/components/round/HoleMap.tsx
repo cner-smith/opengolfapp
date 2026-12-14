@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { haptic } from '../../lib/haptics'
 import { View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
 import {
   aimPlateSpot,
-  aimStrokesGained,
   bearingDegrees,
   fanPlates,
   flagCupK,
@@ -33,6 +32,7 @@ import { useHoleCamera } from './hooks/useHoleCamera'
 import { useCameraMoves } from './hooks/useCameraMoves'
 import { MapTagsContext, useMapTags, type WayfinderFeed } from './hooks/useWayfinder'
 import { TeeBadge } from './HoleMapOverlays'
+import { BELOW } from './green/GreenMapLayers'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
 
 ensureMapboxInitialized()
@@ -90,7 +90,6 @@ export function HoleMap({
   teeBox,
   aim,
   ball,
-  handicap,
   previousShots,
   previousShotObs,
   phase = 'PLACE_BALL',
@@ -130,7 +129,6 @@ export function HoleMap({
   onHeading,
   projectRef,
   hideBall = false,
-  teeShot = false,
   greenLayers,
 }: HoleMapProps) {
   const { unit, toDisplay, toDisplayFt } = useUnits()
@@ -325,29 +323,11 @@ export function HoleMap({
   )
 
   const effectivePin = roundPin ?? pin ?? null
-  const pinDistance = useMemo(() => {
-    if (!effectivePin || !ball) return null
-    return Math.round(distanceYards(ball, effectivePin))
-  }, [effectivePin, ball])
-
-  // Distance from the dragged target to the pin (Dt). Origin→pin is
-  // pinDistance (Ds). Both feed the live SG readout.
+  // Distance from the dragged target to the pin, for the remaining tag.
   const aimToPinYards = useMemo(() => {
     if (!effectivePin || !aim) return null
     return distanceYards(aim, effectivePin)
   }, [effectivePin, aim])
-
-  // The aim pill's strokes gained: the value of reaching the aim if struck
-  // clean (aimStrokesGained). Its word says where the aim sits: inside the
-  // green radius "green", else "fairway". Null (→ no sublabel) until a pin.
-  const aimSg = useMemo(() => {
-    if (pinDistance == null || aimToPinYards == null) return { sg: null, lieLabel: null }
-    return {
-      sg: aimStrokesGained({ startYards: pinDistance, aimToPinYards, teeShot, handicap }),
-      lieLabel: aimToPinYards <= NEAR_GREEN_YARDS ? 'green' : 'fairway',
-    }
-  }, [pinDistance, aimToPinYards, teeShot, handicap])
-
 
   const showAim = isAimPhase || isPlaceBallPhase
 
@@ -660,6 +640,7 @@ export function HoleMap({
               clubs={pastCrumbs.crumbs.map((c) => c.club)}
               segment={pastSegmentLine}
               onSelect={pastCrumbs.onSelect}
+              belowLayerID={effectivePin ? BELOW : undefined}
             />
           ) : (
             <BreadcrumbLayers
@@ -672,6 +653,7 @@ export function HoleMap({
               obs={previousShotObs}
               numbers={(previousShots ?? []).map((_, i) => i + 1)}
               plates={livePlates}
+              belowLayerID={effectivePin ? BELOW : undefined}
             />
           )}
 
@@ -793,8 +775,6 @@ export function HoleMap({
             <AimTag
               at={aimPlateAt}
               display={toDisplay(aimDistanceYards, 1)}
-              lie={aimSg.lieLabel}
-              sg={aimSg.sg}
               spread={spread}
               lefty={lefty}
               toward={aim ?? undefined}
@@ -826,6 +806,7 @@ export function HoleMap({
               the @rnmapbox drag gesture is lost on remount. draggable stays
               gated to PLACE_BALL so the ball can't be dragged mid-aim. */}
           {ball && !hideBall && (
+            <OwnLayer on={pastCrumbs != null} key={`ball-${ballKey}-${pastCrumbs?.selectedN ?? ''}`}>
             <Mapbox.PointAnnotation
               // The selected crumb's numeral is in the same bitmap trap as the flag's
               // (refresh() didn't repaint it), so remount when it changes, as ballKey does.
@@ -870,6 +851,7 @@ export function HoleMap({
               </View>
               )}
             </Mapbox.PointAnnotation>
+            </OwnLayer>
           )}
           {obCallout && lastShot && lastShotArrow == null && (
             <ObCallout at={lastShot} onPress={obCallout.onPress} busy={obCallout.busy} onWidth={setObPillWidth} />
@@ -905,3 +887,11 @@ export function HoleMap({
   )
 }
 
+// The past round's selected shot gets its own annotation layer (#1755). In the
+// default one it ties with the flag (rnmapbox gives every annotation
+// symbol-sort-key 10) and drew under it. A manager's layer goes on top of the
+// style when it is made, so the caller keys it to the selection: remade, as the
+// annotation already was, each time a shot is picked.
+function OwnLayer({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <Mapbox.PointAnnotationManager>{children}</Mapbox.PointAnnotationManager> : <>{children}</>
+}

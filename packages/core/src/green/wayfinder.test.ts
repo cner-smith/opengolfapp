@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GeoPoint } from '../shot-dispersion-geo'
-import { bunkerTagSize, ellipsePoint, greenOverlays, nearestTurn, placeTags, tagBox, viewPoint, wayfinder, type ScreenBox, type WayfinderInput } from './wayfinder'
+import { bunkerTagSize, ellipsePoint, greenOverlays, nearestTurn, placeHeightPlates, placeTags, tagBox, viewPoint, wayfinder, type ScreenBox, type WayfinderInput } from './wayfinder'
 
 const LAT0 = 35.6
 const LNG0 = -97.6
@@ -387,5 +387,34 @@ describe('bunker tags on the map', () => {
     expect(o.wayfinder).toBeNull()
     expect(o.tags[0]).toBeNull()
     expect(o.tags[1]).not.toBeNull()
+  })
+})
+
+describe('the Height view low and high plates (#1747)', () => {
+  const area = { left: 0, top: 0, right: 300, bottom: 300 }
+  // A 30 px flag on a pin at (150, 150): the pole up 26, the cloth to its right.
+  const flag = { left: 144, top: 124, right: 168, bottom: 154 }
+
+  it('moves a plate on the flag just clear of it, the shorter way, and leaves the other plate', () => {
+    // As on liv-green__height.png: 'high' a few px above the pin, over the cloth.
+    const high = { left: 140, top: 136, right: 178, bottom: 151 }
+    const low = { left: 60, top: 160, right: 92, bottom: 175 }
+    const [l, h] = placeHeightPlates([low, high], flag, area)
+    expect(l).toEqual({ dx: 0, dy: 0, box: low })
+    // Down 18 to the flag's foot beats up 27 to its top.
+    expect(h).toEqual({ dx: 0, dy: 18, box: { left: 140, top: 154, right: 178, bottom: 169 } })
+  })
+
+  it('keeps the flag where it is drawn when it hangs off the drawing', () => {
+    // The pin near the top: the flag's top 10 px past the edge.
+    const high = { left: 140, top: 0, right: 178, bottom: 15 }
+    const topFlag = { left: 144, top: -10, right: 168, bottom: 20 }
+    const [h] = placeHeightPlates([high], topFlag, area)
+    expect(h).toEqual({ dx: 0, dy: 20, box: { left: 140, top: 20, right: 178, bottom: 35 } })
+  })
+
+  it('leaves the plates alone with no flag, and keeps a missing plate missing', () => {
+    const high = { left: 140, top: 136, right: 178, bottom: 151 }
+    expect(placeHeightPlates([null, high], null, area)).toEqual([null, { dx: 0, dy: 0, box: high }])
   })
 })

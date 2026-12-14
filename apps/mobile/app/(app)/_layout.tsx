@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Tabs, Redirect, router } from 'expo-router'
+import { Tabs, Redirect, router, usePathname } from 'expo-router'
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -29,6 +29,13 @@ import { useActiveRoundOnRoute } from '../../hooks/useActiveRound'
 import { haptic } from '../../lib/haptics'
 
 const ICON_SIZE = 18
+const TAB_LABEL = {
+  // Epilogue by family (a bare fontWeight fell back to Roboto).
+  fontFamily: FONT.body,
+  fontSize: 11,
+  // Lifts the label up off the bottom edge without moving the icon.
+  marginBottom: 8,
+}
 // Transient profile fetch can hang on flaky networks. After this
 // timeout we surface a retry button instead of an infinite spinner.
 const PROFILE_FETCH_TIMEOUT_MS = 10_000
@@ -40,6 +47,9 @@ export default function AppLayout() {
   const [profileState, setProfileState] = useState<ProfileState>('loading')
   const [retryNonce, setRetryNonce] = useState(0)
   const insets = useSafeAreaInsets()
+  // Drills and Learn are hidden tabs opened from Practice, so no tab is
+  // focused there: keep Practice lit on them, as web does (#1754).
+  const practiceLit = /^\/(drills|learn)(\/|$)/.test(usePathname())
   // Keyed on the id, not the user object: every TOKEN_REFRESHED hands
   // AuthContext a new object for the same user, and re-running this gate
   // swaps the Tabs for the spinner, unmounting the live round (#1132).
@@ -200,13 +210,7 @@ export default function AppLayout() {
           elevation: 0,
           shadowOpacity: 0,
         },
-        tabBarLabelStyle: {
-          // Epilogue by family (a bare fontWeight fell back to Roboto).
-          fontFamily: FONT.body,
-          fontSize: 11,
-          // Lifts the label up off the bottom edge without moving the icon.
-          marginBottom: 8,
-        },
+        tabBarLabelStyle: TAB_LABEL,
         tabBarActiveTintColor: '#1F3D2C',
         tabBarInactiveTintColor: P.inkDim,
         tabBarButton: (props) => <PencilTabButton {...props} />,
@@ -248,8 +252,12 @@ export default function AppLayout() {
         options={{
           title: 'Practice',
           tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="golf-tee" color={color} size={ICON_SIZE} />
+            <MaterialCommunityIcons name="golf-tee" color={practiceLit ? P.forest : color} size={ICON_SIZE} />
           ),
+          ...(practiceLit && {
+            tabBarLabelStyle: [TAB_LABEL, { color: P.forest }],
+            tabBarButton: (props: BottomTabBarButtonProps) => <PencilTabButton {...props} aria-selected />,
+          }),
         }}
       />
       {/* Opened from Home's header icon (#1535); Stats and Shot patterns

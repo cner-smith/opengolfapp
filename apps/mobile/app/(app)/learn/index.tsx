@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   LEARN_SECTIONS,
   READABLE_LEARN_ARTICLES,
@@ -31,6 +31,10 @@ const SECTION_COUNT = LEARN_SECTIONS.length
 
 export default function LearnScreen() {
   const router = useRouter()
+  // Opened from Home or Practice (#1773). Home's links say so; anything else
+  // counts as Practice, the screen Learn sits under. Not router.back(): a
+  // hidden tab goes back to Home whoever opened it.
+  const { from } = useLocalSearchParams<{ from?: string }>()
 
   return (
     <PaperSurface style={{ flex: 1 }}>
@@ -38,7 +42,7 @@ export default function LearnScreen() {
         eyebrow="Yardage book"
         title="Learn"
         right={
-          <Pressable onPress={() => router.back()}>
+          <Pressable onPress={() => router.navigate(from === 'home' ? '/(app)' : '/(app)/practice')}>
             <Text maxFontSizeMultiplier={FONT_CAP} style={BACK}>
               ← Back
             </Text>
@@ -71,7 +75,7 @@ export default function LearnScreen() {
             key={section.id}
             section={section}
             onSelect={(article) =>
-              router.push({ pathname: '/(app)/learn/[article]', params: { article: article.id } })
+              router.push({ pathname: '/(app)/learn/[article]', params: { article: article.id, from } })
             }
           />
         ))}

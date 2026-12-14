@@ -562,7 +562,6 @@ export function MapView({
               circleRadiusYards={circleRadiusYards}
               dotsVisible={dotsVisible}
               selectClub={selectClub}
-              handicap={handicap}
               selectedShotId={selected?.id ?? null}
               onSelectShot={setSelectedId}
               green={greenMap}
