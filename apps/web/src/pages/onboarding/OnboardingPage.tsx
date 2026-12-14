@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DEFAULT_BAG, type Facility, type Goal, type SkillLevel } from '@oga/core'
+import { DEFAULT_BAG, SEED_HANDICAP, type Facility, type Goal, type SkillLevel } from '@oga/core'
 import { seedDefaultBag } from '@oga/supabase'
 import { useUpdateProfile } from '../../hooks/useProfile'
 import { useAuth } from '../../hooks/useAuth'
@@ -26,9 +26,6 @@ export interface OnboardingDraft {
 }
 
 const TOTAL_STEPS = 7
-
-// Where Step 2 starts for each Step 1 answer, until the golfer moves it.
-const SEED_HANDICAP: Record<SkillLevel, number> = { beginner: 36, casual: 28, developing: 18, competitive: 6 }
 
 export function OnboardingPage() {
   const navigate = useNavigate()

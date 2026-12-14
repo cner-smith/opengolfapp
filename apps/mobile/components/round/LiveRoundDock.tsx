@@ -324,7 +324,7 @@ export function LiveRoundDock(p: LiveRoundDockProps) {
           paddingBottom: 7 + insets.bottom,
         }}
       >
-        {voice && <CoachTarget id="live.voice">{voice}</CoachTarget>}
+        {voice}
         {p.editStepper ?? (
           <CoachTarget
             id={putting ? 'live.row.putt' : p.roundState === 'SET_AIM' ? 'live.row.aim' : 'live.row.place'}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Tabs, Redirect, router, usePathname } from 'expo-router'
 import Animated, {
   cancelAnimation,
@@ -12,13 +12,14 @@ import Animated, {
 } from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
-import { P } from '../../components/paper/tokens'
+import { FONT_CAP, P } from '../../components/paper/tokens'
+import { Key, KeyText } from '../../components/paper/Paper'
 import { FONT } from '../../lib/typography'
 import Svg, { Path } from 'react-native-svg'
 import { marksPath, pencilUnderline } from '@oga/core'
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { supabase } from '../../lib/supabase'
+import { takeProfileGate } from '../../lib/profileGate'
 import { useAuth } from '../../hooks/useAuth'
 import { ErrorBoundary } from '../../components/errors/ErrorBoundary'
 import { UnitsProvider } from '../../contexts/UnitsContext'
@@ -46,6 +47,8 @@ export default function AppLayout() {
   const { user, loading: authLoading, offline } = useAuth()
   const [profileState, setProfileState] = useState<ProfileState>('loading')
   const [retryNonce, setRetryNonce] = useState(0)
+  // The monogram fades off the app once, as the gate opens onto it.
+  const [cover, setCover] = useState(true)
   const insets = useSafeAreaInsets()
   // Drills and Learn are hidden tabs opened from Practice, so no tab is
   // focused there: keep Practice lit on them, as web does (#1754).
@@ -84,11 +87,7 @@ export default function AppLayout() {
       if (active) fallBack()
     }, PROFILE_FETCH_TIMEOUT_MS)
 
-    supabase
-      .from('profiles')
-      .select('onboarding_completed')
-      .eq('id', userId)
-      .maybeSingle()
+    takeProfileGate(userId)
       .then(({ data, error, status }) => {
         if (!active) return
         clearTimeout(timeoutId)
@@ -112,19 +111,13 @@ export default function AppLayout() {
   }, [userId, authLoading, retryNonce])
 
   if (authLoading || profileState === 'loading') {
-    // Match the native splash screen's dark background so the cold-start
-    // transition into the React tree doesn't flash a white frame.
+    // The splash's monogram at rest (ONB-11), on the native splash's ink, so
+    // the hand-off from the splash is seamless and cold start never flashes
+    // white. No spinner.
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: '#1C211C',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
+      <View style={{ flex: 1, backgroundColor: P.ink, alignItems: 'center', justifyContent: 'center' }}>
         <StatusBar style="light" animated />
-        <ActivityIndicator color="#E8E4DC" />
+        <Monogram />
       </View>
     )
   }
@@ -134,7 +127,7 @@ export default function AppLayout() {
       <View
         style={{
           flex: 1,
-          backgroundColor: '#1C211C',
+          backgroundColor: P.ink,
           alignItems: 'center',
           justifyContent: 'center',
           padding: 28,
@@ -142,16 +135,18 @@ export default function AppLayout() {
       >
         <StatusBar style="light" animated />
         <Text
+          maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.serif, {
-            color: '#F2EEE5',
+            color: P.chrome,
             fontSize: 20,
             marginBottom: 10,
             textAlign: 'center',
           }]}
         >
-          Something went wrong loading your profile.
+          We couldn&apos;t load your profile.
         </Text>
         <Text
+          maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.body, {
             color: 'rgba(242,238,229,0.65)',
             fontSize: 14,
@@ -159,30 +154,18 @@ export default function AppLayout() {
             marginBottom: 22,
           }]}
         >
-          Check your connection, then try again.
+          Check your signal, then try again.
         </Text>
-        <Pressable
-          accessibilityRole="button"
+        <Key
+          tone="primary"
           accessibilityLabel="Try again"
           onPress={() => setRetryNonce((n) => n + 1)}
-          style={{
-            backgroundColor: '#1F3D2C',
-            borderRadius: 2,
-            paddingVertical: 14,
-            paddingHorizontal: 22,
-          }}
+          faceStyle={{ minHeight: 48, paddingHorizontal: 22 }}
         >
-          <Text
-            style={[TYPE.bodyBold, {
-              color: '#F2EEE5',
-              fontSize: 14,
-              fontWeight: '600',
-              letterSpacing: 0.3,
-            }]}
-          >
+          <KeyText tone="primary" bold size={15}>
             Try again
-          </Text>
-        </Pressable>
+          </KeyText>
+        </Key>
       </View>
     )
   }
@@ -281,8 +264,42 @@ export default function AppLayout() {
       />
     </Tabs>
     <BackOnlineToast />
+    {cover && <MonogramCover onDone={() => setCover(false)} />}
     </UnitsProvider>
     </ErrorBoundary>
+  )
+}
+
+// The splash's 'oga.' at rest: cream, the period in forest lifted for the ink.
+function Monogram() {
+  return (
+    <Text accessibilityLabel="OGA" style={{ fontFamily: FONT.serifItalic, fontSize: 96, letterSpacing: -2, color: P.raised }}>
+      oga<Text style={{ color: P.forestOnInk }}>.</Text>
+    </Text>
+  )
+}
+
+// The loading monogram over the app as the gate opens, crossfading to the
+// paper underneath (200 ms). Reduce motion: an instant swap.
+function MonogramCover({ onDone }: { onDone: () => void }) {
+  const reduceMotion = useReducedMotion()
+  const opacity = useSharedValue(1)
+  useEffect(() => {
+    if (reduceMotion) return onDone()
+    opacity.value = withTiming(0, { duration: 200 })
+    const t = setTimeout(onDone, 200)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, [])
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }))
+  if (reduceMotion) return null
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: P.ink, alignItems: 'center', justifyContent: 'center' }, style]}
+    >
+      <Monogram />
+    </Animated.View>
   )
 }
 

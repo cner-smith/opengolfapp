@@ -12,7 +12,7 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native'
-import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { Easing, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, LEDGE, MAP_KEY, P, R } from './tokens'
 
@@ -80,6 +80,10 @@ const TONES: Record<Tone, { face: string; pressed: string; edge: string; shade: 
 
 export interface KeyProps {
   onPress?: () => void
+  /** Held past the long-press delay (a stepper's repeat); onPress won't follow. */
+  onLongPress?: () => void
+  /** The finger lifted or slid off (ends a repeat). */
+  onRelease?: () => void
   accessibilityLabel: string
   tone?: Tone
   /** Border + ledge colour override (the OB callout's brick edge). */
@@ -115,6 +119,8 @@ export interface KeyProps {
 // the face so the key's layout box never changes while it moves.
 export function Key({
   onPress,
+  onLongPress,
+  onRelease,
   accessibilityLabel,
   tone = 'raised',
   edge,
@@ -147,16 +153,26 @@ export function Key({
   // latch's sink and tint (#1187). Read the latest value instead.
   const latchedRef = useRef(latched)
   latchedRef.current = latched
+  // A key that becomes possible rises onto its ledge (120 ms, out-cubic), so
+  // the moment is seen; reduce motion: it's simply up.
+  const reduceMotion = useReducedMotion()
+  const wasDisabled = useRef(disabled)
   useEffect(() => {
+    const enabling = wasDisabled.current && !disabled
+    wasDisabled.current = disabled
     if (disabled) {
       sink.value = 1
       return
     }
     sink.value = latched
       ? withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) })
-      : withTiming(0, { duration: 90, easing: Easing.in(Easing.quad) })
+      : enabling
+        ? reduceMotion
+          ? 0
+          : withTiming(0, { duration: 120, easing: Easing.out(Easing.cubic) })
+        : withTiming(0, { duration: 90, easing: Easing.in(Easing.quad) })
     tint.value = withTiming(latched ? 1 : 0, { duration: 75 })
-  }, [latched, disabled, sink, tint])
+  }, [latched, disabled, sink, tint, reduceMotion])
   const faceMotion = useAnimatedStyle(() => ({
     transform: [{ translateY: sink.value * LEDGE }],
     backgroundColor: disabled ? (glass ? MAP_KEY.face : P.chrome) : interpolateColor(tint.value, [0, 1], [face, facePressed]),
@@ -168,6 +184,7 @@ export function Key({
       accessibilityState={checkbox ? { disabled, checked: latched } : { disabled, selected: latched }}
       disabled={disabled || !onPress}
       onPress={onPress}
+      onLongPress={onLongPress}
       onPressIn={() => {
         if (pressHaptic) haptic('press')
         setPressed(true)
@@ -176,6 +193,7 @@ export function Key({
       }}
       onPressOut={() => {
         setPressed(false)
+        onRelease?.()
         if (latchedRef.current) return
         tint.value = 0
         sink.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) })

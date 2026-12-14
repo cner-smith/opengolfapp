@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
+import { authErrorWords } from '@oga/core'
 import { supabase } from '../../lib/supabase'
 import { safeNextPath } from '../../lib/nextPath'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
@@ -42,6 +43,8 @@ export function LoginPage() {
   }, [mode])
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // A wrong password offers the reset under the error (ONB-04).
+  const [offerReset, setOfferReset] = useState(false)
   const [loading, setLoading] = useState(false)
   // Token issued by Cloudflare Turnstile after the user passes the
   // (usually invisible) challenge. Supabase's CAPTCHA setting applies
@@ -78,6 +81,7 @@ export function LoginPage() {
     }
     setLoading(true)
     setError(null)
+    setOfferReset(false)
     const { error: authError } =
       mode === 'forgot'
         ? // PKCE (lib/supabase.ts): the emailed link comes back to
@@ -100,10 +104,12 @@ export function LoginPage() {
     setCaptchaToken(null)
     turnstileRef.current?.reset()
     if (authError) {
-      // Deliberately not toUserMessage: GoTrue auth errors ("Invalid login
-      // credentials") carry no row data or policy text, and collapsing them
-      // would leave the user with nothing to act on (#667).
-      setError(authError.message)
+      // Deliberately not toUserMessage: GoTrue auth errors carry no row data
+      // or policy text (#667); authErrorWords says them in the app's words,
+      // with a way out where there is one (ONB-04).
+      const words = authErrorWords(authError)
+      setError(words.text)
+      setOfferReset(words.action === 'reset')
       return
     }
     if (mode === 'forgot') {
@@ -136,13 +142,14 @@ export function LoginPage() {
     setLoading(false)
     setCaptchaToken(null)
     turnstileRef.current?.reset()
-    if (sendError) setError(sendError.message)
+    if (sendError) setError(authErrorWords(sendError).text)
     else setResentAt(Date.now())
   }
 
   function switchTo(next: 'signin' | 'forgot') {
     setResentAt(null)
     setError(null)
+    setOfferReset(false)
     setParams(next === 'signin' ? {} : { mode: next })
   }
 
@@ -262,6 +269,14 @@ export function LoginPage() {
         {error && (
           <p className="text-caddie-neg" role="alert" style={{ fontSize: 13, marginBottom: 12 }}>
             {error}
+            {offerReset && !forgot && (
+              <>
+                {' '}
+                <button type="button" className="auth-link" style={{ fontSize: 13, color: 'inherit' }} onClick={() => switchTo('forgot')}>
+                  Reset your password
+                </button>
+              </>
+            )}
           </p>
         )}
         <button

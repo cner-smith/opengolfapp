@@ -17,6 +17,7 @@ import { useAuth } from '../hooks/useAuth'
 import { ErrorBoundary } from '../components/errors/ErrorBoundary'
 import { SlowStart } from '../components/ui/SlowStart'
 import { restoreBrightness } from '../lib/keepScreenOn'
+import { P } from '../components/paper/tokens'
 
 // Native splash stays up until our JS-side font load finishes so the brand
 // mark never renders in a fallback serif. The animated brand splash now lives
@@ -89,7 +90,9 @@ function RootLayoutContent() {
           covers the screen, then auto-resolve takes over. */}
       <StatusBar style={gateMounted ? 'light' : 'auto'} animated />
       <ErrorBoundary>
-        <Stack screenOptions={{ headerShown: false }} />
+        {/* Paper under every screen: the navigator's default (#F2F2F2 grey)
+            showed between the splash and onboarding, and on sign out. */}
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: P.chrome } }} />
       </ErrorBoundary>
       {gateMounted && (
         <Animated.View

@@ -69,7 +69,8 @@ export function IntroTour({ visible, onDismiss, onStartRound }: IntroTourProps) 
     const t1 = setTimeout(() => {
       entry = StatusBar.pushStackEntry({ barStyle: 'dark-content' })
     }, 50)
-    const t2 = setTimeout(() => setShown(true), 120)
+    // 400 ms, so Home's Entrance stagger has landed before the tour covers it.
+    const t2 = setTimeout(() => setShown(true), 400)
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)

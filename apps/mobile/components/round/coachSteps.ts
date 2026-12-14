@@ -28,34 +28,31 @@ const green: CoachStep = {
 const wheel: CoachStep = {
   id: 'live.wheel',
   title: 'Pattern club',
-  body: 'The club the pattern shows. Tap to change it. The number is your typical distance with it — where your shots finished. Auto suggests one for this distance; a club you pick lasts one shot. You can fix the clubs you hit when you finish the hole.',
+  body: 'The club the pattern is drawn for, and your typical distance with it. Auto picks one for this distance; tap to choose another for this shot.',
 }
 const recenter: CoachStep = {
   id: 'live.recenter',
   title: 'Ball on GPS',
   body: 'Moves the ball back to where your phone is and zooms in on you. Drag the ball on the map to fine-tune it.',
 }
-const voice: CoachStep = {
-  id: 'live.voice',
-  title: 'Next step',
-  body: 'This line says what to do next — and asks if a shot went out of bounds.',
+
+const place: CoachStep = {
+  id: 'live.row.place',
+  title: 'Mark your ball',
+  body: 'Stand at your ball and tap Mark my ball, or hold the map on your ball and let go. Near the pin, tap the map where your ball is. On the green switches to putting; Finish hole opens the hole review.',
 }
 
-export const LIVE_PLACE_STEPS: CoachStep[] = [
-  hero,
-  holes,
-  card,
-  voice,
-  {
-    id: 'live.row.place',
-    title: 'Mark your ball',
-    body: 'Stand at your ball and tap Mark my ball, or hold the map on your ball and let go. Near the pin, tap the map where your ball is. On the green switches to putting; Finish hole opens the hole review.',
-  },
-  recenter,
-  green,
-  pattern,
-  wheel,
-]
+// "?" shows every tip for the state; the first-time tour is shorter (LIV-14).
+export const LIVE_PLACE_STEPS: CoachStep[] = [hero, holes, card, place, recenter, green, pattern, wheel]
+
+// The first tee is the moment a player can read least: three tips there. The
+// rest come once each when they're needed: pattern and wheel on the first aim
+// (LIVE_AIM_STEPS), putting on the first green (LIVE_PUTT_STEPS), and the
+// green key the first time the ball is near a green.
+export const LIVE_PLACE_TOUR: CoachStep[] = [hero, place, card]
+export const LIVE_PLACE_TOUR_NEAR_GREEN: CoachStep[] = [hero, place, card, green]
+// Yards from ball to pin that count as near the green for that tip.
+export const NEAR_GREEN_YARDS = 100
 
 export const LIVE_AIM_STEPS: CoachStep[] = [
   {
@@ -66,7 +63,7 @@ export const LIVE_AIM_STEPS: CoachStep[] = [
   {
     id: 'live.ruler',
     title: 'Aim guide',
-    body: 'Tee draws the landing width, Appr a circle round your aim. Drag the ruler to size it.',
+    body: 'Off the tee it draws the width you land in; on approaches, a circle round your aim. Tap it to change the size, or hold and drag.',
   },
   wheel,
   pattern,

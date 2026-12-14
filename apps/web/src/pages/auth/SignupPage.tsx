@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
-import { isValidUsername } from '@oga/core'
+import { authErrorWords, isValidUsername } from '@oga/core'
 import { supabase } from '../../lib/supabase'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton'
@@ -68,17 +68,12 @@ export function SignupPage() {
     })
     setLoading(false)
     if (signUpError) {
-      // Deliberately not toUserMessage: GoTrue auth errors ("Invalid login
-      // credentials") carry no row data or policy text, and collapsing them
-      // would leave the user with nothing to act on (#667).
-      // With email confirmation off, GoTrue answers an existing address
-      // with this error; with it on, it answers as if signed up.
-      if (signUpError.code === 'user_already_exists' || signUpError.message === 'User already registered') setExists(true)
-      // The signup trigger's insert failed, most often on a name someone
-      // already has (profiles.username is unique).
-      else if (signUpError.message === 'Database error saving new user')
-        setError('We couldn’t create the account. That name may be taken: try another, or add a number.')
-      else setError(signUpError.message)
+      // Deliberately not toUserMessage: GoTrue auth errors carry no row data
+      // or policy text (#667); authErrorWords says them in the app's words,
+      // shared with mobile (ONB-04). An address with an account offers sign in.
+      const words = authErrorWords(signUpError)
+      if (words.action === 'signin') setExists(true)
+      else setError(words.text)
       // Reset the token on error — Turnstile tokens are single-use, so
       // a failed signUp leaves us with a spent token. Clearing state doesn't
       // touch the widget; reset() makes it issue a new one.

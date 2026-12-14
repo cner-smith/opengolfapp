@@ -64,3 +64,23 @@ export function Entrance({
     </Animated.View>
   )
 }
+
+// The next page of a flow arriving from the right (24 dp, 220 ms out-cubic):
+// sign up's Check your email, onboarding's import offer. Reduce motion: a
+// 120 ms crossfade.
+export function SlideIn({ children }: { children: ReactNode }) {
+  const reduceMotion = useReducedMotion()
+  const enter = useSharedValue(0)
+  useEffect(() => {
+    enter.value = withTiming(1, { duration: reduceMotion ? 120 : 220, easing: Easing.out(Easing.cubic) })
+  }, [enter, reduceMotion])
+  const style = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateX: reduceMotion ? 0 : 24 * (1 - enter.value) }],
+  }))
+  return (
+    <Animated.View collapsable={false} style={style}>
+      {children}
+    </Animated.View>
+  )
+}

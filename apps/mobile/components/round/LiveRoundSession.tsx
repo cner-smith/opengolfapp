@@ -40,7 +40,15 @@ import { BackOnlineTag, useBackOnlineTag } from './BackOnline'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { bothTouchProps, IdleBlackout, useIdleBlackout, useMapKeysIdle } from './IdleBlackout'
 import { CoachOverlay, CoachProvider, CoachTarget, useCoach } from '../help/CoachMarks'
-import { LIVE_AIM_STEPS, LIVE_PLACE_STEPS, LIVE_PUTT_STEPS, PLAYED_HOLE_STEPS } from './coachSteps'
+import {
+  LIVE_AIM_STEPS,
+  LIVE_PLACE_STEPS,
+  LIVE_PLACE_TOUR,
+  LIVE_PLACE_TOUR_NEAR_GREEN,
+  LIVE_PUTT_STEPS,
+  NEAR_GREEN_YARDS,
+  PLAYED_HOLE_STEPS,
+} from './coachSteps'
 import { LiveRoundHeader, RoundOptionsMenu } from './LiveRoundHeader'
 import { APPR_RULER_FEET, TEE_RULER_YARDS, rulerValueAt } from './HoleMapOverlays'
 import { LiveRoundError } from './LiveRoundError'
@@ -450,10 +458,14 @@ export default function LiveRoundSession({
   // on their own, "?" shows them all. Nothing while a sheet / dialog / menu
   // is up; a played hole shows its own (#1115).
   const rs = finalState.roundState
-  const coach = useCoach(
+  const coachSteps =
     menuOpen || pinPlacementOpen || activeDialog || green.open
       ? null
-      : editMode ? PLAYED_HOLE_STEPS : rs === 'PLACE_BALL' ? LIVE_PLACE_STEPS : rs === 'SET_AIM' ? LIVE_AIM_STEPS : rs === 'PUTTING' ? LIVE_PUTT_STEPS : null,
+      : editMode ? PLAYED_HOLE_STEPS : rs === 'PLACE_BALL' ? LIVE_PLACE_STEPS : rs === 'SET_AIM' ? LIVE_AIM_STEPS : rs === 'PUTTING' ? LIVE_PUTT_STEPS : null
+  const nearGreen = ballToPinYards != null && ballToPinYards <= NEAR_GREEN_YARDS
+  const coach = useCoach(
+    coachSteps,
+    coachSteps === LIVE_PLACE_STEPS ? (nearGreen ? LIVE_PLACE_TOUR_NEAR_GREEN : LIVE_PLACE_TOUR) : coachSteps,
   )
 
   const idle = useIdleBlackout({
