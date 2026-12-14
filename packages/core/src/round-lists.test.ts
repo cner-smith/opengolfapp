@@ -25,6 +25,11 @@ describe('bestRound', () => {
     expect(bestRound([r('3', 90), r('2', 88), r('1', 70)], 2)).toMatchObject({ id: '2', of: 2 })
   })
 
+  it('compares only rounds as long as the newest (9 holes never beat 18)', () => {
+    expect(bestRound([r('3', 88), r('2', 42, { hole_count: 9 }), r('1', 86)])).toMatchObject({ id: '1', of: 2 })
+    expect(bestRound([r('3', 44, { hole_count: 9 }), r('2', 80), r('1', 42, { hole_count: 9 })])).toMatchObject({ id: '1', of: 2 })
+  })
+
   it('is null under two whole rounds', () => {
     expect(bestRound([r('1', 80)])).toBeNull()
   })

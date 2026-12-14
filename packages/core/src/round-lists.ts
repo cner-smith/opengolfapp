@@ -1,4 +1,4 @@
-import { isPartialRound } from './round'
+import { isPartialRound, roundHolesPlayed } from './round'
 import { parseLocalDate } from './units'
 
 // What the round lists (Home, All rounds, the web Dashboard and Rounds page)
@@ -11,6 +11,10 @@ type ListRound = {
   hole_scores?: Parameters<typeof isPartialRound>[0]
   hole_count?: number | null
 }
+
+// A whole round's length: its rows' count, else its stored hole_count, else 18
+// (a bare imported total).
+const holesOf = (r: ListRound) => roundHolesPlayed(r.hole_scores, r.hole_count)?.of ?? r.hole_count ?? 18
 
 const isWholeScored = (r: ListRound) => (r.total_score ?? 0) > 0 && !isPartialRound(r.hole_scores, r.hole_count)
 
@@ -33,7 +37,11 @@ export function bestRound(
   rounds: readonly (ListRound & { courses?: { name: string | null } | null })[],
   window = 20,
 ): BestRound | null {
-  const whole = rounds.filter(isWholeScored).slice(0, window)
+  // Only rounds as long as the newest compete: a 42 over nine holes is no
+  // best against an 85 over eighteen.
+  const scored = rounds.filter(isWholeScored)
+  const length = scored[0] ? holesOf(scored[0]) : 0
+  const whole = scored.filter((r) => holesOf(r) === length).slice(0, window)
   if (whole.length < 2) return null
   const best = whole.reduce((b, r) => (r.total_score! < b.total_score! ? r : b))
   return {
