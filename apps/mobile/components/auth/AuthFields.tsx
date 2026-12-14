@@ -120,7 +120,7 @@ export function SwitchLink({ lead, label, onPress }: { lead: string; label: stri
       accessibilityRole="link"
       accessibilityLabel={`${lead} ${label}`}
       onPress={onPress}
-      style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 8, marginTop: 6 }}
+      style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: 12, paddingHorizontal: 8, marginTop: 6 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, textAlign: 'center' }]}>
         {lead} <Text style={{ color: P.ink, textDecorationLine: 'underline' }}>{label}</Text>
