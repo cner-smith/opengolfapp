@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   READABLE_LEARN_ARTICLES,
@@ -25,12 +25,44 @@ export function LearnArticlePage() {
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
+      <ReadingBar key={article.id} />
       <Breadcrumb section={section} />
       {isDraft && <DraftBanner slug={article.id} />}
       <Component />
       <NeighbourNav prev={prev} next={next} />
     </div>
   )
+}
+
+// 2 px of forest across the top of the page, growing from the left as the
+// reader scrolls the shell's <main> (learn.css .learn-reading). It follows the
+// scroll, so it stays under Reduce Motion; at the end it holds 600 ms and then
+// fades to the line colour, a fade Reduce Motion skips.
+function ReadingBar() {
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = bar.current
+    const scroller = el?.closest('main')
+    if (!el || !scroller) return
+    let raf = 0
+    const update = () => {
+      raf = 0
+      const room = scroller.scrollHeight - scroller.clientHeight
+      const p = room > 0 ? Math.min(1, scroller.scrollTop / room) : 1
+      el.style.transform = `scaleX(${p})`
+      el.dataset.end = String(p >= 0.995)
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update)
+    }
+    update()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(raf)
+    }
+  }, [])
+  return <div ref={bar} aria-hidden className="learn-reading" data-end="false" />
 }
 
 // The one way back, and the article's category (no separate kicker).

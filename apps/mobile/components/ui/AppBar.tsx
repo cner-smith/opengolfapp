@@ -1,14 +1,25 @@
 import { useCallback } from 'react'
 import { StatusBar, Text, View } from 'react-native'
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
+import Animated, {
+  interpolateColor,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
 import { useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../lib/typography'
-import { FONT_CAP } from '../paper/tokens'
+import { FONT_CAP, P } from '../paper/tokens'
 import { PressableTouch } from './PressableTouch'
 
 interface AppBarProps {
   title: string
+  /** Reading progress 0 → 1, drawn as a hairline along the bar's bottom edge. */
+  progress?: SharedValue<number>
   /** A second title that takes over as `shown` goes 0 → 1 (a crossfade). */
   scrolledTitle?: { text: string; shown: SharedValue<number> }
   right?: React.ReactNode
@@ -16,7 +27,7 @@ interface AppBarProps {
   back?: { label: string; onPress: () => void }
 }
 
-export function AppBar({ title, scrolledTitle, right, back }: AppBarProps) {
+export function AppBar({ title, scrolledTitle, progress, right, back }: AppBarProps) {
   const insets = useSafeAreaInsets()
   // The bar is near-black in both themes, so its status icons stay light; the
   // root's `auto` gave dark-on-dark in light mode. Tab screens stay mounted,
@@ -58,7 +69,34 @@ export function AppBar({ title, scrolledTitle, right, back }: AppBarProps) {
           </Text>
         </PressableTouch>
       ) : null}
+      {progress ? <ReadingLine progress={progress} /> : null}
     </View>
+  )
+}
+
+// 2 dp of forest along the bar's bottom edge, growing from the left as the
+// reader scrolls (it follows the finger, so it stays under Reduce Motion).
+// At the end it holds 600 ms, then fades to the line colour; Reduce Motion
+// skips that fade.
+function ReadingLine({ progress }: { progress: SharedValue<number> }) {
+  const reduce = useReducedMotion()
+  const settled = useSharedValue(0)
+  useAnimatedReaction(
+    () => progress.value >= 0.995,
+    (end, was) => {
+      if (end === was) return
+      settled.value = end && !reduce ? withDelay(600, withTiming(1, { duration: 300 })) : 0
+    },
+  )
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scaleX: Math.min(1, Math.max(0, progress.value)) }],
+    backgroundColor: interpolateColor(settled.value, [0, 1], [P.forest, P.line]),
+  }))
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, transformOrigin: 'left' }, style]}
+    />
   )
 }
 

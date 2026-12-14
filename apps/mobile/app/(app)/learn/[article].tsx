@@ -25,7 +25,10 @@ export default function ArticleScreen() {
   const titleBottom = useSharedValue(Number.POSITIVE_INFINITY)
   const titleShown = useSharedValue(0)
   const articleY = useSharedValue(0)
+  const progress = useSharedValue(0)
   const onScroll = useAnimatedScrollHandler((e) => {
+    const room = e.contentSize.height - e.layoutMeasurement.height
+    progress.value = room > 0 ? e.contentOffset.y / room : 1
     const past = e.contentOffset.y - (articleY.value + titleBottom.value - TITLE_FADE)
     titleShown.value = reduce ? (past >= TITLE_FADE ? 1 : 0) : Math.min(1, Math.max(0, past / TITLE_FADE))
   })
@@ -35,6 +38,7 @@ export default function ArticleScreen() {
       <AppBar
         title="Learn"
         scrolledTitle={found ? { text: found.article.title, shown: titleShown } : undefined}
+        progress={found ? progress : undefined}
         // To the list, popping to it when it's below (#1773). An article
         // opened straight from Home or Practice is alone in the Learn stack,
         // and router.back() would leave the tab for Home.
