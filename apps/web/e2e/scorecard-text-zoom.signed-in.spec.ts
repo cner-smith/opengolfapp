@@ -36,7 +36,7 @@ test('scorecard heads stay apart and aligned with the rows at 200% text', async 
       return box(range)
     }
     const headRow = [...document.querySelectorAll('div')].find(
-      (d) => d.children.length === 7 && d.children[5].textContent === 'Green',
+      (d) => d.children.length === 7 && d.children[5].textContent?.startsWith('Green'),
     )!
     const holeRow = document.querySelector('[aria-label="Hole 1 score"]')!.closest('.grid')!
     return {
