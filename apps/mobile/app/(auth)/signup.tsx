@@ -14,11 +14,12 @@ import * as Linking from 'expo-linking'
 import { WebView } from 'react-native-webview'
 import { isValidUsername } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
+import { AuthInput, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
 import { supabase } from '../../lib/supabase'
-import { FONT, TYPE } from '../../lib/typography'
+import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PaperTile } from '../../components/paper/Section'
-import { FONT_CAP, P, R } from '../../components/paper/tokens'
+import { FONT_CAP, P } from '../../components/paper/tokens'
 
 const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -33,6 +34,9 @@ export default function Signup() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const usernameRef = useRef<TextInput>(null)
+  const emailRef = useRef<TextInput>(null)
+  const passwordRef = useRef<TextInput>(null)
   const [submitted, setSubmitted] = useState(false)
   // Self-clearing "check your email" state (#509 field report): the deep
   // link back into the app is the happy path, but it dies in in-app mail
@@ -268,16 +272,20 @@ export default function Signup() {
           Create your OGA account
         </Text>
         <FieldLabel>What should we call you?</FieldLabel>
-        <TextInput
+        <AuthInput
+          ref={usernameRef}
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="nickname"
+          autoComplete="nickname"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => emailRef.current?.focus()}
           value={username}
           onChangeText={setUsername}
           onBlur={() => setUsernameTouched(username !== '')}
           accessibilityHint="Home greets you by it. 3 to 32 letters or numbers, no spaces."
-          maxFontSizeMultiplier={FONT_CAP}
-          style={{ ...inputStyle, marginBottom: 6 }}
+          marginBottom={6}
         />
         <Text
           maxFontSizeMultiplier={FONT_CAP}
@@ -287,21 +295,32 @@ export default function Signup() {
           Home greets you by it. 3 to 32 letters or numbers, no spaces.
         </Text>
         <FieldLabel>Email</FieldLabel>
-        <TextInput
+        <AuthInput
+          ref={emailRef}
           autoCapitalize="none"
+          autoCorrect={false}
           keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
           value={email}
           onChangeText={setEmail}
-          maxFontSizeMultiplier={FONT_CAP}
-          style={inputStyle}
         />
         <FieldLabel>Password</FieldLabel>
-        <TextInput
-          secureTextEntry
+        <PasswordInput
+          ref={passwordRef}
+          textContentType="newPassword"
+          passwordRules="minlength: 8;"
+          autoComplete="new-password"
+          returnKeyType="go"
+          onSubmitEditing={() => {
+            if (canSubmit) void handleSubmit()
+          }}
           value={password}
           onChangeText={setPassword}
-          maxFontSizeMultiplier={FONT_CAP}
-          style={{ ...inputStyle, marginBottom: 14 }}
+          marginBottom={14}
         />
         {captchaEnabled && (
           <WebView
@@ -367,26 +386,5 @@ export default function Signup() {
       </ScrollView>
     </KeyboardAvoidingView>
     </PaperSurface>
-  )
-}
-
-const inputStyle = {
-  backgroundColor: P.raised,
-  borderWidth: 1,
-  borderColor: P.ink,
-  borderRadius: R,
-  paddingHorizontal: 12,
-  paddingVertical: 11,
-  fontSize: 15,
-  color: P.ink,
-  fontFamily: FONT.body,
-  marginBottom: 12,
-} as const
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 6 }]}>
-      {children}
-    </Text>
   )
 }

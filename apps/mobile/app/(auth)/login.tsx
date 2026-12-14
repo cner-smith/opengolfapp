@@ -1,5 +1,5 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   KeyboardAvoidingView,
@@ -12,9 +12,10 @@ import {
 import { Link, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
+import { AuthInput, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
 import { supabase } from '../../lib/supabase'
 import { WEB_URL } from '../../lib/webLinks'
-import { FONT, TYPE } from '../../lib/typography'
+import { TYPE } from '../../lib/typography'
 import { HardShadow, Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { PaperTile } from '../../components/paper/Section'
@@ -36,6 +37,8 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const emailRef = useRef<TextInput>(null)
+  const passwordRef = useRef<TextInput>(null)
   // Turnstile tokens are single-use; a failed sign-in consumes the token, so
   // the widget must be remounted (key bump) to mint a fresh one — otherwise
   // the submit button stays disabled until the screen remounts. Same pattern
@@ -83,6 +86,11 @@ export default function Login() {
     setCaptchaNonce((n) => n + 1)
     if (sendError) setError(sendError.message)
     return !sendError
+  }
+
+  // The keyboard's Go submits when the key would.
+  function submitIfReady() {
+    if (canSubmit) void handleSubmit()
   }
 
   async function handleSubmit() {
@@ -165,25 +173,34 @@ export default function Login() {
         {mode !== 'sent' && (
           <>
             <FieldLabel>Email</FieldLabel>
-            <TextInput
+            <AuthInput
+              ref={emailRef}
               autoCapitalize="none"
+              autoCorrect={false}
               keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+              returnKeyType={mode === 'forgot' ? 'go' : 'next'}
+              submitBehavior={mode === 'forgot' ? 'blurAndSubmit' : 'submit'}
+              onSubmitEditing={() => (mode === 'forgot' ? submitIfReady() : passwordRef.current?.focus())}
               value={email}
               onChangeText={setEmail}
-              maxFontSizeMultiplier={FONT_CAP}
-              style={{ ...inputStyle, marginBottom: mode === 'forgot' ? 14 : 12 }}
+              marginBottom={mode === 'forgot' ? 14 : 12}
             />
           </>
         )}
         {mode === 'signin' && (
           <>
             <FieldLabel>Password</FieldLabel>
-            <TextInput
-              secureTextEntry
+            <PasswordInput
+              ref={passwordRef}
+              textContentType="password"
+              autoComplete="current-password"
+              returnKeyType="go"
+              onSubmitEditing={submitIfReady}
               value={password}
               onChangeText={setPassword}
-              maxFontSizeMultiplier={FONT_CAP}
-              style={{ ...inputStyle, marginBottom: 6 }}
+              marginBottom={6}
             />
             <PressableTouch
               accessibilityRole="button"
@@ -284,19 +301,6 @@ export default function Login() {
   )
 }
 
-const inputStyle = {
-  backgroundColor: P.raised,
-  borderWidth: 1,
-  borderColor: P.ink,
-  borderRadius: R,
-  paddingHorizontal: 12,
-  paddingVertical: 11,
-  fontSize: 15,
-  color: P.ink,
-  fontFamily: FONT.body,
-  marginBottom: 12,
-} as const
-
 // Web's .auth-sent-tag: a hand-lettered paper slip.
 const sentTag = {
   color: P.ink,
@@ -353,13 +357,5 @@ function SentActions({ loading, resent, canSend, onResend, onBack, onOtherEmail 
         <TextLink onPress={onOtherEmail}>Use a different email</TextLink>
       </View>
     </>
-  )
-}
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 6 }]}>
-      {children}
-    </Text>
   )
 }
