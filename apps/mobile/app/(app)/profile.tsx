@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useReducedMotion } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
 import * as Sharing from 'expo-sharing'
 import { File, Paths } from 'expo-file-system'
 import {
@@ -31,6 +31,7 @@ import {
   stepPlusHandicap,
   typedHandicapSign,
   isValidUsername,
+  pencilTick,
 } from '@oga/core'
 import { getProfile, updateProfile } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
@@ -47,6 +48,8 @@ import { getSoundsOn, setSoundsOn } from '../../lib/sounds'
 import { getKeepScreenOn, setKeepScreenOn } from '../../lib/keepScreenOn'
 import { readDiagLog } from '../../lib/db'
 import { AppBar } from '../../components/ui/AppBar'
+import { PencilDraw } from '../../components/paper/PencilDraw'
+import { haptic } from '../../lib/haptics'
 import { Chips, CLOSE_MS, Group, Hint, NavRow, Row } from '../../components/profile/SettingsRows'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { FONT_CAP, P, R } from '../../components/paper/tokens'
@@ -157,6 +160,12 @@ export default function ProfileTab() {
   // only ever non-zero for players who've also logged rated rounds on web.
   const [differentialsCount, setDifferentialsCount] = useState(0)
   const [saving, setSaving] = useState(false)
+  // The save strip's outcome: an error said in place (no Alert), or the moment
+  // it saved, which holds the strip up to say so.
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedAt, setSavedAt] = useState(0)
+  // An edit answers the error; it goes until the next save says otherwise.
+  useEffect(() => setSaveError(null), [username, handicap, plusToggle.plus])
   const [usernameTouched, setUsernameTouched] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -258,14 +267,15 @@ export default function ProfileTab() {
     if (!user) return
     if (usernameInvalid) {
       setUsernameTouched(true)
-      Alert.alert('Username invalid', USERNAME_HELPER)
+      setSaveError(`Username: ${USERNAME_HELPER}`)
       return
     }
     const handicapField = readHandicapIndexField({ text: handicap, plus: plusToggle.plus })
     if ('error' in handicapField) {
-      Alert.alert(handicapField.error)
+      setSaveError(handicapField.error)
       return
     }
+    setSaveError(null)
     setSaving(true)
     const { data, error } = await updateProfile(supabase, user.id, {
       username: trimmedUsername || null,
@@ -281,13 +291,13 @@ export default function ProfileTab() {
     if (error) {
       // eslint-disable-next-line no-console
       console.error('[profile/save]', error.message)
-      Alert.alert('Save failed', humanizeProfileSaveError(error.message))
+      setSaveError(humanizeProfileSaveError(error.message))
       return
     }
     if (data) setProfile(data)
     setAppUnit(unit)
     setAppLefty(playsLefty)
-    Alert.alert('Saved', 'Profile updated.')
+    setSavedAt(Date.now())
   }
 
   function toggleFacility(f: string) {
@@ -331,7 +341,8 @@ export default function ProfileTab() {
           </PressableTouch>
         }
       />
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      {/* Room under the last group for the save strip when it is up. */}
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: dirty || savedAt ? 120 : 40 }} keyboardShouldPersistTaps="handled">
         {/* The one headline number: no tile, just the figure and what it is. */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginBottom: 6 }}>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 48, lineHeight: 54 }]}>
@@ -474,21 +485,6 @@ export default function ProfileTab() {
           </Row>
         </Group>
 
-        {dirty ? (
-          <Key
-            accessibilityLabel={saving ? 'Saving profile' : 'Save profile changes'}
-            tone="primary"
-            onPress={save}
-            // An open plus-handicap question must be answered first.
-            disabled={saving || usernameInvalid || plusToggle.asking}
-            style={{ marginTop: -8, marginBottom: 28 }}
-            faceStyle={{ minHeight: 50 }}
-          >
-            <KeyText tone="primary" bold size={15} disabled={saving || usernameInvalid || plusToggle.asking}>
-              {saving ? 'Saving…' : 'Save changes'}
-            </KeyText>
-          </Key>
-        ) : null}
 
         <Group title="On this phone" note="These save straight away.">
           <Row label="Aim view" value={aimTilt === 60 ? 'Flyover' : 'Flat'} open={openRow === 'aim'} onToggle={() => toggleRow('aim')} first>
@@ -587,6 +583,16 @@ export default function ProfileTab() {
         </Group>
       </ScrollView>
 
+      <SaveStrip
+        dirty={dirty}
+        saving={saving}
+        disabled={usernameInvalid || plusToggle.asking}
+        error={saveError}
+        savedAt={savedAt}
+        onSave={save}
+        onGone={() => setSavedAt(0)}
+      />
+
       <DeleteAccountModal
         visible={deleteOpen}
         busy={deleting}
@@ -608,6 +614,114 @@ const inputStyle = {
   fontSize: 15,
   color: P.ink,
 } as const
+
+const TICK = pencilTick(7)
+const STRIP_TRAVEL = 64
+
+// Unsaved edits raise a paper strip from the bottom edge, above the tab bar:
+// 'Unsaved changes' and the Save key, wherever on the page the edit was. It
+// rises 64 dp in 220 ms (ease-out) and drops in 160 ms. Saved, the key reads
+// 'Saved' with a pencil tick drawn beside it and a success haptic, and the
+// strip leaves 900 ms later. An error is said in the strip, in brick, and the
+// strip shakes 6 dp three times (300 ms). Reduce Motion: it appears and goes
+// without travel, and an error shows without the shake.
+function SaveStrip({
+  dirty,
+  saving,
+  disabled,
+  error,
+  savedAt,
+  onSave,
+  onGone,
+}: {
+  dirty: boolean
+  saving: boolean
+  disabled: boolean
+  error: string | null
+  savedAt: number
+  onSave: () => void
+  onGone: () => void
+}) {
+  const reduce = useReducedMotion()
+  const justSaved = savedAt > 0
+  const up = dirty || justSaved
+  const [mounted, setMounted] = useState(up)
+  if (up && !mounted) setMounted(true)
+  const y = useSharedValue(up ? 0 : STRIP_TRAVEL)
+  const x = useSharedValue(0)
+
+  useEffect(() => {
+    if (up) {
+      y.value = reduce ? 0 : withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) })
+      return
+    }
+    y.value = reduce ? STRIP_TRAVEL : withTiming(STRIP_TRAVEL, { duration: 160, easing: Easing.in(Easing.cubic) })
+    const t = setTimeout(() => setMounted(false), reduce ? 0 : 160)
+    return () => clearTimeout(t)
+  }, [up, reduce, y])
+
+  useEffect(() => {
+    if (!justSaved) return
+    haptic('success')
+    const t = setTimeout(onGone, 900)
+    return () => clearTimeout(t)
+    // onGone is a fresh closure each render; the save moment drives this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedAt])
+
+  useEffect(() => {
+    if (!error || reduce) return
+    x.value = withSequence(
+      ...[6, -6, 6, -6, 6, 0].map((to) => withTiming(to, { duration: 50 })),
+    )
+  }, [error, reduce, x])
+
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { translateX: x.value }] }))
+  if (!mounted) return null
+  return (
+    <Animated.View
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: P.raised,
+          borderTopWidth: 1,
+          borderColor: P.ink,
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: 12,
+        },
+        style,
+      ]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15, flex: 1 }]}>
+          {justSaved ? 'Profile saved' : 'Unsaved changes'}
+        </Text>
+        <Key
+          accessibilityLabel={justSaved ? 'Saved' : saving ? 'Saving profile' : 'Save profile changes'}
+          tone={justSaved ? 'raised' : 'primary'}
+          onPress={onSave}
+          // An open plus-handicap question must be answered first.
+          disabled={saving || disabled || justSaved}
+          faceStyle={{ minHeight: 46, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+        >
+          {justSaved ? <PencilDraw marks={TICK} width={16} height={16} viewBox="-8 -8 16 16" duration={300} /> : null}
+          <KeyText tone={justSaved ? 'raised' : 'primary'} bold size={15} disabled={!justSaved && (saving || disabled)}>
+            {justSaved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+          </KeyText>
+        </Key>
+      </View>
+      {error ? (
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, lineHeight: 18, marginTop: 8 }]}>
+          {error}
+        </Text>
+      ) : null}
+    </Animated.View>
+  )
+}
 
 // What the live round did on this phone (#1105), for a bug report.
 async function exportDiagLog() {
