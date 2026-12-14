@@ -716,7 +716,8 @@ function RoundScreen() {
                 {totals.holesPlayed === sortedHoles.length
                   ? `${sortedHoles.length} holes`
                   : `${totals.holesPlayed} of ${sortedHoles.length} holes`}
-                {totals.holesPlayed > 0 && (
+                {/* The Scorecard tab's hero carries the score (#1717). */}
+                {view === 'map' && totals.holesPlayed > 0 && (
                   <>
                     {' · '}
                     <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 15 }]}>{totals.score}</Text> ({formatToPar(totals.toPar)})
