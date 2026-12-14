@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Polyline } from 'react-native-svg'
 import { formatBandLabel, formatPlayedDate, formatSG, sparkPoints, type ApproachBandStat, type BestRound, type PuttSplit } from '@oga/core'
 import { haptic } from '../../lib/haptics'
@@ -43,9 +43,22 @@ export function LedgerRow({ label, value, note }: { label: string; value: string
 }
 
 // Approach band as a bar either side of zero, scaled to `max` (the largest
-// magnitude among the bands) so the bars compare.
-export function ApproachBandRow({ band, max }: { band: ApproachBandStat; max: number }) {
+// magnitude among the bands) so the bars compare. Each bar grows out of the
+// zero tick (420 ms, the web st-grow curve, 50 ms per band); Reduce Motion: drawn.
+const GROW = Easing.bezier(0.22, 1, 0.36, 1)
+
+export function ApproachBandRow({ band, max, index = 0 }: { band: ApproachBandStat; max: number; index?: number }) {
   const { unit, toDisplay } = useUnits()
+  const reduce = useReducedMotion()
+  const k = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (reduce) {
+      k.value = 1
+      return
+    }
+    k.value = withDelay(index * 50, withTiming(1, { duration: 420, easing: GROW }))
+  }, [reduce, index, k])
+  const grow = useAnimatedStyle(() => ({ transform: [{ scaleX: k.value }] }))
   const v = band.avgSg
   const half = v == null ? 0 : Math.min(1, Math.abs(v) / max) * 50
   return (
@@ -64,15 +77,19 @@ export function ApproachBandRow({ band, max }: { band: ApproachBandStat; max: nu
       <View style={{ height: 10, marginTop: 6 }}>
         <View style={{ position: 'absolute', left: '50%', top: -3, bottom: -3, width: 1, backgroundColor: '#8A8B7E' }} />
         {v != null && (
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              height: 10,
-              backgroundColor: sgTone(v),
-              left: v >= 0 ? '50%' : `${50 - half}%`,
-              width: `${half}%`,
-            }}
+          <Animated.View
+            style={[
+              {
+                position: 'absolute',
+                top: 0,
+                height: 10,
+                backgroundColor: sgTone(v),
+                left: v >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                transformOrigin: v >= 0 ? 'left' : 'right',
+              },
+              grow,
+            ]}
           />
         )}
       </View>

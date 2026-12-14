@@ -237,8 +237,8 @@ export function StatsBody() {
               {stats && (
                 <>
                   <SubHead style={{ marginTop: 22 }}>Approach by distance</SubHead>
-                  {stats.approachByDistance.map((b) => (
-                    <ApproachBandRow key={b.key} band={b} max={bandMax} />
+                  {stats.approachByDistance.map((b, i) => (
+                    <ApproachBandRow key={b.key} band={b} max={bandMax} index={i} />
                   ))}
                 </>
               )}
