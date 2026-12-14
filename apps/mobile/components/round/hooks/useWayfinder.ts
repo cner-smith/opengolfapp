@@ -105,6 +105,11 @@ export function useWayfinder({
   tags?: MapTags
 }): Wayfinder | null {
   const [cam, setCam] = useState<MapCamera | null>(null)
+  // Where each plate is drawn now (its springing offset), read with each camera
+  // frame: a shared value read while rendering warns and blocks on the UI
+  // thread (#1808).
+  const [drawn, setDrawn] = useState<[number, number][]>([])
+  const readDrawn = () => setDrawn(plates.map((t) => [t.live.x.value, t.live.y.value]))
   // A settle answered after a newer one must not overwrite it.
   const seq = useRef(0)
   const centerPx = useRef<[number, number] | null>(null)
@@ -132,6 +137,7 @@ export function useWayfinder({
       .then((px) => {
         if (mine !== seq.current) return
         centerPx.current = px
+        readDrawn()
         setCam(camOf(s, px))
       })
   }
@@ -140,7 +146,9 @@ export function useWayfinder({
     if (bottom == null || !centerPx.current || frame.current) return
     frame.current = requestAnimationFrame(() => {
       frame.current = 0
-      if (last.current && centerPx.current) setCam(camOf(last.current, centerPx.current))
+      if (!last.current || !centerPx.current) return
+      readDrawn()
+      setCam(camOf(last.current, centerPx.current))
     })
   }
   const settle = () => {
@@ -166,9 +174,9 @@ export function useWayfinder({
         ]
       : []
     // Each plate where it is drawn now and where it is springing to.
-    const pinned = plates.flatMap((t) => {
+    const pinned = plates.flatMap((t, i) => {
       const [ax, ay] = viewPoint(t.at, cam)
-      const offsets: [number, number][] = [t.offset, [t.live.x.value, t.live.y.value]]
+      const offsets: [number, number][] = [t.offset, drawn[i] ?? t.offset]
       return offsets.map(([dx, dy]) => {
         const x = ax + dx
         const y = ay + dy
@@ -193,7 +201,7 @@ export function useWayfinder({
       avoid: [...avoid, ...pinned, ...columns, ...ornaments],
       unit,
     }, tags.map((t) => tagBox(viewPoint(t.at, cam), t.side, t.size)))
-  }, [bottom?.clear, bottom?.columns, cam, mapSize, hidden, ball?.lat, ball?.lng, pin?.lat, pin?.lng, avoidKey, platesKey, ornamentsTop, unit, tags])
+  }, [bottom?.clear, bottom?.columns, cam, mapSize, hidden, ball?.lat, ball?.lng, pin?.lat, pin?.lng, avoidKey, platesKey, ornamentsTop, unit, tags, drawn])
   useEffect(() => {
     // Remembered once committed: a render React throws away never moves it.
     if (placed) from.current = placed.wayfinder?.theta

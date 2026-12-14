@@ -4,7 +4,7 @@ import { GestureDetector } from 'react-native-gesture-handler'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Database } from '@oga/supabase'
-import { formatToPar, scoredTotals, type ResolvedHole } from '@oga/core'
+import { formatToPar, liveCardScore, scoredTotals, type ResolvedHole } from '@oga/core'
 import { useSwipeToDismiss } from '../ui/useSwipeToDismiss'
 import { TYPE } from '../../lib/typography'
 import { PaperSurface, Rocker } from '../paper/Paper'
@@ -46,8 +46,8 @@ function useFreshScores(
 ): Set<string> {
   return useMemo(() => {
     const keys = holes.flatMap((h) => {
-      const s = scoresByHoleId.get(h.id)?.score
-      return s != null && s > 0 ? [`${h.number}:${s}`] : []
+      const s = liveCardScore(scoresByHoleId.get(h.id)).score
+      return s != null ? [`${h.number}:${s}`] : []
     })
     if (!roundId) return new Set<string>()
     const seen = shownScores.get(roundId)
@@ -83,17 +83,13 @@ export function ScorecardModal({
   let run = 0
   const rows = sorted.map((h) => {
     const hs = scoresByHoleId.get(h.id)
-    // 0 = pre-created, unplayed (counting it pulled the running total to -71).
-    const raw = hs?.score != null && hs.score > 0 ? hs.score : null
-    // The hole being played holds a running shot count, not a score: shown
-    // dim with no golf mark and left out of the totals until it's finished
-    // (it drew an albatross circle and "8 under so far" one shot in).
-    const inProgress = raw != null && h.number === currentHoleNumber && !hs?.finished_at
-    const score = inProgress ? null : raw
+    // An unfinished hole's running shot count shows dim with no golf mark and
+    // stays out of the totals (it drew an albatross circle and "8 under so far").
+    const { score, running } = liveCardScore(hs)
     // Per-round par override (#710), then tee-resolved par.
     const par = resolvedHoleByNumber.get(h.number)?.par ?? hs?.par ?? h.par
     if (score != null) run += score - par
-    return { h, par, score, running: inProgress ? raw : null, run: score != null ? run : null }
+    return { h, par, score, running, run: score != null ? run : null }
   })
   const shown = eighteen ? rows.filter((r) => (nine === 'front' ? r.h.number <= 9 : r.h.number > 9)) : rows
   const whole = scoredTotals(rows)
