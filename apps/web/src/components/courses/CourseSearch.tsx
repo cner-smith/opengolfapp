@@ -204,7 +204,7 @@ export function CourseSearch({
             <SearchRow
               key={c.id}
               className="nf-rise"
-              style={{ animationDelay: `${i * 80}ms`, borderTop: i === 0 ? 'none' : undefined }}
+              style={i === 0 ? { animationDelay: '0ms', borderTop: 'none' } : { animationDelay: `${i * 80}ms` }}
               selected={selectedCourseId === c.id}
               title={c.name}
               distance={courseResultLine(c, near, unit).distance ?? undefined}

@@ -666,6 +666,7 @@ dialog.pat-dialog::backdrop {
    and shakes (360 ms, ±10/±6/±3 px); reduced motion keeps only the colour. */
 .course-missing input {
   border-color: #a33a2a !important;
+  outline-color: #a33a2a;
 }
 @media (prefers-reduced-motion: no-preference) {
   .course-nudge {
