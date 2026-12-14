@@ -10,9 +10,11 @@ type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
 
 // "Your card" columns (mobile HoleTable COL widths on a phone, roomier from
 // sm up): Hole · Par · Score · Putts · Fwy · Green · Shots. Shared with the
-// header row in ScorecardView.
+// header row in ScorecardView. Each px width is floored by a rem width that
+// fits its head, so text zoom widens the columns instead of running the heads
+// together (#1770); at 100% the px always wins.
 export const CARD_COLS =
-  'grid grid-cols-[34px_34px_56px_44px_36px_46px_1fr] sm:grid-cols-[64px_56px_88px_68px_64px_64px_1fr]'
+  'grid grid-cols-[max(34px,1.75rem)_max(34px,1.4rem)_max(56px,2.4rem)_max(44px,2.1rem)_max(36px,1.5rem)_max(46px,2.4rem)_1fr] sm:grid-cols-[max(64px,1.75rem)_max(56px,1.4rem)_max(88px,2.4rem)_max(68px,2.1rem)_max(64px,1.5rem)_max(64px,2.4rem)_1fr]'
 
 interface HoleScoreCardProps {
   roundId: string

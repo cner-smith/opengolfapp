@@ -56,7 +56,7 @@ export function ScorecardView({
 
   const head = 'text-caddie-ink'
   return (
-    <section aria-label="Your card">
+    <section aria-label="Your card" className="min-w-0">
       <div className="flex items-baseline justify-between" style={{ gap: 8, flexWrap: 'wrap' }}>
         <h2 className="font-serif italic text-caddie-ink" style={{ fontSize: 26, fontWeight: 500 }}>
           Your card
@@ -93,43 +93,48 @@ export function ScorecardView({
           </button>
         </div>
       )}
-      <div
-        className={`${CARD_COLS} items-end`}
-        style={{ fontSize: 12, paddingTop: 10, paddingBottom: 6, borderBottom: '1px solid #1C211C' }}
-      >
-        <div className={head}>Hole</div>
-        <div className={`${head} text-center`}>Par</div>
-        <div className={`${head} text-center`}>Score</div>
-        <div className={`${head} text-center`}>Putts</div>
-        <div className={`${head} text-center`}>Fwy</div>
-        <div className={`${head} text-center`}>Green</div>
-        <div className={`${head} text-right`}>Shots</div>
+      {/* Text zoom can make the card wider than the screen: it scrolls on its own (#1770), with room for the focus rings. */}
+      <div className="-mx-1 overflow-x-auto px-1">
+        <div className="w-max min-w-full">
+        <div
+          className={`${CARD_COLS} items-end`}
+          style={{ fontSize: 12, paddingTop: 10, paddingBottom: 6, borderBottom: '1px solid #1C211C' }}
+        >
+          <div className={head}>Hole</div>
+          <div className={`${head} text-center`}>Par</div>
+          <div className={`${head} text-center`}>Score</div>
+          <div className={`${head} text-center`}>Putts</div>
+          <div className={`${head} text-center`}>Fwy</div>
+          <div className={`${head} text-center`}>Green</div>
+          <div className={`${head} text-right`}>Shots</div>
+        </div>
+        {holes.map((h) => {
+          const hs = scoresByHoleId.get(h.id)
+          const resolved = resolvedHoleByNumber.get(h.number)
+          return (
+            <HoleScoreCard
+              key={h.id}
+              roundId={roundId}
+              hole={h}
+              holeScore={hs}
+              shotCount={hs ? (shotCountByHoleScore.get(hs.id) ?? 0) : 0}
+              resolvedPar={resolved?.par ?? hs?.par ?? h.par}
+              resolvedYards={resolved?.yards ?? null}
+              ensureRealHole={ensureRealHole}
+              onEditShots={(holeScoreId) =>
+                onEditShots({
+                  holeScoreId,
+                  holeNumber: h.number,
+                  // Per-round par override (#710), then tee-resolved par —
+                  // resolvedHoleByNumber already folds the round override in.
+                  holePar: resolved?.par ?? hs?.par ?? h.par,
+                })
+              }
+            />
+          )
+        })}
+        </div>
       </div>
-      {holes.map((h) => {
-        const hs = scoresByHoleId.get(h.id)
-        const resolved = resolvedHoleByNumber.get(h.number)
-        return (
-          <HoleScoreCard
-            key={h.id}
-            roundId={roundId}
-            hole={h}
-            holeScore={hs}
-            shotCount={hs ? (shotCountByHoleScore.get(hs.id) ?? 0) : 0}
-            resolvedPar={resolved?.par ?? hs?.par ?? h.par}
-            resolvedYards={resolved?.yards ?? null}
-            ensureRealHole={ensureRealHole}
-            onEditShots={(holeScoreId) =>
-              onEditShots({
-                holeScoreId,
-                holeNumber: h.number,
-                // Per-round par override (#710), then tee-resolved par —
-                // resolvedHoleByNumber already folds the round override in.
-                holePar: resolved?.par ?? hs?.par ?? h.par,
-              })
-            }
-          />
-        )
-      })}
     </section>
   )
 }
