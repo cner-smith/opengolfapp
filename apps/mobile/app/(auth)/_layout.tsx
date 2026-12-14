@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router'
 import { useReducedMotion } from 'react-native-reanimated'
+import { P } from '../../components/paper/tokens'
 
 // Sign in and sign up trade places sideways (ONB-18): sign up comes in from
 // the right, sign in back from the left (a pop), 200 ms on iOS (Android's
@@ -8,7 +9,7 @@ export default function AuthLayout() {
   const reduceMotion = useReducedMotion()
   const swap = { animation: reduceMotion ? 'fade' : 'slide_from_right', animationDuration: 200 } as const
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: P.chrome } }}>
       <Stack.Screen name="login" options={swap} />
       <Stack.Screen name="signup" options={swap} />
     </Stack>

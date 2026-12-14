@@ -62,6 +62,7 @@ export default function Welcome() {
   const write = useSharedValue(reducedMotion ? 1 : 0)
   const supportOpacity = useSharedValue(reducedMotion ? 1 : 0)
   const [taglineW, setTaglineW] = useState(0)
+  const [markBottom, setMarkBottom] = useState<number | undefined>(undefined)
   // Guards against a double-arm if the screen re-renders mid-motion.
   const started = useRef(false)
   const { user } = useAuth()
@@ -153,10 +154,16 @@ export default function Welcome() {
         onPress={handleSkip}
         style={styles.screen}
       >
-        <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline' }, pressStyle]}>
+        {/* 'oga.' alone sits dead centre, where the (app) gate's monogram
+            waits, so the hand-off doesn't jump; the lines hang below it. */}
+        <Animated.View
+          style={[{ flexDirection: 'row', alignItems: 'baseline' }, pressStyle]}
+          onLayout={(e) => setMarkBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
+        >
           <Text style={styles.wordmark}>oga</Text>
           <Animated.Text style={[styles.wordmark, { color: P.forestOnInk }, periodStyle]}>.</Animated.Text>
         </Animated.View>
+        <View style={[styles.below, { top: markBottom, opacity: markBottom == null ? 0 : 1 }]}>
         <View style={{ marginTop: 18, overflow: 'hidden' }} onLayout={(e) => setTaglineW(e.nativeEvent.layout.width)}>
           <Text style={styles.tagline}>Your game, kept like a yardage book.</Text>
           {!reducedMotion && (
@@ -173,6 +180,7 @@ export default function Welcome() {
             ? 'Free and open source.'
             : 'Free and open source. Ko-fi keeps it that way.'}
         </Animated.Text>
+        </View>
       </Pressable>
     </>
   )
@@ -197,6 +205,12 @@ const styles = StyleSheet.create({
     // No tight lineHeight — Fraunces italic's deep "g" descender gets clipped to
     // the line box on Android. Let the font's natural metrics size the box.
     includeFontPadding: true,
+  },
+  below: {
+    position: 'absolute',
+    left: 32,
+    right: 32,
+    alignItems: 'center',
   },
   tagline: {
     color: 'rgba(242,238,229,0.85)',
