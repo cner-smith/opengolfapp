@@ -183,7 +183,7 @@ export function BestRoundTile({ score, best, style }: { score: string; best: Bes
   const router = useRouter()
   const note = best ? `${formatPlayedDate(best.playedAt)}${best.course ? `, ${best.course}` : ''}` : null
   const tile = (
-    <StatTile style={best ? undefined : style} label="Best round" value={score}>
+    <StatTile style={best ? { flexGrow: 1 } : style} label="Best round" value={score}>
       {note && (
         <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>
           {note}
