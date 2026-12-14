@@ -125,7 +125,7 @@ test.describe('Round hole count (signed in, mutating)', () => {
         return data?.length
       }, { timeout: 15_000 })
       .toBe(scored)
-    await page.getByRole('button', { name: /^(Save SG|Recalculate SG)$/ }).first().click()
+    await page.getByRole('button', { name: /^(Save SG|Update strokes gained)$/ }).first().click()
     await expect
       .poll(async () => {
         const { data } = await admin.from('rounds').select('completed_at').eq('id', roundId).single()
