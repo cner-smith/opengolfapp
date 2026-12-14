@@ -230,18 +230,20 @@ export function AimTag({
     <LegTag id="aimDistance" at={at} lefty={lefty} padding={[3, 11, 5, 12]} toward={toward} clamp={clamp} onBox={onBox}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
         <Text maxFontSizeMultiplier={CAP} style={[TYPE.serif, { fontSize: 32, lineHeight: scaledLine(32, 34 / 32, CAP), letterSpacing: -0.9, color: P.ink }]}>{whole}</Text>
+        {/* minHeight, not height: at a large font the column grows up beside the
+            figures; a fixed height let space-between spill 'yd' below the plate. */}
         <View
           style={{
-            height: colH,
+            minHeight: colH,
             marginLeft: 2,
-            marginBottom: 7,
+            marginBottom: scaledLine(7, 1, CAP),
             justifyContent: dec !== undefined ? 'space-between' : 'flex-end',
           }}
         >
           {dec !== undefined && (
-            <Text maxFontSizeMultiplier={CAP} style={[TYPE.serif, { fontSize: 15, lineHeight: 12, color: P.ink }]}>.{dec}</Text>
+            <Text maxFontSizeMultiplier={CAP} style={[TYPE.serif, { fontSize: 15, lineHeight: scaledLine(15, 12 / 15, CAP), color: P.ink }]}>.{dec}</Text>
           )}
-          <Text maxFontSizeMultiplier={CAP} style={[TYPE.kicker, { fontSize: 11, lineHeight: 9, color: P.ink }]}>{unit}</Text>
+          <Text maxFontSizeMultiplier={CAP} style={[TYPE.kicker, { fontSize: 11, lineHeight: scaledLine(11, 9 / 11, CAP), color: P.ink }]}>{unit}</Text>
         </View>
       </View>
       {spread != null && (
