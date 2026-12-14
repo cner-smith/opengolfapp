@@ -265,6 +265,18 @@ export function scoredTotals(
   return { score, par, toPar: score - par, holesPlayed }
 }
 
+// A live scorecard's hole: its score once it's a finished hole (CONTEXT.md),
+// else the running shot count live mode rewrites on every shot. Any unfinished
+// hole, not just the one being played: a hole left after its tee shot read as
+// a 1 and "4 under so far" (#1806). 0 is the pre-created, unplayed row.
+export function liveCardScore(
+  hs: { score: number | null; finished_at: string | null } | undefined,
+): { score: number | null; running: number | null } {
+  const raw = hs?.score != null && hs.score > 0 ? hs.score : null
+  if (raw == null) return { score: null, running: null }
+  return hs?.finished_at ? { score: raw, running: null } : { score: null, running: raw }
+}
+
 // Ended early — kept out of round-level stats (avg / best / SG per round),
 // whose values only compare across whole rounds.
 export function isPartialRound(
