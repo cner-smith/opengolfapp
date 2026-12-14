@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -31,6 +31,8 @@ import DraggableFlatList, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { haptic } from '../../lib/haptics'
 import { AppBar } from '../../components/ui/AppBar'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { TYPE } from '../../lib/typography'
@@ -301,6 +303,10 @@ export default function BagScreen() {
         <DraggableFlatList
           data={inBag}
           keyExtractor={(c) => c.id}
+          // A drag you can feel (#1629): a lift, a tick past each club, a set-down.
+          onDragBegin={() => haptic('grab')}
+          onPlaceholderIndexChange={() => haptic('tick')}
+          onRelease={() => haptic('confirm')}
           onDragEnd={({ data }) => onDragEnd(data)}
           // The list is the last child of a flex:1 root next to the AppBar.
           // Without a bounded height it sizes to content and pushes the
@@ -673,24 +679,32 @@ function ClubRow({
   const plays = reading?.range && club.club_type !== 'putter' ? `${wholeDistance(reading.range.low, unit)}–${wholeDistance(reading.range.high, unit)}` : ''
   const shots = reading?.shots ?? 0
   const meta = clubCardMeta(club, { hasDuplicateType, source: t?.source ?? null, shots })
+  // Lifted (#1629): the row rises a touch (1.015 in 120 ms) on a well face
+  // with an ink rim, and settles back in 160 ms. No scale under Reduce Motion.
+  const reduce = useReducedMotion()
+  const lift = useSharedValue(1)
+  useEffect(() => {
+    lift.value = reduce ? 1 : withTiming(isActive ? 1.015 : 1, { duration: isActive ? 120 : 160, easing: Easing.out(Easing.cubic) })
+  }, [isActive, reduce, lift])
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ scale: lift.value }] }))
   return (
-    <View style={[CARD_SIDES, { backgroundColor: isActive ? P.well : P.raised }]}>
+    <Animated.View style={[CARD_SIDES, { backgroundColor: isActive ? P.well : P.raised }, liftStyle]}>
+      {isActive ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: P.ink }} /> : null}
       {/* The rule, with the gap set on it (inside the row so a list cell can't clip it). */}
       {!first ? (
         <View style={{ height: 14, justifyContent: 'center' }}>
           <View style={{ height: 1, backgroundColor: P.line }} />
           {gap != null ? (
             <View pointerEvents="none" style={{ position: 'absolute', right: 0, width: TYPICAL, alignItems: 'center' }}>
-              <Text
+              <FadeOnChange
+                value={wholeDistance(gap.yards, unit)}
                 maxFontSizeMultiplier={FONT_CAP}
                 accessibilityLabel={`${wholeDistance(gap.yards, unit)} ${distanceUnitAbbr(unit)} gap${gap.widest ? ', the widest' : ''}`}
                 style={[
                   gap.widest ? TYPE.serif : TYPE.serifUpright,
                   { fontSize: 12, lineHeight: 14, paddingHorizontal: 5, color: gap.widest ? P.warn : P.inkDim, backgroundColor: P.raised },
                 ]}
-              >
-                {wholeDistance(gap.yards, unit)}
-              </Text>
+              />
             </View>
           ) : null}
         </View>
@@ -735,7 +749,30 @@ function ClubRow({
           </Text>
         </PressableTouch>
       </View>
-    </View>
+    </Animated.View>
+  )
+}
+
+// A gap number that fades in (200 ms) when a reorder changes it, so the new
+// gap reads as new; instant under Reduce Motion.
+function FadeOnChange({ value, ...text }: { value: number } & React.ComponentProps<typeof Animated.Text>) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(1)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    if (reduce) return
+    o.value = 0
+    o.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) })
+  }, [value, reduce, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.Text {...text} style={[text.style, style]}>
+      {value}
+    </Animated.Text>
   )
 }
 
