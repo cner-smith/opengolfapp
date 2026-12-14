@@ -19,12 +19,13 @@ import { Entrance } from '../../components/ui/Entrance'
 import { WEB_URL } from '../../lib/webLinks'
 import { useShake } from '../../components/ui/useShake'
 import { haptic } from '../../lib/haptics'
-import Animated from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { supabase } from '../../lib/supabase'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PaperTile } from '../../components/paper/Section'
-import { FONT_CAP, P } from '../../components/paper/tokens'
+import { PressableTouch } from '../../components/ui/PressableTouch'
+import { FONT_CAP, P, R } from '../../components/paper/tokens'
 
 const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -38,6 +39,20 @@ export default function Signup() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<AuthErrorWords | null>(null)
   const shake = useShake()
+  const reduceMotion = useReducedMotion()
+  const leave = useSharedValue(0)
+  const leaveStyle = useAnimatedStyle(() => ({
+    opacity: 1 - leave.value,
+    transform: [{ translateX: reduceMotion ? 0 : -24 * leave.value }],
+  }))
+  const [resending, setResending] = useState(false)
+  // 'Send it again' rests for 30 s after each send, as on sign in.
+  const [resent, setResent] = useState(false)
+  useEffect(() => {
+    if (!resent) return
+    const t = setTimeout(() => setResent(false), 30_000)
+    return () => clearTimeout(t)
+  }, [resent])
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const usernameRef = useRef<TextInput>(null)
@@ -209,72 +224,130 @@ export default function Signup() {
     // widget mints a fresh one for the first sign-in attempt.
     captchaTokenRef.current = null
     setCaptchaToken(null)
-    setSubmitted(true)
+    // The form slides off left (fades, reduce motion) before the sent tile
+    // comes in from the right.
+    leave.value = withTiming(1, { duration: reduceMotion ? 120 : 160, easing: Easing.in(Easing.quad) })
+    setTimeout(() => setSubmitted(true), reduceMotion ? 120 : 160)
   }
 
-  if (submitted) {
-    return (
-      <PaperSurface style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
-        <PaperTile style={{ width: '100%' }} innerStyle={{ padding: 20 }}>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 26, lineHeight: 32, marginBottom: 12, color: P.ink }]}>
-            Check your email
-          </Text>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, lineHeight: 20, color: P.inkDim }]}>
-            We sent a confirmation link to {email}. Open it on this device to
-            finish setting up your account — or confirm anywhere and come back
-            here.
-          </Text>
-          {captchaEnabled && (
-            <WebView
-              key={captchaNonce}
-              source={{ uri: `https://oga.golf/captcha.html?siteKey=${encodeURIComponent(TURNSTILE_SITE_KEY ?? '')}` }}
-              originWhitelist={['https://*', 'http://*', 'about:blank', 'about:srcdoc']}
-              onMessage={(event) => {
-                try {
-                  const msg = JSON.parse(event.nativeEvent.data)
-                  if (msg.type === 'success') {
-                    captchaTokenRef.current = msg.token
-                    setCaptchaToken(msg.token)
-                  } else {
-                    captchaTokenRef.current = null
-                    setCaptchaToken(null)
-                  }
-                } catch {
-                  // ignore non-JSON WebView messages
-                }
-              }}
-              style={{ height: 65, marginTop: 16, backgroundColor: 'transparent' }}
-              scrollEnabled={false}
-            />
-          )}
-          {confirmHint && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, marginTop: 12, color: P.inkDim }]}>
-              {confirmHint}
-            </Text>
-          )}
-          <Key
-            tone="primary"
-            accessibilityLabel="I've confirmed it"
-            onPress={() => void tryConfirmSignIn(true)}
-            disabled={checking || (captchaEnabled && !captchaToken)}
-            style={{ marginTop: 16 }}
-            faceStyle={{ minHeight: 48 }}
-          >
-            <KeyText tone="primary" bold size={15} disabled={checking || (captchaEnabled && !captchaToken)}>
-              {checking ? 'Checking…' : "I've confirmed it"}
-            </KeyText>
-          </Key>
-          <Link
-          href="/(auth)/login"
-          maxFontSizeMultiplier={FONT_CAP}
-          style={[TYPE.body, { color: P.forest, fontSize: 13, marginTop: 14, textAlign: 'center' }]}
-        >
-          Have an account? Sign in
-        </Link>
-        </PaperTile>
-      </PaperSurface>
-    )
+  // Check your email (ONB-09): send it again (signup confirmation, through
+  // the same single-use captcha as the sign-in attempts), or go back to the
+  // form with the fields kept to fix a mistyped address.
+  async function resendConfirmation() {
+    const token = captchaTokenRef.current
+    if (attemptInFlightRef.current || (captchaEnabled && !token)) return
+    attemptInFlightRef.current = true
+    setResending(true)
+    setConfirmHint(null)
+    captchaTokenRef.current = null
+    setCaptchaToken(null)
+    setCaptchaNonce((n) => n + 1)
+    const { error: resendError } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: {
+        emailRedirectTo: Linking.createURL('auth-callback'),
+        ...(token ? { captchaToken: token } : {}),
+      },
+    })
+    attemptInFlightRef.current = false
+    setResending(false)
+    if (resendError) setConfirmHint(authErrorWords(resendError).text)
+    else setResent(true)
   }
+
+  function backToForm() {
+    setConfirmHint(null)
+    setResent(false)
+    leave.value = 0
+    setSubmitted(false)
+  }
+
+  const waitingForToken = captchaEnabled && !captchaToken
+  const sentTile = (
+    <SlideIn>
+      <PaperTile innerStyle={{ padding: 20 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 26, lineHeight: 32, color: P.ink }]}>
+            Check your email.
+          </Text>
+          <PostStamp />
+        </View>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, lineHeight: 20, color: P.inkDim }]}>
+          We sent a confirmation link to <Text style={{ color: P.ink }}>{email.trim()}</Text>. Open it on this device to
+          finish setting up your account — or confirm anywhere and come back here.
+        </Text>
+        {captchaEnabled && (
+          <WebView
+            key={captchaNonce}
+            source={{ uri: `https://oga.golf/captcha.html?siteKey=${encodeURIComponent(TURNSTILE_SITE_KEY ?? '')}` }}
+            originWhitelist={['https://*', 'http://*', 'about:blank', 'about:srcdoc']}
+            onMessage={(event) => {
+              try {
+                const msg = JSON.parse(event.nativeEvent.data)
+                if (msg.type === 'success') {
+                  captchaTokenRef.current = msg.token
+                  setCaptchaToken(msg.token)
+                } else {
+                  captchaTokenRef.current = null
+                  setCaptchaToken(null)
+                }
+              } catch {
+                // ignore non-JSON WebView messages
+              }
+            }}
+            style={{ height: 65, marginTop: 16, backgroundColor: 'transparent' }}
+            scrollEnabled={false}
+          />
+        )}
+        {confirmHint && (
+          <Text maxFontSizeMultiplier={FONT_CAP} accessibilityLiveRegion="polite" style={[TYPE.body, { fontSize: 13, marginTop: 12, color: P.inkDim }]}>
+            {confirmHint}
+          </Text>
+        )}
+        <Key
+          tone="primary"
+          accessibilityLabel="I've confirmed it"
+          onPress={() => void tryConfirmSignIn(true)}
+          disabled={checking || resending || waitingForToken}
+          style={{ marginTop: 16 }}
+          faceStyle={{ minHeight: 48 }}
+        >
+          <KeyText tone="primary" bold size={15} disabled={checking || resending || waitingForToken}>
+            {checking ? 'Checking…' : "I've confirmed it"}
+          </KeyText>
+        </Key>
+        <Key
+          accessibilityLabel="Send it again"
+          onPress={() => void resendConfirmation()}
+          disabled={checking || resending || resent || waitingForToken}
+          style={{ marginTop: 12 }}
+          faceStyle={{ minHeight: 48 }}
+        >
+          <KeyText bold size={15} disabled={checking || resending || resent || waitingForToken}>
+            {resending ? 'Sending…' : resent ? 'Sent again' : 'Send it again'}
+          </KeyText>
+        </Key>
+        <Text maxFontSizeMultiplier={FONT_CAP} accessibilityLiveRegion="polite" style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginTop: 12 }]}>
+          {resent ? 'Give it a minute, and check spam.' : 'Nothing after a minute? Check spam first.'}
+        </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginTop: 22 }}>
+          <Link
+            href="/(auth)/login"
+            maxFontSizeMultiplier={FONT_CAP}
+            style={[TYPE.body, { color: P.forest, fontSize: 14, textDecorationLine: 'underline' }]}
+          >
+            Back to sign in
+          </Link>
+          <PressableTouch accessibilityRole="button" onPress={backToForm} hitSlop={12}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.forest, fontSize: 14, textDecorationLine: 'underline' }]}>
+              Use a different email
+            </Text>
+          </PressableTouch>
+        </View>
+      </PaperTile>
+    </SlideIn>
+  )
 
   return (
     // Frame insets so a scrolled form (small phone, keyboard up) never runs
@@ -295,6 +368,8 @@ export default function Signup() {
         keyboardShouldPersistTaps="handled"
       >
       <Masthead />
+      {submitted ? sentTile : (
+      <Animated.View style={leaveStyle}>
       <Entrance index={1}>
       <PaperTile innerStyle={{ padding: 20 }}>
         <AuthTitle sub="Free, open source, and it stays free.">Start your yardage book.</AuthTitle>
@@ -440,8 +515,51 @@ export default function Signup() {
         </Link>
       </PaperTile>
       </Entrance>
+      </Animated.View>
+      )}
       </ScrollView>
     </KeyboardAvoidingView>
     </PaperSurface>
+  )
+}
+
+// The sent tile comes in from the right (24 dp, 220 ms out-cubic) after the
+// form leaves left. Reduce motion: a 120 ms crossfade.
+function SlideIn({ children }: { children: React.ReactNode }) {
+  const reduceMotion = useReducedMotion()
+  const enter = useSharedValue(0)
+  useEffect(() => {
+    enter.value = withTiming(1, { duration: reduceMotion ? 120 : 220, easing: Easing.out(Easing.cubic) })
+  }, [enter, reduceMotion])
+  const style = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateX: reduceMotion ? 0 : 24 * (1 - enter.value) }],
+  }))
+  return <Animated.View style={style}>{children}</Animated.View>
+}
+
+// A rubber stamp beside the title: 'in the post', landing 1.08 to 1 in
+// 180 ms with the confirm haptic. Reduce motion: it's simply there.
+function PostStamp() {
+  const reduceMotion = useReducedMotion()
+  const land = useSharedValue(reduceMotion ? 1 : 0)
+  useEffect(() => {
+    haptic('confirm')
+    if (!reduceMotion) land.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) })
+  }, [land, reduceMotion])
+  const style = useAnimatedStyle(() => ({
+    opacity: land.value > 0 ? 1 : 0,
+    transform: [{ rotate: '-4deg' }, { scale: 1.08 - 0.08 * land.value }],
+  }))
+  return (
+    <Animated.View
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[{ marginLeft: 10, borderWidth: 1, borderColor: P.forest, borderRadius: R, paddingHorizontal: 6, paddingVertical: 1 }, style]}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.forest, fontSize: 13, lineHeight: 18 }]}>
+        in the post
+      </Text>
+    </Animated.View>
   )
 }
