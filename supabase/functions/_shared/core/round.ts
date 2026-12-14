@@ -310,13 +310,27 @@ export function isFinishedRound(r: {
   return r.completed_at != null || (r.total_score ?? 0) > 0
 }
 
-// Suffix for a round's date line in the rounds lists: " · partial · 6 of 18".
-export function partialRoundLabel(
-  holeScores: readonly HoleScoreForCount[] | null | undefined,
-  holeCount?: number | null,
-): string {
-  const c = roundHolesPlayed(holeScores, holeCount)
-  return c && c.played < c.of ? ` · partial · ${c.played} of ${c.of}` : ''
+// A round short of whole, as the round lists print it (#1623, #1731): the
+// strokes on the holes played so far and how many, a measurement rather than a
+// made-up total. `note` goes on the date line: an Ended round says where it
+// stopped; one not yet ended is still in progress. Null for a whole round.
+export interface PartialRoundScore {
+  strokes: number
+  thru: number
+  ended: boolean
+  note: string
+}
+
+export function partialRoundScore(round: {
+  hole_scores?: readonly HoleScoreForCount[] | null
+  hole_count?: number | null
+  completed_at?: string | null
+}): PartialRoundScore | null {
+  const c = roundHolesPlayed(round.hole_scores, round.hole_count)
+  if (!c || c.played >= c.of) return null
+  const strokes = round.hole_scores!.reduce((s, hs) => s + (hs.score != null && hs.score > 0 ? hs.score : 0), 0)
+  const ended = round.completed_at != null
+  return { strokes, thru: c.played, ended, note: ended ? `ended after ${c.played}` : 'in progress' }
 }
 
 // Penalty strokes on a hole, derived from the rows themselves — a stroke-
