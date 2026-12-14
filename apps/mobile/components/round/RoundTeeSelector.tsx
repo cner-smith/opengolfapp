@@ -4,6 +4,7 @@ import { getCourseTees, updateRound, upsertCourseTees } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { TYPE } from '../../lib/typography'
+import { haptic } from '../../lib/haptics'
 import { Key, KeyText } from '../paper/Paper'
 import { PaperTile, SectionHead } from '../paper/Section'
 import { FONT_CAP, P, R } from '../paper/tokens'
@@ -110,7 +111,11 @@ export function TeePicker({
             key={t.id}
             accessibilityLabel={`${t.tee_color} tee, ${rating}`}
             latched={active}
-            onPress={() => onSelect({ id: t.id, tee_color: t.tee_color })}
+            pressHaptic={false}
+            onPress={() => {
+              haptic('toggleOn')
+              onSelect({ id: t.id, tee_color: t.tee_color })
+            }}
             disabled={disabled}
             faceStyle={{
               flexDirection: 'row',
