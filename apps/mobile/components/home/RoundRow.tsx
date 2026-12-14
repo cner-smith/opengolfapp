@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { Link } from 'expo-router'
 import { Swipeable } from 'react-native-gesture-handler'
@@ -177,8 +177,7 @@ export function RoundRow({
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 14 }}>
               <Animated.View style={inkStyle}>
-                {bestOf != null && <BestRing id={r.id} draw={fresh} />}
-                <Score round={r} partial={partial} />
+                <Score round={r} partial={partial} ring={bestOf != null ? <BestRing id={r.id} draw={fresh} /> : null} />
               </Animated.View>
               {/* A partial round's SG column stays empty unless it has one. */}
               {partial && r.sg_total == null ? <View style={{ minWidth: 44 }} /> : (
@@ -202,7 +201,9 @@ export function RoundRow({
 }
 
 // The score column. "No value" is one glyph everywhere: a 14 px ink-mute dash.
-function Score({ round: r, partial }: { round: RoundRowData; partial: ReturnType<typeof partialRoundScore> }) {
+// A ring is centred on the figure's own box, so the row's baseline alignment
+// and the font scale can't pull it off the digits (#1723).
+function Score({ round: r, partial, ring }: { round: RoundRowData; partial: ReturnType<typeof partialRoundScore>; ring: ReactNode }) {
   const figure = partial ? partial.strokes : r.total_score ?? 0
   if (figure <= 0) {
     return (
@@ -213,12 +214,15 @@ function Score({ round: r, partial }: { round: RoundRowData; partial: ReturnType
   }
   return (
     <View style={{ alignItems: 'flex-end' }}>
-      <Text
-        maxFontSizeMultiplier={FONT_CAP}
-        style={[TYPE.serifUpright, { color: partial ? P.inkDim : P.ink, fontSize: 24, fontVariant: ['tabular-nums'] }]}
-      >
-        {figure}
-      </Text>
+      <View>
+        {ring ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>{ring}</View> : null}
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          style={[TYPE.serifUpright, { color: partial ? P.inkDim : P.ink, fontSize: 24, fontVariant: ['tabular-nums'], includeFontPadding: false }]}
+        >
+          {figure}
+        </Text>
+      </View>
       {partial && (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
           thru {partial.thru}
@@ -230,19 +234,20 @@ function Score({ round: r, partial }: { round: RoundRowData; partial: ReturnType
 
 // Pencil ring round the best score: core pencilEllipse(22, 16), seeded by the
 // round so it stays the same; drawn over 500 ms once the score has inked.
+// Grows with the font scale, as the figure does.
 const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7)
 function BestRing({ id, draw }: { id: string; draw: boolean }) {
   const marks = useMemo(() => pencilEllipse(22, 16, 500, seedOf(id)), [id])
+  const scale = Math.min(useWindowDimensions().fontScale, FONT_CAP)
   return (
     <PencilDraw
       marks={marks}
-      width={56}
-      height={42}
+      width={56 * scale}
+      height={42 * scale}
       viewBox="-28 -21 56 42"
       play={draw}
       delay={470}
       duration={500}
-      style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -28, marginTop: -21 }}
     />
   )
 }
