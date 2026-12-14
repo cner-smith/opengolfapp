@@ -24,6 +24,6 @@ export function authErrorWords(error: { message: string; code?: string }): AuthE
   // GoTrue spaces emails to one address ("For security purposes, you can only
   // request this after 42 seconds.") and caps them per hour.
   if (code === 'over_email_send_rate_limit' || message.startsWith('For security purposes'))
-    return { text: 'Wait a minute, then send it again.', field: null, action: null }
+    return { text: 'Wait a minute, then try again.', field: null, action: null }
   return { text: message, field: null, action: null }
 }

@@ -34,10 +34,10 @@ describe('authErrorWords', () => {
     )
   })
 
-  it('a resend too soon asks for a minute', () => {
+  it('a send too soon asks for a minute', () => {
     expect(
       authErrorWords({ message: 'For security purposes, you can only request this after 42 seconds.', code: 'over_email_send_rate_limit' }).text,
-    ).toBe('Wait a minute, then send it again.')
+    ).toBe('Wait a minute, then try again.')
   })
 
   it('anything else keeps the server message', () => {
