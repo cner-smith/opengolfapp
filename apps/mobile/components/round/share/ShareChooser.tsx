@@ -380,28 +380,35 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
 }
 
 // Light ⇄ Dark crossfade (PST-14): the old tone stays on top and fades out
-// over 200 ms (Reduce Motion 120 ms) above the new one.
+// over 200 ms (Reduce Motion 120 ms) above the new one. The fade starts from
+// the old card's onLayout: rendering both cards takes longer than the fade,
+// so a fade started with the state change was over before the old card drew.
+// Keyed per swap, so a swap mid-fade mounts afresh and lays out again.
 function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, top: boolean) => ReactNode }) {
   const reduce = useReducedMotion()
   const last = useRef(tone)
-  const [old, setOld] = useState<ShareTone | null>(null)
+  const swaps = useRef(0)
+  const [old, setOld] = useState<{ tone: ShareTone; n: number } | null>(null)
   const o = useSharedValue(0)
   useEffect(() => {
     if (tone === last.current) return
-    setOld(last.current)
+    swaps.current += 1
+    setOld({ tone: last.current, n: swaps.current })
     last.current = tone
     o.value = 1
+  }, [tone, o])
+  const fade = () => {
     o.value = withTiming(0, { duration: reduce ? 120 : 200 }, (done) => {
       if (done) runOnJS(setOld)(null)
     })
-  }, [tone, reduce, o])
+  }
   const style = useAnimatedStyle(() => ({ opacity: o.value }))
   return (
     <>
       {render(tone, false)}
       {old && (
-        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0 }, style]}>
-          {render(old, true)}
+        <Animated.View key={old.n} pointerEvents="none" onLayout={fade} style={[{ position: 'absolute', left: 0, top: 0 }, style]}>
+          {render(old.tone, true)}
         </Animated.View>
       )}
     </>
