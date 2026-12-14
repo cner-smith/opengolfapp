@@ -5,7 +5,7 @@ import type {
   ScoringDistributionSlice,
   SlopeImpact,
 } from '@oga/core'
-import { formatClubLabel } from '@oga/core'
+import { formatClubName, formatEnumLabel, formatMissLabel, resultQualityWord } from '@oga/core'
 import { useUnits } from '../../../hooks/useUnits'
 import { Insufficient } from './Section'
 
@@ -64,12 +64,9 @@ export function ScoringDistributionBar({
   )
 }
 
-const missLabel = (r: string) =>
-  r === 'ob' ? 'OB' : r.charAt(0).toUpperCase() + r.slice(1).replace(/_/g, ' ')
-
 export function MissTendencyList({ entries }: { entries: MissTendencyEntry[] }) {
   if (entries.length === 0)
-    return <Insufficient note="Need shot results logged to detect a tendency." />
+    return <Insufficient note="Log how your shots went and the miss that comes up most shows here." />
   return (
     <div style={{ borderTop: '1px solid #D9D2BF' }}>
       {entries.map((e, i) => (
@@ -90,7 +87,7 @@ export function MissTendencyList({ entries }: { entries: MissTendencyEntry[] }) 
               fontWeight: 500,
             }}
           >
-            {missLabel(e.result)}
+            {formatMissLabel(e.result)}
           </span>
           <div aria-hidden style={{ height: 8, background: '#EBE5D6' }}>
             <div
@@ -124,49 +121,47 @@ export function MissTendencyList({ entries }: { entries: MissTendencyEntry[] }) 
 
 export function CostlyLiesList({ entries }: { entries: CostlyLieEntry[] }) {
   if (entries.length === 0)
-    return <Insufficient note="Need at least 5 shots per lie type with results." />
+    return <Insufficient note="Five shots from a lie and it shows up here." />
   return (
     <div style={{ borderTop: '1px solid #D9D2BF' }}>
-      {entries.slice(0, 5).map((e) => (
-        <div
-          key={e.lie}
-          className="flex items-baseline justify-between"
-          style={{
-            borderBottom: '1px solid #D9D2BF',
-            padding: '14px 0',
-          }}
-        >
-          <span
-            className="font-serif text-caddie-ink"
-            style={{
-              fontSize: 17,
-              fontWeight: 500,
-              textTransform: 'capitalize',
-            }}
-          >
-            {e.lie.replace(/_/g, ' ')}
-          </span>
-          <span className="flex items-baseline" style={{ gap: 14 }}>
-            <span
-              className="tabular text-caddie-ink-mute"
-              style={{ fontSize: 12 }}
-            >
-              {e.shots} shots
-            </span>
-            <span
-              className="font-serif tabular"
-              style={{
-                fontSize: 22,
-                fontStyle: 'italic',
-                fontWeight: 500,
-                color: e.avgQuality < 0 ? '#A33A2A' : '#5C6356',
-              }}
-            >
-              {e.avgQuality.toFixed(2)}
-            </span>
-          </span>
-        </div>
+      {entries.slice(0, 5).map((e, i) => (
+        <QualityRow key={e.lie} label={formatEnumLabel(e.lie)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
       ))}
+    </div>
+  )
+}
+
+// A lie or slope row: how its shots tend to finish, as a word on a small
+// diverging bar (the result-quality average, -1 bad … 1 solid), never a bare
+// decimal that reads as strokes gained (#1639, as mobile).
+function QualityRow({ label, shots, quality, worst }: { label: string; shots: number; quality: number; worst: boolean }) {
+  const half = Math.min(1, Math.abs(quality)) * 50
+  const color = quality <= -0.15 ? '#A33A2A' : quality >= 0.15 ? '#1F3D2C' : '#5C6356'
+  return (
+    <div className="flex items-center justify-between" style={{ gap: 14, borderBottom: '1px solid #D9D2BF', padding: '12px 0' }}>
+      <span className="font-serif text-caddie-ink" style={{ fontSize: 17, fontWeight: 500 }}>{label}</span>
+      <span className="flex items-center" style={{ gap: 14 }}>
+        <span className="tabular text-caddie-ink-mute" style={{ fontSize: 12 }}>{shots} shots</span>
+        <span className="font-serif" style={{ fontSize: 18, fontStyle: 'italic', fontWeight: 500, color, minWidth: 104, textAlign: 'right' }}>
+          {resultQualityWord(quality, worst)}
+        </span>
+        <span aria-hidden style={{ position: 'relative', width: 56, height: 8, flexShrink: 0 }}>
+          <span style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, background: '#D9D2BF' }} />
+          <span style={{ position: 'absolute', left: '50%', top: -1, width: 1, height: 10, background: '#1C211C' }} />
+          {half > 0 && (
+            <span
+              style={{
+                position: 'absolute',
+                top: 1,
+                height: 7,
+                left: quality >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                background: quality >= 0 ? '#1F3D2C' : '#A33A2A',
+              }}
+            />
+          )}
+        </span>
+      </span>
     </div>
   )
 }
@@ -174,7 +169,7 @@ export function CostlyLiesList({ entries }: { entries: CostlyLieEntry[] }) {
 export function ClubAccuracyList({ entries }: { entries: ClubAccuracyEntry[] }) {
   if (entries.length === 0)
     return (
-      <Insufficient note="Need shots with start, aim, and end coords (≥3 per club)." />
+      <Insufficient note="Mark where three shots with a club start, aim and finish, and how far off line they go shows here." />
     )
   const top = entries.slice(0, 5)
   const bottom = entries.slice(-5).reverse()
@@ -225,7 +220,7 @@ function ClubRows({ entries }: { entries: ClubAccuracyEntry[] }) {
               fontWeight: 500,
             }}
           >
-            {formatClubLabel({ club_type: e.club }).replace(/^[a-z]{3,}/, (w) => w.charAt(0).toUpperCase() + w.slice(1))}
+            {formatClubName(e.club)}
           </span>
           <span className="flex items-baseline" style={{ gap: 14 }}>
             <span
@@ -254,7 +249,7 @@ function ClubRows({ entries }: { entries: ClubAccuracyEntry[] }) {
 export function SlopeImpactBlock({ impact }: { impact: SlopeImpact }) {
   if (impact.forward.length === 0 && impact.side.length === 0) {
     return (
-      <Insufficient note="Need shots logged with a forward or side slope (≥3 each) to score impact." />
+      <Insufficient note="Three shots from a slope and how they finish shows up here." />
     )
   }
   return (
@@ -284,45 +279,11 @@ function SlopeAxisBlock({
         {title}
       </div>
       {entries.length === 0 ? (
-        <Insufficient note={`Need ≥3 ${title.toLowerCase()}-slope shots.`} />
+        <Insufficient note={`Three shots from a ${title.toLowerCase()} slope and they show up here.`} />
       ) : (
         <div style={{ borderTop: '1px solid #D9D2BF' }}>
-          {entries.map((e) => (
-            <div
-              key={e.slope}
-              className="flex items-baseline justify-between"
-              style={{ borderBottom: '1px solid #D9D2BF', padding: '12px 0' }}
-            >
-              <span
-                className="font-serif text-caddie-ink"
-                style={{
-                  fontSize: 17,
-                  fontWeight: 500,
-                  textTransform: 'capitalize',
-                }}
-              >
-                {e.slope.replace('_', ' ')}
-              </span>
-              <span className="flex items-baseline" style={{ gap: 14 }}>
-                <span
-                  className="tabular text-caddie-ink-mute"
-                  style={{ fontSize: 12 }}
-                >
-                  {e.shots} shots
-                </span>
-                <span
-                  className="font-serif tabular"
-                  style={{
-                    fontSize: 22,
-                    fontStyle: 'italic',
-                    fontWeight: 500,
-                    color: e.avgQuality < 0 ? '#A33A2A' : '#5C6356',
-                  }}
-                >
-                  {e.avgQuality.toFixed(2)}
-                </span>
-              </span>
-            </div>
+          {entries.map((e, i) => (
+            <QualityRow key={e.slope} label={formatEnumLabel(e.slope)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
           ))}
         </div>
       )}

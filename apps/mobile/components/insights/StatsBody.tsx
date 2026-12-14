@@ -10,6 +10,10 @@ import {
   computeDetailedStats,
   DEFAULT_HANDICAP,
   formatClubLabel,
+  formatClubName,
+  formatEnumLabel,
+  formatMissLabel,
+  resultQualityWord,
   isPartialRound,
   wholeRoundWindow,
   roundHolesPlayed,
@@ -304,16 +308,18 @@ export function StatsBody() {
 
             {stats && (
               <Entrance index={5}>
-              <Section title="Patterns">
+              {/* Not 'Patterns': the switch above already has a Patterns side
+                  (#1639). Measurements of the player's game, never advice. */}
+              <Section title="Misses and lies">
                 <SubHead>Miss tendency</SubHead>
                 {stats.missTendency.length === 0 ? (
-                  <Insufficient note="Need shot results logged to detect a tendency." />
+                  <Insufficient note="Log how your shots went and the miss that comes up most shows here." />
                 ) : (
                   <View style={{ borderTopWidth: 1, borderColor: P.line }}>
                     {stats.missTendency.map((e) => (
                       <StatRow
                         key={e.result}
-                        label={e.result.replace(/_/g, ' ')}
+                        label={formatMissLabel(e.result)}
                         sub={`${e.count} shots`}
                         value={`${e.pct.toFixed(0)}%`}
                       />
@@ -323,24 +329,18 @@ export function StatsBody() {
 
                 <SubHead style={{ marginTop: 18 }}>Most costly lies</SubHead>
                 {stats.costlyLies.length === 0 ? (
-                  <Insufficient note="Need ≥5 shots per lie type with results." />
+                  <Insufficient note="Five shots from a lie and it shows up here." />
                 ) : (
                   <View style={{ borderTopWidth: 1, borderColor: P.line }}>
-                    {stats.costlyLies.slice(0, 5).map((e) => (
-                      <StatRow
-                        key={e.lie}
-                        label={e.lie.replace(/_/g, ' ')}
-                        sub={`${e.shots} shots`}
-                        value={e.avgQuality.toFixed(2)}
-                        valueColor={e.avgQuality < 0 ? P.neg : P.inkDim}
-                      />
+                    {stats.costlyLies.slice(0, 5).map((e, i) => (
+                      <QualityRow key={e.lie} label={formatEnumLabel(e.lie)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
                     ))}
                   </View>
                 )}
 
                 <SubHead style={{ marginTop: 18 }}>Club accuracy</SubHead>
                 {stats.clubAccuracy.length === 0 ? (
-                  <Insufficient note="Need shots with start, aim, and end coords (≥3 per club)." />
+                  <Insufficient note="Mark where three shots with a club start, aim and finish, and how far off line they go shows here." />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 14 }}>
                     <View style={{ flex: 1 }}>
@@ -349,7 +349,7 @@ export function StatsBody() {
                         {stats.clubAccuracy.slice(0, 5).map((e) => (
                           <StatRow
                             key={e.club}
-                            label={e.club.toUpperCase()}
+                            label={formatClubName(e.club)}
                             sub={`${e.shots} shots`}
                             value={toDisplay(e.avgLateralYards, 1)}
                           />
@@ -363,7 +363,7 @@ export function StatsBody() {
                           {[...stats.clubAccuracy].reverse().slice(0, 5).map((e) => (
                             <StatRow
                               key={e.club}
-                              label={e.club.toUpperCase()}
+                              label={formatClubName(e.club)}
                               sub={`${e.shots} shots`}
                               value={toDisplay(e.avgLateralYards, 1)}
                             />
@@ -376,21 +376,15 @@ export function StatsBody() {
 
                 <SubHead style={{ marginTop: 18 }}>Slope impact</SubHead>
                 {stats.slopeImpact.forward.length === 0 && stats.slopeImpact.side.length === 0 ? (
-                  <Insufficient note="Need shots with slope logged (≥3 per type)." />
+                  <Insufficient note="Three shots from a slope and how they finish shows up here." />
                 ) : (
-                  <View style={{ flexDirection: 'row', gap: 14 }}>
+                  <View style={{ gap: 14 }}>
                     {stats.slopeImpact.forward.length > 0 && (
                       <View style={{ flex: 1 }}>
                         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 8 }]}>Forward</Text>
                         <View style={{ borderTopWidth: 1, borderColor: P.line }}>
-                          {stats.slopeImpact.forward.map((e) => (
-                            <StatRow
-                              key={e.slope}
-                              label={e.slope.replace(/_/g, ' ')}
-                              sub={`${e.shots} shots`}
-                              value={e.avgQuality.toFixed(2)}
-                              valueColor={e.avgQuality < 0 ? P.neg : P.inkDim}
-                            />
+                          {stats.slopeImpact.forward.map((e, i) => (
+                            <QualityRow key={e.slope} label={formatEnumLabel(e.slope)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
                           ))}
                         </View>
                       </View>
@@ -399,14 +393,8 @@ export function StatsBody() {
                       <View style={{ flex: 1 }}>
                         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 8 }]}>Side</Text>
                         <View style={{ borderTopWidth: 1, borderColor: P.line }}>
-                          {stats.slopeImpact.side.map((e) => (
-                            <StatRow
-                              key={e.slope}
-                              label={e.slope.replace(/_/g, ' ')}
-                              sub={`${e.shots} shots`}
-                              value={e.avgQuality.toFixed(2)}
-                              valueColor={e.avgQuality < 0 ? P.neg : P.inkDim}
-                            />
+                          {stats.slopeImpact.side.map((e, i) => (
+                            <QualityRow key={e.slope} label={formatEnumLabel(e.slope)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
                           ))}
                         </View>
                       </View>
@@ -416,7 +404,7 @@ export function StatsBody() {
 
                 <SubHead style={{ marginTop: 18 }}>Recovery from rough</SubHead>
                 {stats.recovery.totalRoughShots === 0 ? (
-                  <Insufficient note="Need rough shots logged to compute recovery rate." />
+                  <Insufficient note="Play a shot from the rough and how often you recover shows here." />
                 ) : (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
                     <StatTile style={TILE} label="Recovery rate" value={fmtPct(stats.recovery.recoveryPct)} />
@@ -551,12 +539,10 @@ function StatRow({
   label,
   sub,
   value,
-  valueColor = P.ink,
 }: {
   label: string
   sub: string
   value: string
-  valueColor?: string
 }) {
   return (
     <View
@@ -577,7 +563,6 @@ function StatRow({
         style={[TYPE.body, {
           color: P.ink,
           fontSize: 15,
-          textTransform: 'capitalize',
           flex: 1,
         }]}
       >
@@ -588,12 +573,51 @@ function StatRow({
         <Text
           maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.serif, {
-            color: valueColor,
+            color: P.ink,
             fontSize: 20,
           }]}
         >
           {value}
         </Text>
+      </View>
+    </View>
+  )
+}
+
+// A lie or slope row: how its shots tend to finish, as a word on a small
+// diverging bar (the result-quality average, -1 bad … 1 solid), never a bare
+// decimal that reads as strokes gained (#1639).
+function QualityRow({ label, shots, quality, worst }: { label: string; shots: number; quality: number; worst: boolean }) {
+  const half = Math.min(1, Math.abs(quality)) * 50
+  const color = quality <= -0.15 ? P.neg : quality >= 0.15 ? P.forest : P.inkDim
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${shots} shots, ${resultQualityWord(quality, worst)}`}
+      style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: P.line, paddingVertical: 10, gap: 10 }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.ink, fontSize: 15 }]}>{label}</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>{shots} shots</Text>
+      </View>
+      <View style={{ width: 112, alignItems: 'flex-end' }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color, fontSize: 16 }]}>{resultQualityWord(quality, worst)}</Text>
+        <View style={{ width: 56, height: 8, marginTop: 4 }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, backgroundColor: P.line }} />
+          <View style={{ position: 'absolute', left: '50%', top: -1, width: 1, height: 10, backgroundColor: P.ink }} />
+          {half > 0 && (
+            <View
+              style={{
+                position: 'absolute',
+                top: 1,
+                height: 7,
+                left: quality >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                backgroundColor: quality >= 0 ? P.forest : P.neg,
+              }}
+            />
+          )}
+        </View>
       </View>
     </View>
   )
