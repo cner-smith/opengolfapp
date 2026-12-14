@@ -103,7 +103,7 @@ export function courseResultLine(
     distance = `${n < 10 ? n.toFixed(1) : Math.round(n)} ${unit === 'meters' ? 'km' : 'mi'}`
   }
   const place = [c.city, c.state].filter((s) => !!s).join(', ')
-  const holes = c.hole_count ? c.hole_count : 0
+  const holes = c.hole_count ?? 0
   const detail = place
     ? [place, holes ? `${holes} holes` : 'No hole map'].join(' · ')
     : holes ? `Holes mapped: ${holes}` : 'No hole map'

@@ -84,13 +84,19 @@ export function NearYou({
 }) {
   const [rows, setRows] = useState<CourseRow[]>([])
   const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
+    setRows([])
+    setFailed(false)
     if (!near) return
     const ctrl = new AbortController()
-    coursesAround(supabase, near, ctrl.signal).then(({ data }) => {
-      if (ctrl.signal.aborted) return
-      setRows(nearestCourses((data ?? []) as unknown as CourseRow[], near, 3))
-    })
+    coursesAround(supabase, near, ctrl.signal)
+      .then((data) => {
+        if (!ctrl.signal.aborted) setRows(nearestCourses(data as unknown as CourseRow[], near, 3))
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setFailed(true)
+      })
     return () => ctrl.abort()
     // `near` is read through nearKey: only a ~1 km move refetches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -100,6 +106,13 @@ export function NearYou({
     return (
       <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...TYPE.body, color: P.inkDim, fontSize: 13, paddingVertical: 6 }}>
         Type a course name, or allow location to see courses near you.
+      </Text>
+    )
+  }
+  if (failed) {
+    return (
+      <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...TYPE.body, color: P.inkDim, fontSize: 13, paddingVertical: 6 }}>
+        Couldn’t load courses near you. Type a course name instead.
       </Text>
     )
   }

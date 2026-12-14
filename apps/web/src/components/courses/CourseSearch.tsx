@@ -90,21 +90,24 @@ export function CourseSearch({
   // Courses that may be closed (#1508) list last, under every other result.
   const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
   const { unit } = useUnits()
-  const courseRow = (c: (typeof localResults)[number]) => (
+  const courseRow = (c: (typeof localResults)[number]) => {
+    // Always a second line, so same-named courses differ (#1656).
+    const line = courseResultLine(c, near, unit)
+    return (
     <SearchRow
       key={c.id}
       selected={selectedCourseId === c.id}
       title={c.name}
-      // Always a second line, so same-named courses differ (#1656).
-      distance={courseResultLine(c, near, unit).distance ?? undefined}
-      subtitle={courseResultLine(c, near, unit).detail}
+      distance={line.distance ?? undefined}
+      subtitle={line.detail}
       note={c.closed_reason ? MAY_BE_CLOSED : undefined}
       onClick={() => {
         onSelect(c.id, c.name)
         setQuery('')
       }}
     />
-  )
+    )
+  }
   const facilityResults = search.data?.facilities ?? []
   const hasResults =
     apiResults.length > 0 || localResults.length > 0 || facilityResults.length > 0
@@ -200,18 +203,21 @@ export function CourseSearch({
         <NearYou
           near={near}
           onPick={(c) => onSelect(c.id, c.name)}
-          row={(c, i) => (
-            <SearchRow
-              key={c.id}
-              className="nf-rise"
-              style={i === 0 ? { animationDelay: '0ms', borderTop: 'none' } : { animationDelay: `${i * 80}ms` }}
-              selected={selectedCourseId === c.id}
-              title={c.name}
-              distance={courseResultLine(c, near, unit).distance ?? undefined}
-              subtitle={courseResultLine(c, near, unit).detail}
-              onClick={() => onSelect(c.id, c.name)}
-            />
-          )}
+          row={(c, i) => {
+            const line = courseResultLine(c, near, unit)
+            return (
+              <SearchRow
+                key={c.id}
+                className="nf-rise"
+                style={i === 0 ? { animationDelay: '0ms', borderTop: 'none' } : { animationDelay: `${i * 80}ms` }}
+                selected={selectedCourseId === c.id}
+                title={c.name}
+                distance={line.distance ?? undefined}
+                subtitle={line.detail}
+                onClick={() => onSelect(c.id, c.name)}
+              />
+            )
+          }}
         />
       )}
 
@@ -412,12 +418,19 @@ function NearYou({
 }) {
   const [rows, setRows] = useState<CourseRow[]>([])
   const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
+  const [failed, setFailed] = useState<unknown>(null)
   useEffect(() => {
+    setRows([])
+    setFailed(null)
     if (!near) return
     const ctrl = new AbortController()
-    coursesAround(supabase, near, ctrl.signal).then(({ data }) => {
-      if (!ctrl.signal.aborted) setRows(nearestCourses((data ?? []) as unknown as CourseRow[], near, 3))
-    })
+    coursesAround(supabase, near, ctrl.signal)
+      .then((data) => {
+        if (!ctrl.signal.aborted) setRows(nearestCourses(data as unknown as CourseRow[], near, 3))
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) setFailed(e)
+      })
     return () => ctrl.abort()
     // `near` is read through nearKey: only a ~1 km move refetches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -426,6 +439,13 @@ function NearYou({
     return (
       <p className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
         Type a course name, or allow location to see courses near you.
+      </p>
+    )
+  }
+  if (failed) {
+    return (
+      <p className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
+        Couldn’t load courses near you: {toUserMessage(failed)}
       </p>
     )
   }
