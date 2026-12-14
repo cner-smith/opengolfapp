@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   LEARN_SECTIONS,
@@ -8,7 +8,8 @@ import {
   type LearnSection,
 } from '@oga/core'
 import { AppBar } from '../../../components/ui/AppBar'
-import { KICKER } from '../../../components/learn/primitives'
+import { KICKER, NudgeArrow, usePressNudge } from '../../../components/learn/primitives'
+import { PressableTouch } from '../../../components/ui/PressableTouch'
 import { PaperSurface } from '../../../components/paper/Paper'
 import { SectionHead } from '../../../components/paper/Section'
 import { TYPE } from '../../../lib/typography'
@@ -83,10 +84,14 @@ function ArticleRow({
   const isDraft = article.status === 'draft'
   const reading = readingTimeMinutes(article)
   const titleColor = isSoon ? P.inkDim : P.ink
+  const nudge = usePressNudge()
 
   return (
-    <Pressable
+    <PressableTouch
+      accessibilityRole="link"
+      accessibilityLabel={`${article.title}${isSoon ? ', coming soon' : reading != null ? `, ${reading} minute read` : ''}`}
       onPress={() => (isSoon ? null : onSelect(article))}
+      {...(isSoon ? null : nudge.handlers)}
       disabled={isSoon}
       style={{
         borderTopWidth: 1,
@@ -110,7 +115,7 @@ function ArticleRow({
             style={[TYPE.serif, {
               color: titleColor,
               fontSize: 17,
-            }]}
+            }, nudge.underline]}
           >
             {article.title}
           </Text>
@@ -145,16 +150,11 @@ function ArticleRow({
                 {reading} min
               </Text>
             )}
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              style={[TYPE.serif, { color: P.inkDim, fontSize: 18 }]}
-            >
-              →
-            </Text>
+            <NudgeArrow style={nudge.arrow} />
           </>
         )}
       </View>
-    </Pressable>
+    </PressableTouch>
   )
 }
 

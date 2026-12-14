@@ -16,8 +16,10 @@
  * Fonts come from the single mobile type source (lib/typography FONT); never
  * hardcode a family string here.
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Linking, Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { haptic } from '../../lib/haptics'
 import type { TextStyle, ViewStyle } from 'react-native'
 import { FONT } from '../../lib/typography'
 import { PaperTile } from '../paper/Section'
@@ -393,5 +395,35 @@ export function ArticleFooter({ children }: { children: ReactNode }) {
     >
       {children}
     </Text>
+  )
+}
+
+/** A Learn link row's press: on press-in the title takes a 1 px ink underline
+ *  and the '→' nudges 3 dp right (120 ms, ease-out), with a tick; release and
+ *  the push follows. Reduce Motion: the underline only. Spread `handlers` on
+ *  the PressableTouch, `underline` on the title, `arrow` on the arrow. */
+export function usePressNudge() {
+  const reduce = useReducedMotion()
+  const [pressed, setPressed] = useState(false)
+  const x = useSharedValue(0)
+  const go = (on: boolean) => {
+    setPressed(on)
+    if (on) haptic('tick')
+    if (!reduce) x.value = withTiming(on ? 3 : 0, { duration: 120, easing: Easing.out(Easing.cubic) })
+  }
+  const arrow = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
+  return {
+    handlers: { onPressIn: () => go(true), onPressOut: () => go(false) },
+    underline: pressed ? ({ textDecorationLine: 'underline', textDecorationColor: C.ink } as const) : null,
+    arrow,
+  }
+}
+
+/** The serif '→' a Learn link row ends on, nudged by usePressNudge. */
+export function NudgeArrow({ style }: { style: ReturnType<typeof usePressNudge>['arrow'] }) {
+  return (
+    <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[{ color: C.inkDim, fontFamily: FONT.serifItalic, fontSize: 18 }, style]}>
+      →
+    </Animated.Text>
   )
 }
