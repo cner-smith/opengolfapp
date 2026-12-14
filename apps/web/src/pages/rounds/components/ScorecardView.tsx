@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Database } from '@oga/supabase'
-import { formatToPar, scoredTotals, type ResolvedHole } from '@oga/core'
+import { cardWriteUp, formatToPar, scoredTotals, type ResolvedHole } from '@oga/core'
 import { CARD_COLS, HoleScoreCard } from '../../../components/rounds/HoleScoreCard'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -35,6 +35,29 @@ export function ScorecardView({
     (h) => !h.yards && h.tee_lat == null,
   )
   const [hintDismissed, setHintDismissed] = useState(false)
+  // The first view of the card this session pencils its marks in, hole by
+  // hole, birdies and better last (#1722); later views show them finished.
+  const writtenKey = `card-${roundId}`
+  const [writeUp] = useState(() => {
+    try {
+      if (sessionStorage.getItem(writtenKey) === '1') return null
+    } catch {
+      return null
+    }
+    return cardWriteUp(
+      holes.flatMap((h) => {
+        const score = scoresByHoleId.get(h.id)?.score ?? 0
+        return score > 0 ? [{ number: h.number, toPar: score - (resolvedHoleByNumber.get(h.number)?.par ?? h.par) }] : []
+      }),
+    )
+  })
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(writtenKey, '1')
+    } catch {
+      /* private mode: written up again next time */
+    }
+  }, [writtenKey])
 
   // Per-nine totals for the title's right side, as on the phone's card.
   const nine = (lo: number, hi: number) => {
@@ -141,6 +164,7 @@ export function ScorecardView({
               resolvedPar={resolved?.par ?? hs?.par ?? h.par}
               resolvedYards={resolved?.yards ?? null}
               ensureRealHole={ensureRealHole}
+              writeUp={writeUpAt(writeUp, h.number)}
               onEditShots={(holeScoreId) =>
                 onEditShots({
                   holeScoreId,
@@ -159,3 +183,8 @@ export function ScorecardView({
   )
 }
 
+// A hole's slot in the write-up, after the page's first 300 ms.
+const writeUpAt = (plan: ReturnType<typeof cardWriteUp> | null, n: number) => {
+  const at = plan?.get(n)
+  return at ? { delay: 300 + at.delay, pace: at.pace } : null
+}

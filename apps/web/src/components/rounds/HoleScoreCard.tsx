@@ -3,7 +3,7 @@ import type { Database } from '@oga/supabase'
 import { useUpsertHoleScore } from '../../hooks/useHoleScores'
 import { useUnits } from '../../hooks/useUnits'
 import { toUserMessage } from '../../lib/errors'
-import { GolfMark, GRAPHITE, PencilDash, PencilTick } from '../../pages/rounds/components/PencilMarks'
+import { DrawnGolfMark, GRAPHITE, PencilDash, PencilTick } from '../../pages/rounds/components/PencilMarks'
 import '../../pages/rounds/rounds.css'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -32,6 +32,9 @@ interface HoleScoreCardProps {
    *  the hole_scores upsert (FK requirement). No-op for real holes. */
   ensureRealHole: (hole: HoleRow) => Promise<string>
   onEditShots: (holeScoreId: string) => void
+  /** The card's write-up on its first view this session (#1722): when this
+   *  hole's mark is pencilled in. Null: it is simply there. */
+  writeUp: { delay: number; pace: number } | null
 }
 
 
@@ -76,6 +79,7 @@ export function HoleScoreCard({
   resolvedYards,
   ensureRealHole,
   onEditShots,
+  writeUp,
 }: HoleScoreCardProps) {
   const upsert = useUpsertHoleScore(roundId)
   const { toDisplay } = useUnits()
@@ -190,6 +194,11 @@ export function HoleScoreCard({
 
   const isPar3 = effectivePar === 3
   const typed = score ? Number(score) : 0
+  // A score committed here redraws its mark, as on the phone (#1722); typing
+  // ends the write-up for this hole.
+  const [drawn, setDrawn] = useState<number | null>(null)
+  const [edited, setEdited] = useState(false)
+  const draw = drawn === typed ? { delay: 330, pace: 1 } : edited ? null : writeUp
 
   // The figures are pencilled in (Kalam graphite), as on the phone's card;
   // no input boxes at rest, a 1px underline while focused.
@@ -253,17 +262,21 @@ export function HoleScoreCard({
         </button>
 
         <div className="relative flex items-center justify-center" style={{ height: 52 }}>
-          {typed > 0 && <GolfMark toPar={typed - effectivePar} seed={hole.number} />}
+          {typed > 0 && <DrawnGolfMark key={typed} toPar={typed - effectivePar} seed={hole.number} draw={draw} />}
           <input
             type="text"
             inputMode="numeric"
             placeholder="—"
             aria-label={`Hole ${hole.number} score`}
             value={score}
-            onChange={(e) => setScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+            onChange={(e) => {
+              setEdited(true)
+              setScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))
+            }}
             onFocus={(e) => e.currentTarget.select()}
             onBlur={() => {
               const n = score ? Number(score) : null
+              if (n && n !== holeScore?.score) setDrawn(n)
               if (n) void persist({ score: n })
             }}
             className={PENCIL_INPUT}

@@ -101,3 +101,51 @@ export function PencilDash({ seed }: { seed: number }) {
     </svg>
   )
 }
+
+// GolfMark drawn by hand (#1722), as mobile's GolfMark draws a fresh score:
+// nothing until `draw.delay` ms, then the stroke over the marks' own timing,
+// `draw.pace` times slower. No `draw`: the finished mark. Reduced motion: the
+// finished mark with a 120 ms fade.
+export function DrawnGolfMark({ toPar, seed, draw }: { toPar: number; seed: number; draw: { delay: number; pace: number } | null }) {
+  const marks = useMemo(() => marksFor(toPar, seed), [toPar, seed])
+  const [reduce] = useState(reducedMotion)
+  const [t, setT] = useState(() => (draw && !reduce ? 0 : 1e9))
+  const delay = draw?.delay
+  const pace = draw?.pace ?? 1
+  useEffect(() => {
+    if (delay == null || reduce) return
+    const dur = marksDuration(marks)
+    let raf = 0
+    let t0 = 0
+    const step = (now: number) => {
+      if (!t0) t0 = now + delay
+      const e = (now - t0) / pace
+      setT(e >= dur ? 1e9 : Math.max(0, e))
+      if (e < dur) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [marks, delay, pace, reduce])
+  const d = useMemo(() => marksPath(marks, t), [marks, t])
+  if (!marks.length) return null
+  const v = BOX / SCALE
+  return (
+    <svg
+      aria-hidden
+      width={BOX}
+      height={BOX}
+      viewBox={`${-v / 2} ${-v / 2} ${v} ${v}`}
+      style={{
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        marginLeft: -BOX / 2,
+        marginTop: -BOX / 2 - 3,
+        pointerEvents: 'none',
+        animation: draw && reduce ? 'rounds-dot 120ms ease-out both' : undefined,
+      }}
+    >
+      {d ? <path d={d} fill={GRAPHITE} opacity={0.9} /> : null}
+    </svg>
+  )
+}
