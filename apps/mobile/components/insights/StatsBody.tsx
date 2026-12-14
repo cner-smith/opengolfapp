@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import Svg, { Circle, Line as SvgLine, Polyline, Text as SvgText } from 'react-native-svg'
 import {
   clubDistanceStats,
@@ -82,48 +83,57 @@ export function StatsBody({ n }: { n: number }) {
   // jumped (#1197). Cached like the rounds so a warm open stays instant.
   const [handicap, setHandicap] = useState(() => getCached<number | null>('stats:handicap'))
 
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    getProfile(supabase, user.id).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        // eslint-disable-next-line no-console
-        console.error('[stats/getProfile]', error.message)
+  // Insights is a tab, so it stays mounted: refetch on every focus, not on
+  // mount, or a round saved meanwhile never reaches the numbers (#1800).
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      getProfile(supabase, user.id).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          // eslint-disable-next-line no-console
+          console.error('[stats/getProfile]', error.message)
+        }
+        const h = (data as { handicap_index?: number | null } | null)?.handicap_index ?? null
+        // A failed revisit keeps the known handicap; only a first load falls back.
+        setHandicap((cur) => (error && cur !== undefined ? cur : h))
+        if (!error) setCached('stats:handicap', h)
+      })
+      return () => {
+        active = false
       }
-      const h = (data as { handicap_index?: number | null } | null)?.handicap_index ?? null
-      setHandicap(h)
-      if (!error) setCached('stats:handicap', h)
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
+    }, [user?.id]),
+  )
   const { width: screenWidth } = useWindowDimensions()
   const { unit, toDisplay } = useUnits()
 
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    // Spinner only on a cold cache — a cached render revalidates silently.
-    if (getCached<DetailedRound[]>('stats:rounds') == null) setLoading(true)
-    // 2× buffer so L20 can still reach 20 whole rounds past any partials;
-    // a user with >20 partials in their last 40 gets a shorter L20.
-    getRoundsWithDetails(supabase, user.id, 40).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        // eslint-disable-next-line no-console
-        console.error('[stats/getRoundsWithDetails]', error.message)
+  // Skeleton only until the first answer: a revisit revalidates behind the
+  // numbers already shown, even after a finished round cleared the screen
+  // cache (#1800). A failed fetch keeps what's on screen.
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      // 2× buffer so L20 can still reach 20 whole rounds past any partials;
+      // a user with >20 partials in their last 40 gets a shorter L20.
+      getRoundsWithDetails(supabase, user.id, 40).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          // eslint-disable-next-line no-console
+          console.error('[stats/getRoundsWithDetails]', error.message)
+        } else {
+          const rows = (data as unknown as DetailedRound[] | null) ?? []
+          setAllRounds(rows)
+          setCached('stats:rounds', rows)
+        }
+        setLoading(false)
+      })
+      return () => {
+        active = false
       }
-      const rows = (data as unknown as DetailedRound[] | null) ?? []
-      setAllRounds(rows)
-      if (!error) setCached('stats:rounds', rows)
-      setLoading(false)
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
+    }, [user?.id]),
+  )
 
   // The visible window runs back to the n-th most recent WHOLE round (#932).
   // Round-level numbers (SG cards, trend, headline) read only the whole
