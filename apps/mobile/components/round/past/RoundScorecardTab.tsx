@@ -107,8 +107,11 @@ export function RoundScorecardTab({
   // old values to the new (#1703). Reduce Motion: a jump.
   const reduce = useReducedMotion()
   const scroll = useRef<ScrollView>(null)
+  const scrolledFor = useRef(sgUpdatedAt)
   useEffect(() => {
-    if (sgUpdatedAt) scroll.current?.scrollTo({ y: 0, animated: !reduce })
+    if (sgUpdatedAt === scrolledFor.current) return
+    scrolledFor.current = sgUpdatedAt
+    scroll.current?.scrollTo({ y: 0, animated: !reduce })
   }, [sgUpdatedAt, reduce])
   const sgTotal = useCountUp(round.sg_total, { duration: 420, onceKey: `round-${round.id}-sg_total` })
   // The end of a round, once (#1655, #1705): the card is signed for, and its
@@ -309,8 +312,11 @@ export function UpdateSGKey({
   onPress: () => void
 }) {
   const [done, setDone] = useState(false)
+  // Only an update made while this key is up: a tab switch remounts it.
+  const shown = useRef(updatedAt)
   useEffect(() => {
-    if (!updatedAt) return
+    if (updatedAt === shown.current) return
+    shown.current = updatedAt
     haptic('success')
     setDone(true)
     const t = setTimeout(() => setDone(false), 1200)
