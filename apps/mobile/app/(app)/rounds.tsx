@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import { AccessibilityInfo, DeviceEventEmitter, FlatList, Text, View } from 'react-native'
+import { AccessibilityInfo, DeviceEventEmitter, SectionList, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { bestRound, isStaleEmptyRound } from '@oga/core'
+import { bestRound, isStaleEmptyRound, roundsByMonth, type RoundMonth } from '@oga/core'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { logReadError } from '../../lib/offlineCache'
@@ -95,8 +95,13 @@ export default function RoundsList() {
   // The best whole round of the newest 20 carries its pencil ring (#1723).
   const best = useMemo(() => bestRound(rounds, 20), [rounds])
 
+  // A scorebook breaks by month (#1633): each month heads its rounds with its
+  // count and average, and the heading sticks while its rounds scroll by.
+  const months = useMemo(() => roundsByMonth(rounds), [rounds])
+  const firstMonth = months[0]?.key
+
   const renderRound = useCallback(
-    ({ item: r, index }: { item: ListedRound; index: number }) => {
+    ({ item: r, index, section }: { item: ListedRound; index: number; section: RoundMonth<ListedRound> }) => {
       const row = (
         <RoundRow
           round={r}
@@ -105,20 +110,22 @@ export default function RoundsList() {
         />
       )
       // Stagger only the first screenful; rows further down mount as they scroll in.
-      return index < 8 ? <Entrance index={index}>{row}</Entrance> : row
+      return section.key === firstMonth && index < 8 ? <Entrance index={index}>{row}</Entrance> : row
     },
-    [best],
+    [best, firstMonth],
   )
 
   return (
     <PaperSurface style={{ flex: 1 }}>
       <AppBar title="All rounds" />
-      {/* FlatList, not a ScrollView: the list holds up to 500 rounds, each a
-          Swipeable, and only the rows on screen should mount. */}
-      <FlatList
-        data={rounds}
+      {/* A virtualised list, not a ScrollView: it holds up to 500 rounds, each
+          a Swipeable, and only the rows on screen should mount. */}
+      <SectionList
+        sections={months}
         keyExtractor={(r) => r.id}
         renderItem={renderRound}
+        renderSectionHeader={({ section }) => <MonthHead month={section} />}
+        stickySectionHeadersEnabled
         initialNumToRender={12}
         windowSize={7}
         contentContainerStyle={{
@@ -126,9 +133,6 @@ export default function RoundsList() {
           paddingTop: 12,
           paddingBottom: 28,
         }}
-        ListHeaderComponent={
-          rounds.length > 0 ? <View style={{ borderTopWidth: 1, borderColor: P.ink }} /> : null
-        }
         ListEmptyComponent={
           !loaded ? null : (
           <Entrance index={0}>
@@ -175,5 +179,36 @@ export default function RoundsList() {
         onCancel={() => setPendingDelete(null)}
       />
     </PaperSurface>
+  )
+}
+
+// A month's heading: Fraunces italic 15 on an ink hairline, its count and
+// average right; opaque paper, as it sticks over the rows.
+function MonthHead({ month }: { month: RoundMonth<ListedRound> }) {
+  const meta = `${month.count} round${month.count === 1 ? '' : 's'}${month.average != null ? ` · ${month.average.toFixed(1)}` : ''}`
+  return (
+    <View
+      accessibilityRole="header"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        justifyContent: 'space-between',
+        backgroundColor: P.chrome,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
+        borderTopColor: P.ink,
+        borderBottomColor: P.line,
+        paddingTop: 10,
+        paddingBottom: 6,
+        paddingHorizontal: 4,
+      }}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 15 }]}>
+        {month.title}
+      </Text>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, fontVariant: ['tabular-nums'] }]}>
+        {meta}
+      </Text>
+    </View>
   )
 }
