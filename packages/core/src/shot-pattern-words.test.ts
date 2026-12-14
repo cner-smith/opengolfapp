@@ -10,6 +10,7 @@ import {
   filtersDoneWords,
   findingLine,
   latestLine,
+  missRows,
   puttMissHeadline,
   mostlyTeeShots,
   practiceCategory,
@@ -151,6 +152,28 @@ describe('latestLine', () => {
   it('under a yard apart: about the same', () => {
     // 2·12 = 24 vs 2·12.4 = 24.8: 0.8 yd apart.
     expect(latestLine(rva(12, 12.4), 20, 30, 'yards')).toBe('Your latest 20: two in three inside 24 yd wide, about the same as 25 over all 30.')
+  })
+})
+
+describe('missRows', () => {
+  const at = (along: number, across: number) => ({ distanceOffsetYards: along, lateralOffsetYards: across }) as DispersionPoint
+  it('one row per axis, the bigger side first with the other as its note', () => {
+    // 3 short, 1 long, 1 level; 1 left, 3 right, 1 on line.
+    const points = [at(-5, 4), at(-3, 2), at(-1, 0), at(4, -2), at(0, 6)]
+    expect(missRows(points)).toEqual([
+      { label: 'Finishes short', count: 3, note: '1 long' },
+      { label: 'Finishes right', count: 3, note: '1 left' },
+    ])
+  })
+  it('long and left when they lead; a tie reads short and right', () => {
+    expect(missRows([at(5, -3), at(6, -1), at(-2, 2)])).toEqual([
+      { label: 'Finishes long', count: 2, note: '1 short' },
+      { label: 'Finishes left', count: 2, note: '1 right' },
+    ])
+    expect(missRows([at(-1, -1), at(1, 1)])).toEqual([
+      { label: 'Finishes short', count: 1, note: '1 long' },
+      { label: 'Finishes right', count: 1, note: '1 left' },
+    ])
   })
 })
 

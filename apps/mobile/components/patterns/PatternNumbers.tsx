@@ -8,7 +8,7 @@ import {
   categoriesFor,
   distanceText as dist,
   distanceUnitAbbr as unitWord,
-  missTally,
+  missRows,
   shapeTally,
   tallyWords,
   wholeDistance as num,
@@ -190,8 +190,6 @@ export function PatternNumbers({
   const u = unitWord(unit)
   const pair = (a: number, b: number) => `${num(a, unit)} × ${num(b, unit)} ${u}`
   const finish = stats.avgAimDistance != null ? stats.avgAimDistance + stats.avgDistanceOffset : null
-  const misses = missTally(points)
-  const shortMore = misses.short >= misses.long
   const shape = shapeTally(points, leftHanded)
   const start = startLineTally(points, leftHanded)
   const [leftKey, rightKey] = leftHanded ? (['push', 'pull'] as const) : (['pull', 'push'] as const)
@@ -206,7 +204,7 @@ export function PatternNumbers({
   return (
     <View style={{ marginTop: 26 }}>
       <View style={{ flexDirection: 'row', gap: 12, marginBottom: 6 }}>
-        <Tile label="68% of shots" value={pair(stats.cone68.lateral * 2, stats.cone68.distance * 2)} note="wide × short to long" />
+        <Tile label="68% of shots" value={pair(stats.cone68.lateral * 2, stats.cone68.distance * 2)} note="wide × deep" />
         {finish != null ? (
           <Tile
             label="Finishes"
@@ -225,12 +223,10 @@ export function PatternNumbers({
         />
       )}
       <Row label="Shots" value={String(n)} note={shotsNote} />
-      <Row
-        label={shortMore ? 'Finishes short' : 'Finishes long'}
-        value={`${shortMore ? misses.short : misses.long} of ${n}`}
-        note={`${shortMore ? `${misses.long} long` : `${misses.short} short`}; ${misses.left} left, ${misses.right} right of the aim`}
-      />
-      <Row label="95% of shots" value={pair(stats.cone95.lateral * 2, stats.cone95.distance * 2)} note="Wide × deep. The dashed ring on From the tee." />
+      {missRows(points).map((r) => (
+        <Row key={r.label} label={r.label} value={`${r.count} of ${n}`} note={r.note} />
+      ))}
+      <Row label="95% of shots" value={pair(stats.cone95.lateral * 2, stats.cone95.distance * 2)} note="Wide × deep: nearly every shot." />
       <TallyRow label="Shape" tally={shape} words={tallyWords(shape, SHOT_SHAPE_LABELS, n)} by="shape" leftHanded={leftHanded} onColour={onColour} />
       <TallyRow label="Start line" tally={start} words={startWords} by="start" leftHanded={leftHanded} onColour={onColour} />
       <Matrix points={points} leftHanded={leftHanded} />

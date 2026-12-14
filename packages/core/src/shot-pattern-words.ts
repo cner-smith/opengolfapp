@@ -20,6 +20,7 @@ import {
   PUTT_BANDS,
   aimAdvice,
   missLean,
+  missTally,
   topPuttCorner,
   type AimRelativeDispersion,
   type DispersionPoint,
@@ -152,6 +153,17 @@ export function latestLine(rva: RecentVsAll, count: number, total: number, unit:
   const was = rva.all.cone68.lateral * 2
   const change = Math.abs(now - was) < 1 ? 'about the same as' : now < was ? 'down from' : 'up from'
   return `Your latest ${count}: two in three inside ${distanceText(now, unit)} wide, ${change} ${wholeDistance(was, unit)} over all ${total}.`
+}
+
+/** The miss tally as two rows, one per axis (#1645): the side most shots
+ *  finish on with its count, and the other side's count as the note.
+ *  "Finishes short 24 of 37 · 13 long", "Finishes right 31 of 37 · 6 left".
+ *  Shots level with the aim (or on line) count in neither side. */
+export function missRows(points: DispersionPoint[]): { label: string; count: number; note: string }[] {
+  const t = missTally(points)
+  const row = <K extends string>(a: number, ka: K, b: number, kb: K) =>
+    a >= b ? { label: `Finishes ${ka}`, count: a, note: `${b} ${kb}` } : { label: `Finishes ${kb}`, count: b, note: `${a} ${ka}` }
+  return [row(t.short, 'short', t.long, 'long'), row(t.right, 'right', t.left, 'left')]
 }
 
 /** The filter sheet's done key: "Show 13 shots", "Only 3 from the rough", "No shots from the rough". */

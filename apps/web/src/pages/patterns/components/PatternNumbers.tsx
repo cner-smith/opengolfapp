@@ -5,7 +5,7 @@ import {
   categoriesFor,
   distanceText as dist,
   distanceUnitAbbr as unitWord,
-  missTally,
+  missRows,
   recentPoints,
   shotParts,
   tallyWords,
@@ -56,8 +56,6 @@ export function PatternNumbers({
   const pair = (a: number, b: number) => `${num(a, unit)}\u00a0×\u00a0${num(b, unit)}\u00a0${u}`
   const nb = (s: string) => s.replace(/ /g, '\u00a0')
   const finish = stats.avgAimDistance != null ? stats.avgAimDistance + stats.avgDistanceOffset : null
-  const misses = missTally(points)
-  const shortMore = misses.short >= misses.long
   const shape = shapeTally(points, leftHanded)
   const start = startLineTally(points, leftHanded)
   const [leftKey, rightKey] = leftHanded ? (['push', 'pull'] as const) : (['pull', 'push'] as const)
@@ -91,12 +89,10 @@ export function PatternNumbers({
           />
         )}
         <StatRow label="Shots" value={String(n)} note={shotsNote} />
-        <StatRow
-          label={shortMore ? 'Finishes short' : 'Finishes long'}
-          value={nb(`${shortMore ? misses.short : misses.long} of ${n}`)}
-          note={`${shortMore ? `${misses.long} long` : `${misses.short} short`}; ${misses.left} left, ${misses.right} right of the aim`}
-        />
-        <StatRow label="95% of shots" value={pair(stats.cone95.lateral * 2, stats.cone95.distance * 2)} note="Wide × deep. The dashed ring on From the tee." />
+        {missRows(points).map((r) => (
+          <StatRow key={r.label} label={r.label} value={nb(`${r.count} of ${n}`)} note={r.note} />
+        ))}
+        <StatRow label="95% of shots" value={pair(stats.cone95.lateral * 2, stats.cone95.distance * 2)} note="Wide × deep: nearly every shot." />
         <TallyRow
           label="Shape"
           tally={shape}
