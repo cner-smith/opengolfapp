@@ -290,8 +290,8 @@ export function UpdateSGKey({
 }
 
 // Post-round nudge — mirrors the web RoundSummary's RoundNudge. Drill keys
-// link to the practice library: web sends its chips to /practice/drills;
-// mobile's equivalent route is /(app)/drills (shipped #511/#519).
+// open the practice library on the focus's category (#1718), as the web's
+// /practice/drills?category= does.
 function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] }) {
   const router = useRouter()
   return (
@@ -308,7 +308,7 @@ function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] }) 
               <Key
                 key={drill.id}
                 accessibilityLabel={`${drill.name}${drill.duration_min ? `, ${drill.duration_min} minutes` : ''}`}
-                onPress={() => router.push('/(app)/drills')}
+                onPress={() => router.push({ pathname: '/(app)/drills', params: { category: focus.category } } as never)}
                 faceStyle={{ minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', gap: 8 }}
               >
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 15, color: P.ink }]}>

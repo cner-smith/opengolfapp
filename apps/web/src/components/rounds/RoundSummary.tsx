@@ -286,11 +286,11 @@ function RoundNudge({ focus }: { focus: RoundFocus }) {
             next range session:
           </p>
           <div className="flex flex-col" style={{ gap: 12 }}>
-            {/* No per-drill detail route exists; keys link to the drill library. */}
+            {/* No per-drill detail route exists; keys open the library on the focus's category (#1718). */}
             {picks.map((drill) => (
               <Link
                 key={drill.id}
-                to="/practice/drills"
+                to={`/practice/drills?category=${focus.category}`}
                 className="key"
                 style={{ justifyContent: 'space-between', fontWeight: 400, fontSize: 15, padding: '0 14px' }}
               >
