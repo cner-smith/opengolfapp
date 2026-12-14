@@ -1,9 +1,10 @@
 import { Text, View } from 'react-native'
 import Animated, { useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { findLearnArticle } from '@oga/core'
+import { findLearnArticle, learnNeighbours, readingTimeMinutes, type LearnArticle } from '@oga/core'
 import { AppBar } from '../../../components/ui/AppBar'
-import { ArticleTop, BODY, C, KICKER, TITLE } from '../../../components/learn/primitives'
+import { ArticleTop, BODY, C, KICKER, NudgeArrow, TITLE, usePressNudge } from '../../../components/learn/primitives'
+import { PressableTouch } from '../../../components/ui/PressableTouch'
 import { MOBILE_ARTICLES } from '../../../components/learn/articles'
 import { PaperSurface } from '../../../components/paper/Paper'
 import { PaperTile } from '../../../components/paper/Section'
@@ -57,10 +58,86 @@ export default function ArticleScreen() {
                 <LiveArticle id={found.article.id} />
               </ArticleTop.Provider>
             </View>
+            <NeighbourNav
+              id={found.article.id}
+              // In place, so Back still goes to Learn rather than through every guide read.
+              onOpen={(a) => router.replace({ pathname: '/(app)/learn/[article]', params: { article: a.id, from } })}
+              onBackToPlan={from === 'practice' ? () => router.navigate('/(app)/practice') : undefined}
+            />
           </>
         )}
       </Animated.ScrollView>
     </PaperSurface>
+  )
+}
+
+// The article's end leads on, as the web's does: the previous guide in a
+// small row, the next in a full one, both in reading order through the whole
+// book; and back to the plan when a plan's Read: link opened it.
+function NeighbourNav({
+  id,
+  onOpen,
+  onBackToPlan,
+}: {
+  id: string
+  onOpen: (article: LearnArticle) => void
+  onBackToPlan?: () => void
+}) {
+  const { prev, next } = learnNeighbours(id)
+  if (!prev && !next && !onBackToPlan) return null
+  return (
+    <View style={{ borderTopWidth: 1, borderColor: P.ink, marginTop: 28, paddingTop: 4 }}>
+      {onBackToPlan ? (
+        <PressableTouch accessibilityRole="link" onPress={onBackToPlan} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14 }]}>
+            ← Back to your plan
+          </Text>
+        </PressableTouch>
+      ) : null}
+      {prev ? <NeighbourRow label="Previous" article={prev} small onPress={() => onOpen(prev)} /> : null}
+      {next ? <NeighbourRow label="Next" article={next} onPress={() => onOpen(next)} /> : null}
+    </View>
+  )
+}
+
+function NeighbourRow({
+  label,
+  article,
+  small,
+  onPress,
+}: {
+  label: string
+  article: LearnArticle
+  small?: boolean
+  onPress: () => void
+}) {
+  const nudge = usePressNudge()
+  const minutes = readingTimeMinutes(article)
+  return (
+    <PressableTouch
+      accessibilityRole="link"
+      accessibilityLabel={`${label}: ${article.title}`}
+      onPress={onPress}
+      {...nudge.handlers}
+      style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingVertical: small ? 10 : 14, borderTopWidth: small ? 0 : 1, borderColor: P.line }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 3 }]}>
+          {label}
+        </Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: small ? 16 : 19, lineHeight: small ? 21 : 25 }, nudge.underline]}>
+          {article.title}
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+        {minutes != null ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
+            {minutes} min
+          </Text>
+        ) : null}
+        <NudgeArrow style={nudge.arrow} />
+      </View>
+    </PressableTouch>
   )
 }
 

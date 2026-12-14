@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  learnNeighbours,
   LEARN_SECTIONS,
   READABLE_LEARN_ARTICLES,
   findLearnArticle,
@@ -86,5 +87,22 @@ describe('READABLE_LEARN_ARTICLES', () => {
     expect(READABLE_LEARN_ARTICLES.length).toBeGreaterThan(0)
     expect(READABLE_LEARN_ARTICLES.some((a) => a.status === 'soon')).toBe(false)
     expect(READABLE_LEARN_ARTICLES).toHaveLength(all.filter((a) => a.status !== 'soon').length)
+  })
+})
+
+describe('learnNeighbours', () => {
+  const all = READABLE_LEARN_ARTICLES
+
+  it('runs through the whole book, across sections', () => {
+    const firstOfSecond = LEARN_SECTIONS[1]!.articles.find((a) => a.status !== 'soon')!
+    const lastOfFirst = LEARN_SECTIONS[0]!.articles.filter((a) => a.status !== 'soon').at(-1)!
+    expect(learnNeighbours(lastOfFirst.id).next?.id).toBe(firstOfSecond.id)
+    expect(learnNeighbours(firstOfSecond.id).prev?.id).toBe(lastOfFirst.id)
+  })
+
+  it('is null past either end and for an unknown guide', () => {
+    expect(learnNeighbours(all[0]!.id).prev).toBeNull()
+    expect(learnNeighbours(all.at(-1)!.id).next).toBeNull()
+    expect(learnNeighbours('no-such-guide')).toEqual({ prev: null, next: null })
   })
 })

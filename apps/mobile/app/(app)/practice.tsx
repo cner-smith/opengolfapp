@@ -525,7 +525,7 @@ function FocusAreas({ areas, summary }: { areas: StoredFocusArea[]; summary: Ret
               </>
             )}
             {a.article ? (
-              <Link href={{ pathname: '/(app)/learn/[article]', params: { article: a.article.slug } }} asChild>
+              <Link href={{ pathname: '/(app)/learn/[article]', params: { article: a.article.slug, from: 'practice' } }} asChild>
                 <PressableTouch accessibilityRole="link" hitSlop={6} style={{ marginTop: 6 }}>
                   <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: ACCENT, fontSize: 13 }]}>
                     Read: {a.article.title}

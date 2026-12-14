@@ -690,7 +690,7 @@ function FocusAreas({ areas, summary }: { areas: StoredFocusArea[]; summary: Ret
             )}
             {area.article ? (
               <Link
-                to={`/learn/${area.article.slug}`}
+                to={`/learn/${area.article.slug}?from=practice`}
                 className="text-caddie-ink underline underline-offset-4 hover:opacity-80"
                 style={{ display: 'inline-block', marginTop: 6, fontSize: 13 }}
               >
