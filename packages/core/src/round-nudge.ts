@@ -103,3 +103,46 @@ export function roundBestWorst(
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
 /** "two strokes", "one stroke", "12 strokes". */
 export const strokesInWords = (n: number) => `${WORDS[n] ?? n} stroke${n === 1 ? '' : 's'}`
+
+// The end of a round (#1655, #1705) is marked once: when the round finished in
+// the last ten minutes, the summary signs the card. completed_at is stamped
+// again by every Update strokes gained, so callers also keep it to once per
+// round per session.
+export function finishedRecently(completedAt: string | null | undefined, now: number, withinMs = 10 * 60_000): boolean {
+  if (!completedAt) return false
+  const t = Date.parse(completedAt)
+  return Number.isFinite(t) && now - t >= -60_000 && now - t <= withinMs
+}
+
+const andList = (ns: number[]) => (ns.length === 1 ? `${ns[0]}` : `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`)
+
+// One plain line under the sign-off, from data the round already has: the
+// player's best for this length, else the best here, else the round's best
+// holes (an ace, then an albatross, an eagle, birdies). A measurement, never
+// advice. `best` marks the personal best, which the page underlines.
+export function roundHighlight({
+  personal,
+  length,
+  holes,
+}: {
+  /** From personalBest over the player's rounds. */
+  personal: 'ever' | 'course' | null
+  /** Holes in the round, for "Your best 18 yet." */
+  length: number
+  holes: readonly HoleResult[]
+}): { text: string; best: boolean } | null {
+  if (personal === 'ever') return { text: `Your best ${length} yet.`, best: true }
+  if (personal === 'course') return { text: 'Best score here.', best: false }
+  const kinds: { name: string; plural: string; an: boolean; is: (h: HoleResult) => boolean }[] = [
+    { name: 'ace', plural: 'Aces', an: true, is: (h) => h.score === 1 },
+    { name: 'albatross', plural: 'Albatrosses', an: true, is: (h) => h.score > 1 && h.score - h.par <= -3 },
+    { name: 'eagle', plural: 'Eagles', an: true, is: (h) => h.score > 1 && h.score - h.par === -2 },
+    { name: 'birdie', plural: 'Birdies', an: false, is: (h) => h.score > 1 && h.score - h.par === -1 },
+  ]
+  for (const k of kinds) {
+    const ns = holes.filter((h) => h.score > 0 && k.is(h)).map((h) => h.number)
+    if (ns.length === 1) return { text: `${k.an ? 'An' : 'A'} ${k.name} on ${ns[0]}.`, best: false }
+    if (ns.length > 1) return { text: `${k.plural} on ${andList(ns)}.`, best: false }
+  }
+  return null
+}

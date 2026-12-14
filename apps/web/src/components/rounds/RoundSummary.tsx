@@ -1,13 +1,16 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   bestRound,
+  finishedRecently,
   formatHandicapIndex,
   formatSG,
   formatToPar,
+  personalBest,
   pickRoundFocus,
   roundBestWorst,
   roundFocusHeadline,
+  roundHighlight,
   scoredTotals,
   selectNudgeDrills,
   strokesInWords,
@@ -63,10 +66,13 @@ const seenThisSession = (key: string) => {
 export function RoundTotals({
   round,
   scored,
+  holeCount,
   handicap,
 }: {
   round: RoundRow
   scored: ScoredHole[]
+  /** Holes in the round, for "Your best 18 yet." */
+  holeCount: number
   handicap: number | null
 }) {
   const { score, par } = scoredTotals(scored)
@@ -81,6 +87,18 @@ export function RoundTotals({
   const { data: list } = useRounds(500)
   const bestOf = bestRound(list ?? [], 20)
   const max = Math.max(1, ...values.map((v) => Math.abs(v ?? 0)))
+  // The end of a round, once (#1705, as on the phone): its best fact.
+  const beat = useFinishBeat(round.id, round.completed_at)
+  const highlight = beat
+    ? roundHighlight({
+        personal:
+          scored.length === holeCount
+            ? personalBest(list ?? [], { id: round.id, courseId: round.course_id, score, length: holeCount })
+            : null,
+        length: holeCount,
+        holes: scored,
+      })
+    : null
 
   return (
     <section
@@ -142,6 +160,18 @@ export function RoundTotals({
             </div>
           </div>
         </div>
+        {highlight && (
+          <p className="round-sign-in font-serif italic text-caddie-ink" style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.3, marginTop: 16 }}>
+            <span className="relative inline-block">
+              {highlight.text}
+              {highlight.best && (
+                <svg aria-hidden className="absolute left-0" width="100%" height="8" viewBox="0 0 100 8" preserveAspectRatio="none" style={{ bottom: -7 }}>
+                  <path className="round-best-line" d="M1 4.6 Q30 2.6 60 3.4 T99 3" pathLength={1} fill="none" stroke="#353430" strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                </svg>
+              )}
+            </span>
+          </p>
+        )}
         {bestWorst && (
           <p className="font-serif text-caddie-ink" style={{ fontSize: 18, lineHeight: 1.5, marginTop: 18, maxWidth: 460 }}>
             <em style={{ fontWeight: 500 }}>Hole {bestWorst.best.number}</em> was your best ({formatToPar(bestWorst.best.toPar)});{' '}
@@ -178,6 +208,32 @@ export function RoundTotals({
       </div>
     </section>
   )
+}
+
+// The end of a round is marked once per round a session, as on the phone: on
+// the first view when it finished in the last ten minutes (or the link says
+// ?ended=1), or when it finishes while the page is open. Later Update strokes
+// gained restamp completed_at, so it was finished before.
+function useFinishBeat(id: string, completedAt: string | null): boolean {
+  const [params] = useSearchParams()
+  const key = `signed-${id}`
+  const [beat, setBeat] = useState(
+    () => !seenThisSession(key) && (params.get('ended') === '1' || finishedRecently(completedAt, Date.now())),
+  )
+  const was = useRef(completedAt)
+  useEffect(() => {
+    if (was.current == null && completedAt != null && !seenThisSession(key)) setBeat(true)
+    was.current = completedAt
+  }, [completedAt, key])
+  useEffect(() => {
+    if (!beat) return
+    try {
+      sessionStorage.setItem(key, '1')
+    } catch {
+      /* private mode */
+    }
+  }, [beat, key])
+  return beat
 }
 
 // Diverging SG bar (DESIGN.md): a hairline track with a centre tick, forest

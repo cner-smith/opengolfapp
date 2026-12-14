@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
-import { ScrollView, Text, TextInput, View } from 'react-native'
+import { ScrollView, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
+  cardWriteUp,
+  finishedRecently,
   formatHandicapIndex,
   formatSG,
   formatToPar,
   inferHoleStats,
+  personalBest,
   roundBestWorst,
   roundFocusHeadline,
+  roundHighlight,
+  pencilLine,
   scoredTotals,
   strokesInWords,
   type HoleResult,
@@ -26,6 +31,8 @@ import { Icon } from '../../paper/icons'
 import { FONT_CAP, P } from '../../paper/tokens'
 import { CoachTarget } from '../../help/CoachMarks'
 import { useCountUp } from '../../../hooks/useCountUp'
+import { getCached } from '../../../lib/screenCache'
+import { PencilDraw } from '../../paper/PencilDraw'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -100,9 +107,39 @@ export function RoundScorecardTab({
     if (sgUpdatedAt) scroll.current?.scrollTo({ y: 0, animated: !reduce })
   }, [sgUpdatedAt, reduce])
   const sgTotal = useCountUp(round.sg_total, { duration: 420, onceKey: `round-${round.id}-sg_total` })
+  // The end of a round, once (#1705): its best fact under the hero.
+  const beat = useFinishBeat(round.id, round.completed_at)
+  const highlight = beat
+    ? roundHighlight({
+        personal:
+          totals.holesPlayed === holes.length
+            ? personalBest(getCached<Parameters<typeof personalBest>[0]>('roundsList') ?? getCached('home:rounds') ?? [], {
+                id: round.id,
+                courseId: round.course_id,
+                score: totals.score,
+                length: holes.length,
+              })
+            : null,
+        length: holes.length,
+        holes: scored,
+      })
+    : null
+  // The card writes itself up when it scrolls into view (#1705).
+  const [viewH, setViewH] = useState(0)
+  const [cardY, setCardY] = useState<number | null>(null)
+  const [cardSeen, setCardSeen] = useState(false)
+  const seeCard = (y: number, h = viewH) => {
+    if (!cardSeen && cardY != null && h > 0 && y + h - 60 > cardY) setCardSeen(true)
+  }
+  useEffect(() => seeCard(0), [cardY, viewH]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 40 + insets.bottom }}>
+    <ScrollView
+      ref={scroll}
+      onLayout={(e) => setViewH(e.nativeEvent.layout.height)}
+      onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => seeCard(e.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={64}
+      contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 40 + insets.bottom }}>
       {/* Totals: the score at hero size, to-par beside it, SG on the right. */}
       <CoachTarget id="past.totals">
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginBottom: 18 }}>
@@ -137,6 +174,8 @@ export function RoundScorecardTab({
         </View>
       </View>
 
+      {highlight && <Highlight text={highlight.text} underline={highlight.best} />}
+
       {/* The web's best / worst line, from the same core pick (#1701). */}
       {bestWorst && (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { fontSize: 17, lineHeight: 25, color: P.ink, marginBottom: 18 }]}>
@@ -159,6 +198,9 @@ export function RoundScorecardTab({
       {focus && <RoundNudge focus={focus} picks={drills} />}
 
       <HoleTable
+        roundId={round.id}
+        writeUpGo={cardSeen}
+        onLayoutY={setCardY}
         holes={holes}
         scoresByHoleId={scoresByHoleId}
         resolvedHoleByNumber={resolvedHoleByNumber}
@@ -328,6 +370,9 @@ function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] }) 
 }
 
 function HoleTable({
+  roundId,
+  writeUpGo,
+  onLayoutY,
   holes,
   scoresByHoleId,
   resolvedHoleByNumber,
@@ -336,6 +381,10 @@ function HoleTable({
   onCommit,
   onOpenShots,
 }: {
+  roundId: string
+  /** The card is in view: its write-up may start. */
+  writeUpGo: boolean
+  onLayoutY: (y: number) => void
   holes: HoleRow[]
   scoresByHoleId: Map<string, HoleScoreRow>
   resolvedHoleByNumber: Map<number, ResolvedHole>
@@ -358,6 +407,21 @@ function HoleTable({
   }
   const front = nine(1, 9)
   const back = holes.length > 9 ? nine(10, 99) : null
+  // The card's first view this session pencils its marks in, hole by hole,
+  // birdies and better last (#1705, the web's #1722), 300 ms after it comes
+  // into view; later views show them finished.
+  const [writeUp] = useState(() => {
+    if (writtenUp.has(roundId)) return null
+    return cardWriteUp(
+      holes.flatMap((h) => {
+        const score = scoresByHoleId.get(h.id)?.score ?? 0
+        return score > 0 ? [{ number: h.number, toPar: score - (resolvedHoleByNumber.get(h.number)?.par ?? h.par) }] : []
+      }),
+    )
+  })
+  useEffect(() => {
+    writtenUp.add(roundId)
+  }, [roundId])
   // The hole just re-scored redraws its mark by hand (#1704); a par clears the
   // old one with a 120 ms fade.
   const [lastEdit, setLastEdit] = useState<{ holeId: string; prevToPar: number } | null>(null)
@@ -400,7 +464,7 @@ function HoleTable({
   )
 
   return (
-    <View style={{ marginTop: 28 }}>
+    <View style={{ marginTop: 28 }} onLayout={(e) => onLayoutY(e.nativeEvent.layout.y)}>
       <CoachTarget id="past.card">
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 24, color: P.ink }]}>Your card</Text>
@@ -447,7 +511,9 @@ function HoleTable({
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { width: COL.hole, fontSize: 15, color: P.ink }]}>{h.number}</Text>
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { width: COL.par, textAlign: 'center', fontSize: 15, color: P.ink }]}>{par}</Text>
             <View style={{ width: COL.score, alignItems: 'center', justifyContent: 'center' }}>
-              {score > 0 && <GolfMark key={score} toPar={score - par} seed={h.number} animate={lastEdit?.holeId === h.id} />}
+              {score > 0 && (
+                <ScoreMark key={score} toPar={score - par} seed={h.number} edited={lastEdit?.holeId === h.id} slot={writeUp?.get(h.number)} go={writeUpGo} />
+              )}
               {lastEdit?.holeId === h.id && lastEdit.prevToPar !== 0 && (score === 0 || score === par) && (
                 <FadeOut>
                   <GolfMark toPar={lastEdit.prevToPar} seed={h.number} />
@@ -516,6 +582,75 @@ function HoleTable({
         )
       })}
     </View>
+  )
+}
+
+// Rounds whose card was written up this app session (#1705).
+const writtenUp = new Set<string>()
+
+// A hole's golf mark: redrawn when just re-scored, else pencilled in at its
+// slot in the card's write-up, else finished.
+function ScoreMark({
+  toPar,
+  seed,
+  edited,
+  slot,
+  go,
+}: {
+  toPar: number
+  seed: number
+  edited: boolean
+  slot: { delay: number; pace: number } | undefined
+  go: boolean
+}) {
+  if (edited) return <GolfMark toPar={toPar} seed={seed} animate />
+  if (slot) return <GolfMark toPar={toPar} seed={seed} animate delay={300 + slot.delay} pace={slot.pace} go={go} />
+  return <GolfMark toPar={toPar} seed={seed} />
+}
+
+// Rounds signed for this app session (#1655, #1705).
+const signed = new Set<string>()
+
+// The end of a round is marked once per round a session: on the summary's
+// first view when the round finished in the last ten minutes, or when it
+// finishes while the card is open (a past round's first Update strokes
+// gained). Later Updates restamp completed_at, so it was finished before.
+function useFinishBeat(id: string, completedAt: string | null): boolean {
+  const [beat, setBeat] = useState(() => !signed.has(id) && finishedRecently(completedAt, Date.now()))
+  const was = useRef(completedAt)
+  useEffect(() => {
+    if (was.current == null && completedAt != null && !signed.has(id)) setBeat(true)
+    was.current = completedAt
+  }, [completedAt, id])
+  useEffect(() => {
+    if (!beat) return
+    signed.add(id)
+    haptic('success')
+  }, [beat, id])
+  return beat
+}
+
+// The round's best fact, one plain serif line under the hero (#1705). A
+// personal best gets the pencil underline, drawn over 500 ms after the line
+// lands. Reduce Motion: the line fades in over 150 ms, the underline is there.
+function Highlight({ text, underline }: { text: string; underline: boolean }) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(0)
+  useEffect(() => {
+    o.value = reduce ? withTiming(1, { duration: 150 }) : withDelay(700, withTiming(1, { duration: 240 }))
+  }, [reduce, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  const [w, setW] = useState(0)
+  const marks = useMemo(() => (w > 0 ? pencilLine(w, 11, 500, 1.4) : []), [w])
+  return (
+    <Animated.View style={[{ alignSelf: 'flex-start', marginBottom: 14 }, style]}>
+      <Text maxFontSizeMultiplier={FONT_CAP} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[TYPE.serif, { fontSize: 19, lineHeight: 25, color: P.ink }]}>
+        {text}
+      </Text>
+      {underline && w > 0 && (
+        <PencilDraw marks={marks} width={w} height={8} viewBox={`${-w / 2} -4 ${w} 8`} delay={940} duration={500} />
+      )}
+    </Animated.View>
   )
 }
 

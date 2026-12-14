@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
+  finishedRecently,
   pickRoundFocus,
   roundBestWorst,
   roundFocusHeadline,
+  roundHighlight,
   selectNudgeDrills,
   strokesInWords,
 } from './round-nudge'
@@ -91,5 +93,37 @@ describe('strokesInWords', () => {
     expect(strokesInWords(1)).toBe('one stroke')
     expect(strokesInWords(2)).toBe('two strokes')
     expect(strokesInWords(12)).toBe('12 strokes')
+  })
+})
+
+describe('finishedRecently', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z')
+  it('is true for a round finished in the last ten minutes', () => {
+    expect(finishedRecently('2026-12-14T11:52:00Z', now)).toBe(true)
+  })
+  it('is false for an older finish, none, or a bad date', () => {
+    expect(finishedRecently('2026-12-14T11:49:00Z', now)).toBe(false)
+    expect(finishedRecently(null, now)).toBe(false)
+    expect(finishedRecently('not a date', now)).toBe(false)
+  })
+})
+
+describe('roundHighlight', () => {
+  const card = [h(1, 4), h(2, 3), h(3, 5), h(4, 1, 3), h(5, 3, 5)]
+  it('leads with a personal best, then the best here', () => {
+    expect(roundHighlight({ personal: 'ever', length: 18, holes: card })).toEqual({ text: 'Your best 18 yet.', best: true })
+    expect(roundHighlight({ personal: 'course', length: 9, holes: card })).toEqual({ text: 'Best score here.', best: false })
+  })
+
+  it('else names the best holes: an ace before eagles before birdies', () => {
+    expect(roundHighlight({ personal: null, length: 18, holes: card })?.text).toBe('An ace on 4.')
+    expect(roundHighlight({ personal: null, length: 18, holes: [h(1, 3), h(5, 3, 5)] })?.text).toBe('An eagle on 5.')
+    expect(roundHighlight({ personal: null, length: 18, holes: [h(1, 3), h(7, 3), h(9, 3)] })?.text).toBe('Birdies on 1, 7 and 9.')
+    expect(roundHighlight({ personal: null, length: 18, holes: [h(2, 3)] })?.text).toBe('A birdie on 2.')
+    expect(roundHighlight({ personal: null, length: 18, holes: [h(2, 2, 5)] })?.text).toBe('An albatross on 2.')
+  })
+
+  it('is null with nothing under par, and never counts an unscored hole', () => {
+    expect(roundHighlight({ personal: null, length: 18, holes: [h(1, 4), h(2, 0)] })).toBeNull()
   })
 })

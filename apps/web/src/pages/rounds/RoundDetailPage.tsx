@@ -405,6 +405,7 @@ export function RoundDetailPage() {
           <RoundTotals
             round={round.data as unknown as RoundRow}
             scored={scored}
+            holeCount={holeCount}
             handicap={profile.data?.handicap_index ?? null}
           />
           <div
