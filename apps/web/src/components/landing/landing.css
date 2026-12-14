@@ -471,6 +471,8 @@
   .lb-demo .club-ladder-row {
     flex-wrap: wrap;
     overflow: visible !important;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .lb-demo .club-ladder-row > button {
     flex: 0 0 20% !important;
