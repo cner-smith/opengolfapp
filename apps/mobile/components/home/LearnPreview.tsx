@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { READABLE_LEARN_ARTICLES, readingTimeMinutes, type LearnArticle } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { SectionHead } from '../paper/Section'
+import { SeeAllLink } from './RoundCTAs'
 import { FONT_CAP, P } from '../paper/tokens'
 
 // First three readable pieces in catalog order. Section order already
@@ -20,16 +21,12 @@ export function LearnPreview() {
       <SectionHead
         title="From the yardage book"
         trailing={
-          <Pressable
-            accessibilityRole="link"
+          <SeeAllLink
+            label={`See all ${READ_COUNT}`}
             accessibilityLabel="See all Learn articles"
             onPress={() => router.push({ pathname: '/(app)/learn', params: { from: 'home' } })}
-            hitSlop={8}
-          >
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.forest, fontSize: 13 }]}>
-              See all {READ_COUNT} →
-            </Text>
-          </Pressable>
+            style={{ marginVertical: -12 }}
+          />
         }
       />
 

@@ -290,7 +290,7 @@ export default function Home() {
           {profile?.handicap_index != null ? ` · Handicap ${formatHandicapIndex(profile.handicap_index)}` : ''}
         </Text>
         <Pressable onPress={scrollToLearn} hitSlop={6} style={{ marginBottom: 22 }}>
-          <Text style={[TYPE.bodyItalic, { color: '#8A8B7E', fontSize: 13 }]}>
+          <Text style={[TYPE.bodyItalic, { color: P.inkDim, fontSize: 13 }]}>
             ↓ New to a stat? The yardage book's at the bottom.
           </Text>
         </Pressable>

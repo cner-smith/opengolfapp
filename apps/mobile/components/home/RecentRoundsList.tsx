@@ -1,8 +1,9 @@
-import { Pressable, Text, View } from 'react-native'
-import { Link } from 'expo-router'
+import { Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { TYPE } from '../../lib/typography'
 import { SectionHead } from '../paper/Section'
 import { RoundRow, type RoundRowData } from './RoundRow'
+import { SeeAllLink } from './RoundCTAs'
 
 export type RecentRoundRow = RoundRowData
 
@@ -15,6 +16,7 @@ export function RecentRoundsList({
   rounds,
   onRequestDelete,
 }: RecentRoundsListProps) {
+  const router = useRouter()
   return (
     <View style={{ marginBottom: 28 }}>
       <SectionHead title="Recent rounds" />
@@ -26,21 +28,12 @@ export function RecentRoundsList({
             <RoundRow key={r.id} round={r} onRequestDelete={onRequestDelete} />
           ))}
           {rounds.length > 5 && (
-            <Link href="/(app)/rounds" asChild>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel="See all rounds"
-                style={{
-                  paddingVertical: 14,
-                  paddingHorizontal: 4,
-                  alignItems: 'flex-end',
-                }}
-              >
-                <Text style={[TYPE.body, { color: '#8A8B7E', fontSize: 13 }]}>
-                  See all rounds →
-                </Text>
-              </Pressable>
-            </Link>
+            <SeeAllLink
+              label="See all rounds"
+              accessibilityLabel="See all rounds"
+              onPress={() => router.push('/(app)/rounds')}
+              style={{ alignSelf: 'flex-end', marginTop: 4, paddingHorizontal: 4 }}
+            />
           )}
         </View>
       )}

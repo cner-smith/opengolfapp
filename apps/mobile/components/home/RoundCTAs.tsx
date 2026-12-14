@@ -1,4 +1,5 @@
-import { Text } from 'react-native'
+import { Text, type StyleProp, type ViewStyle } from 'react-native'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { PressableTouch } from '../ui/PressableTouch'
 import { useRouter } from 'expo-router'
 import { Key, KeyText } from '../paper/Paper'
@@ -72,6 +73,51 @@ export function LogPastRoundCTA() {
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: P.forest, fontSize: 15 }]}>
         + Log past round
       </Text>
+    </PressableTouch>
+  )
+}
+
+// Home's "See all" links (#1631): forest bold 14 on a 44 dp target. Pressed,
+// the arrow nudges 3 dp toward where it goes; under Reduce Motion the link
+// only dims.
+export function SeeAllLink({
+  label,
+  accessibilityLabel,
+  onPress,
+  style,
+}: {
+  label: string
+  accessibilityLabel: string
+  onPress: () => void
+  style?: StyleProp<ViewStyle>
+}) {
+  const reduce = useReducedMotion()
+  const nudge = useSharedValue(0)
+  const dim = useSharedValue(1)
+  const arrowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: nudge.value }] }))
+  const dimStyle = useAnimatedStyle(() => ({ opacity: dim.value }))
+  const press = (down: boolean) => {
+    if (reduce) dim.value = withTiming(down ? 0.6 : 1, { duration: 120 })
+    else nudge.value = withTiming(down ? 3 : 0, { duration: 120 })
+  }
+  const text = [TYPE.bodyBold, { color: P.forest, fontSize: 14 }]
+  return (
+    <PressableTouch
+      accessibilityRole="link"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      onPressIn={() => press(true)}
+      onPressOut={() => press(false)}
+      style={[{ minHeight: 44, justifyContent: 'center' }, style]}
+    >
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline' }, dimStyle]}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={text}>
+          {label}{' '}
+        </Text>
+        <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[text, arrowStyle]}>
+          →
+        </Animated.Text>
+      </Animated.View>
     </PressableTouch>
   )
 }
