@@ -48,8 +48,9 @@ const SG_STANDOUT_LABEL: Record<keyof SGAverages, string> = {
 const CHART_HEIGHT = 260
 const CHART_BOTTOM = 28
 
-// Two stat tiles per row.
-const TILE = { width: '47%' } as const
+// Two stat tiles per row, filling it edge to edge: a basis over a third keeps
+// a third tile off the line, and grow takes up what the gap leaves.
+const TILE = { flexGrow: 1, flexBasis: '40%' } as const
 
 const SERIES = [
   { key: 'sg_off_tee', trend: 'offTee', label: 'Off the tee', color: '#1F3D2C', dash: '0' },
@@ -237,7 +238,7 @@ export function StatsBody({ n }: { n: number }) {
                 }}
               >
                 {avgs.map((s) => (
-                  <PaperTile key={s.key} style={{ width: '47%' }}>
+                  <PaperTile key={s.key} style={TILE}>
                     <View
                       style={{
                         flexDirection: 'row',
@@ -455,7 +456,7 @@ export function StatsBody({ n }: { n: number }) {
             {stats && (
               <Entrance index={2}>
               <Section title="Scoring">
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
                   <StatTile style={TILE} label="Average score" value={fmtNum(stats.scoring.avgScore, 1)} />
                   <StatTile style={TILE} label="Best round" value={fmtInt(stats.scoring.bestRound)} />
                 </View>
@@ -477,7 +478,7 @@ export function StatsBody({ n }: { n: number }) {
             {stats && (
               <Entrance index={3}>
               <Section title="Ball striking">
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
                   <StatTile style={TILE} label="Fairways hit" value={fmtPct(stats.ballStriking.fairwayPct)}><Sparkline values={stats.sparklines.fairwayPct} /></StatTile>
                   <StatTile style={TILE} label="Greens in regulation" value={fmtPct(stats.ballStriking.girPct)}><Sparkline values={stats.sparklines.girPct} /></StatTile>
                 </View>
@@ -497,7 +498,7 @@ export function StatsBody({ n }: { n: number }) {
             {stats && (
               <Entrance index={4}>
               <Section title="Short game">
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
                   <StatTile style={TILE} label="Putts a round" value={fmtNum(stats.shortGame.puttsPerRound, 1)}><Sparkline values={stats.sparklines.puttsPerRound} /></StatTile>
                   <StatTile style={TILE} label="Up and down" value={fmtPct(stats.shortGame.upAndDownPct)}><Sparkline values={stats.sparklines.upAndDownPct} /></StatTile>
                 </View>
@@ -625,7 +626,7 @@ export function StatsBody({ n }: { n: number }) {
                 {stats.recovery.totalRoughShots === 0 ? (
                   <Insufficient note="Need rough shots logged to compute recovery rate." />
                 ) : (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
                     <StatTile style={TILE} label="Recovery rate" value={fmtPct(stats.recovery.recoveryPct)} />
                     <StatTile style={TILE} label="Rough shots" value={String(stats.recovery.totalRoughShots)} />
                   </View>
