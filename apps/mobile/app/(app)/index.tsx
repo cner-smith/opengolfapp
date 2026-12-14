@@ -64,7 +64,7 @@ interface RecentRound extends RecentRoundRow {
 }
 
 export default function Home() {
-  const { user } = useAuth()
+  const { user, offline: authOffline } = useAuth()
   const router = useRouter()
   const { replayTour } = useLocalSearchParams<{ replayTour?: string }>()
   // Seed from the screen cache so a revisit renders instantly; the focus
@@ -140,15 +140,35 @@ export default function Home() {
     useCallback(() => {
       if (!user) return
       let active = true
+      // No signal: the profile and rounds this phone last saw.
+      const showSavedProfile = () =>
+        readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
+          if (active && saved) setProfile(saved)
+        })
+      const showSavedRounds = () =>
+        readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
+          if (!active) return
+          if (saved) {
+            setRounds(saved)
+            setRoundsLoading(false)
+          } else setOffline(true)
+        })
+      // Signed in from the stored session (#1005): every request would first
+      // wait out auth-js's failed refresh (~26 s), leaving the name and tiles
+      // blank meanwhile (#1801), so go straight to the cache. The effect runs
+      // again with signal once the refresh lands and `authOffline` clears.
+      if (authOffline) {
+        void showSavedProfile()
+        void showSavedRounds()
+        return () => {
+          active = false
+        }
+      }
       getProfile(supabase, user.id).then(({ data, error }) => {
         if (!active) return
         if (error) {
           logReadError('[home/getProfile]', error)
-          if (isNetworkFailure(error)) {
-            readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
-              if (active && saved) setProfile(saved)
-            })
-          }
+          if (isNetworkFailure(error)) void showSavedProfile()
           return
         }
         if (data) {
@@ -166,15 +186,8 @@ export default function Home() {
           // don't actually know the round count, so keep the intro-tour gate
           // suppressed (fail closed) rather than risk a false zero-data trigger.
           // No signal: show the last rounds this phone saw, never "No rounds yet".
-          if (isNetworkFailure(error)) {
-            readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
-              if (!active) return
-              if (saved) {
-                setRounds(saved)
-                setRoundsLoading(false)
-              } else setOffline(true)
-            })
-          } else setOffline(false)
+          if (isNetworkFailure(error)) void showSavedRounds()
+          else setOffline(false)
           return
         }
         setOffline(false)
@@ -193,7 +206,7 @@ export default function Home() {
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, authOffline]),
   )
 
   useFocusEffect(
