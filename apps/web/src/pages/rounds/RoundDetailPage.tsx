@@ -24,7 +24,7 @@ import {
   type CaptureMode,
 } from '@oga/core'
 import { useAuth } from '../../hooks/useAuth'
-import { useDeleteShot, useInsertShot } from '../../hooks/useShots'
+import { useInsertShot, useUndoableRemoveShot } from '../../hooks/useShots'
 import { useProfile } from '../../hooks/useProfile'
 import { toUserMessage } from '../../lib/errors'
 import type { PlacedPoint } from '../../components/round/RoundMap'
@@ -207,10 +207,26 @@ export function RoundDetailPage() {
 
   // The round map's Remove and + Add shot (#1239). Failures show where the
   // hole save's do.
-  const removeShot = useDeleteShot(roundId)
   const insertShot = useInsertShot(roundId)
   const shotError = (err: unknown) =>
     dispatchHoleView({ type: 'SAVE_ERROR', message: toUserMessage(err) })
+  const removeShot = useUndoableRemoveShot(roundId, shotError)
+  // A removal on its Undo slip is deleted (and the hole renumbered) before any other shot write.
+  const flushRemove = removeShot.flush
+  const moveShot = useCallback(
+    async (...a: Parameters<typeof handleMoveExistingShot>) => {
+      await flushRemove()
+      return handleMoveExistingShot(...a)
+    },
+    [flushRemove, handleMoveExistingShot],
+  )
+  const moveShotAim = useCallback(
+    async (...a: Parameters<typeof handleMoveExistingShotAim>) => {
+      await flushRemove()
+      return handleMoveExistingShotAim(...a)
+    },
+    [flushRemove, handleMoveExistingShotAim],
+  )
 
   if (round.isLoading || holesQuery.isLoading) {
     return (
@@ -288,8 +304,10 @@ export function RoundDetailPage() {
       </button>
     </div>
   )
-  const switchHole = (n: number) =>
+  const switchHole = (n: number) => {
+    void removeShot.flush()
     dispatchHoleView({ type: 'SWITCH_HOLE', holeNumber: n })
+  }
 
   return (
     <div>
@@ -436,17 +454,20 @@ export function RoundDetailPage() {
           teeOverride={teeOverride}
           placementMode={placementMode}
           handlers={placeHandlers}
-          onMoveExistingShot={handleMoveExistingShot}
-          onMoveExistingShotAim={handleMoveExistingShotAim}
+          onMoveExistingShot={moveShot}
+          onMoveExistingShotAim={moveShotAim}
           shotDragUndoLabel={shotDragUndo?.label ?? null}
           onApplyShotDragUndo={applyShotDragUndo}
           saveError={saveError}
           editingOnMap={editingOnMap}
           holeScore={activeHoleScore}
           scoresByHoleId={scoresByHoleId}
-          shotBusy={removeShot.isPending || insertShot.isPending}
-          onRemoveShot={(id) => removeShot.mutateAsync(id).catch(shotError)}
+          shotBusy={insertShot.isPending}
+          onRemoveShot={(id) => void removeShot.remove(id).catch(shotError)}
+          removedLabel={removeShot.slip?.label ?? null}
+          onUndoRemove={removeShot.undo}
           onAddShot={async (afterShotId, start) => {
+            await removeShot.flush()
             const id = crypto.randomUUID()
             const { distanceToTarget } = projectShotMove({ newStart: start, pin: effectivePin, isPutt: false })
             try {
@@ -457,7 +478,8 @@ export function RoundDetailPage() {
               return null
             }
           }}
-          onEditShot={(shotId) => {
+          onEditShot={async (shotId) => {
+            await removeShot.flush()
             if (!activeHole || !activeHoleScore) return
             setShotsModalFor({
               holeScoreId: activeHoleScore.id,
