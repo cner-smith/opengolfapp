@@ -264,6 +264,7 @@ export function KeyText({
   style,
   numberOfLines,
   fit,
+  adjustsFontSizeToFit,
 }: {
   children: ReactNode
   tone?: Tone
@@ -274,11 +275,12 @@ export function KeyText({
   numberOfLines?: number
   /** A one-line label over the map: capped at MAP_FONT_CAP and shrunk to fit. */
   fit?: boolean
+  adjustsFontSizeToFit?: boolean
 }) {
   return (
     <Text maxFontSizeMultiplier={fit ? MAP_FONT_CAP : FONT_CAP}
       numberOfLines={fit ? 1 : numberOfLines}
-      adjustsFontSizeToFit={fit}
+      adjustsFontSizeToFit={fit || adjustsFontSizeToFit}
       minimumFontScale={fit ? 0.85 : undefined}
       style={[
         bold ? TYPE.bodyBold : TYPE.body,

@@ -94,6 +94,7 @@ export function Secondary({
   a11y,
   pressHaptic,
   caption,
+  even,
 }: {
   label: string
   onPress: () => void
@@ -105,6 +106,10 @@ export function Secondary({
   pressHaptic?: boolean
   /** A small line under the label, e.g. why it's disabled. */
   caption?: string
+  /** A quarter of the row whatever the label says, so a label or caption
+   *  change never moves the neighbours. Two of these beside a Primary leave
+   *  it the 45% it needs at 360 dp. */
+  even?: boolean
 }) {
   return (
     <Key
@@ -113,16 +118,24 @@ export function Secondary({
       pressHaptic={pressHaptic}
       disabled={disabled}
       stretch
-      style={{ flexShrink: 1, maxWidth: 120 }}
+      style={[{ flexShrink: 1, maxWidth: 120 }, even && { flexBasis: '25%' }]}
       faceStyle={{ minHeight: 49, paddingHorizontal: largeText() ? 6 : 10, paddingVertical: 3, flexDirection: 'row', gap: 6 }}
     >
       {icon}
       <View style={{ flexShrink: 1, alignItems: 'center' }}>
-        <KeyText disabled={disabled} numberOfLines={2} style={color && !disabled ? { color } : undefined}>
+        {/* A one-word label keeps to one line and shrinks to fit instead of
+            breaking mid-word ("Remov/e"); Android only shrinks while the text
+            needs more than numberOfLines lines. */}
+        <KeyText
+          disabled={disabled}
+          numberOfLines={/\s/.test(label) ? 2 : 1}
+          adjustsFontSizeToFit
+          style={color && !disabled ? { color } : undefined}
+        >
           {label}
         </KeyText>
         {caption ? (
-          <KeyText disabled={disabled} size={11} numberOfLines={2} style={{ textAlign: 'center' }}>
+          <KeyText disabled={disabled} size={11} numberOfLines={2} adjustsFontSizeToFit style={{ textAlign: 'center' }}>
             {caption}
           </KeyText>
         ) : null}

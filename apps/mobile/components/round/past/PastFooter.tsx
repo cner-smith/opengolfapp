@@ -236,10 +236,12 @@ export function PastControls(p: {
             onNext={() => onStep(pos + 1)}
           />
           <ButtonRow>
-            <Secondary label="Remove" a11y="Remove this shot" color={P.neg} pressHaptic={false} onPress={onRemove} />
+            <Secondary even label="Remove" a11y="Remove this shot" color={P.neg} pressHaptic={false} onPress={onRemove} />
             {/* Adding is only offered off the last shot (#593). The key keeps
-                its slot elsewhere so Edit never moves under the thumb (PST-12). */}
+                its slot elsewhere, and both keys share the row evenly, so Edit
+                never moves under the thumb (PST-12). */}
             <Secondary
+              even
               label="Add shot"
               caption={isLast ? undefined : 'from the last shot'}
               a11y={isLast ? 'Add another shot' : 'Add shot, from the last shot'}
