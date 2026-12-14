@@ -220,6 +220,43 @@ export function upsertScatter(
   })
 }
 
+// The Pattern key's 68% ring (mobile DispersionLayers, #611 §8): one source
+// holding the ring polygon, the aim→mean bias line and the mean dot, each
+// layer filtered by geometry type. Pass [] to clear.
+export function upsertPatternRing(
+  map: mapboxgl.Map,
+  sourceId: string,
+  features: GeoJSON.Feature[],
+  color: string,
+) {
+  const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features }
+  const src = map.getSource(sourceId) as mapboxgl.GeoJSONSource | undefined
+  if (src) {
+    src.setData(data)
+    return
+  }
+  // tolerance 0: see the arc above (#1026).
+  map.addSource(sourceId, { type: 'geojson', data, tolerance: 0 })
+  const ring: mapboxgl.FilterSpecification = ['==', ['geometry-type'], 'Polygon']
+  map.addLayer({ id: `${sourceId}-fill`, type: 'fill', source: sourceId, filter: ring, paint: { 'fill-color': color, 'fill-opacity': 0.14 } })
+  map.addLayer({ id: `${sourceId}-halo`, type: 'line', source: sourceId, filter: ring, paint: { 'line-color': '#1C211C', 'line-width': 4, 'line-opacity': 0.35 } })
+  map.addLayer({ id: `${sourceId}-line`, type: 'line', source: sourceId, filter: ring, paint: { 'line-color': color, 'line-width': 2, 'line-opacity': 0.95 } })
+  map.addLayer({
+    id: `${sourceId}-bias`,
+    type: 'line',
+    source: sourceId,
+    filter: ['==', ['geometry-type'], 'LineString'],
+    paint: { 'line-color': color, 'line-width': 2, 'line-dasharray': [1, 1.5] },
+  })
+  map.addLayer({
+    id: `${sourceId}-mean`,
+    type: 'circle',
+    source: sourceId,
+    filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-radius': 4, 'circle-color': color, 'circle-stroke-width': 1.5, 'circle-stroke-color': '#1C211C' },
+  })
+}
+
 // The saved shots' path in review (§19.3): a cream dotted line between
 // consecutive starts (round caps on a near-zero dash = dots). Pass [] to clear.
 export function upsertDottedLine(

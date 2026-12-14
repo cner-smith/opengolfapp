@@ -7,7 +7,8 @@ import {
   bearingDegrees,
   fanPlates,
   flagCupK,
-  wholeDistance,
+  RING_MIN_SHOTS,
+  ringSpread,
   NEAR_GREEN_YARDS,
   type ScreenBox,
   FEET_PER_YARD,
@@ -22,7 +23,7 @@ import { FLAG_ANCHOR, FlagMarker } from './markers/FlagMarker'
 import { AimGhostLayers, useAimGhosts } from './markers/AimGhost'
 import { BreadcrumbLayers, SelectedCrumb } from './markers/BreadcrumbLayers'
 import { AimTag, RemainingTag } from './markers/DistanceTags'
-import { DispersionLayers, RING_MIN_SHOTS } from './markers/DispersionLayers'
+import { DispersionLayers } from './markers/DispersionLayers'
 import { AimCrosshair, AimOverlay, AimReticle } from './markers/AimOverlay'
 import { dragPoint, Magnifier, type MagnifierHandle } from './Magnifier'
 import { HoldBall, useHoldToMark, type HoldBallHandle } from './HoldToMark'
@@ -346,9 +347,7 @@ export function HoleMap({
     if (!showAim || !ball || !aim) return null
     return aimPlateSpot(ball, aim, ringShort)
   }, [showAim, ball, aim, ringShort])
-  const spread = pattern?.dispersion && patternRing
-    ? `±${wholeDistance(pattern.dispersion.perp68, unit)} wide · ±${wholeDistance(pattern.dispersion.along68, unit)} long`
-    : null
+  const spread = ringSpread(pattern?.dispersion ?? null, unit)
 
   // @rnmapbox PointAnnotation is a PureComponent that renders its children to a
   // bitmap; it re-renders (and re-bitmaps — dropping the in-flight native drag)
