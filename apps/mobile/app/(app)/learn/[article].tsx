@@ -21,7 +21,7 @@ const BACK: import('react-native').TextStyle = {
 
 export default function ArticleScreen() {
   const router = useRouter()
-  const { article: slug } = useLocalSearchParams<{ article: string }>()
+  const { article: slug, from } = useLocalSearchParams<{ article: string; from?: string }>()
   const found = slug ? findLearnArticle(slug) : null
 
   return (
@@ -30,7 +30,10 @@ export default function ArticleScreen() {
         eyebrow={found?.section.title ?? 'Yardage book'}
         title={found?.article.title ?? 'Article'}
         right={
-          <Pressable onPress={() => router.back()}>
+          // To the list, popping to it when it's below (#1773). An article
+          // opened straight from Home or Practice is alone in the Learn stack,
+          // and router.back() would leave the tab for Home.
+          <Pressable onPress={() => router.dismissTo({ pathname: '/(app)/learn', params: { from } })}>
             <Text maxFontSizeMultiplier={FONT_CAP} style={BACK}>
               ← Back
             </Text>
