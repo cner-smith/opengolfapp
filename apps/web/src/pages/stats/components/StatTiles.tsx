@@ -7,7 +7,8 @@ const sgTone = (v: number | null) =>
   v == null || Math.abs(v) < 0.005 ? '#5C6356' : v > 0 ? '#1F3D2C' : '#A33A2A'
 
 // SG headline tile: the category's key, the figure counting in, then a small
-// diverging bar on the shared scale so the four compare at a glance.
+// diverging bar on the shared scale so the four compare at a glance. The tile
+// is also the trend's selector (#1726): pressed in = that line brought forward.
 export function SgTile({
   label,
   color,
@@ -15,6 +16,8 @@ export function SgTile({
   value,
   scale = 2,
   index = 0,
+  pressed,
+  onPress,
 }: {
   label: string
   color: string
@@ -22,11 +25,19 @@ export function SgTile({
   value: number | null
   scale?: number
   index?: number
+  pressed: boolean
+  onPress: () => void
 }) {
   const shown = useCountUp(value, { delay: index * 60 })
   const half = value == null ? 0 : Math.min(1, Math.abs(value) / scale) * 50
   return (
-    <div className="paper-tile st-rise flex flex-col" style={{ padding: '16px 18px 18px', animationDelay: `${index * 60}ms` }}>
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onPress}
+      className="paper-tile st-tile st-rise flex flex-col"
+      style={{ padding: '16px 18px 18px', animationDelay: `${index * 60}ms` }}
+    >
       <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
         <svg width="16" height="8" aria-hidden style={{ flexShrink: 0 }}>
           <line x1="0" y1="4" x2="16" y2="4" stroke={color} strokeWidth="2" strokeDasharray={dash} />
@@ -62,7 +73,7 @@ export function SgTile({
           )}
         </div>
       </div>
-    </div>
+    </button>
   )
 }
 
