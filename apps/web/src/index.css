@@ -331,6 +331,14 @@ dialog.pat-dialog::backdrop {
 .pat-sheet {
   animation: pat-slide 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.share-swap {
+  animation: pat-fade 160ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-swap {
+    animation: none;
+  }
+}
 @keyframes pat-slide {
   from {
     transform: translateY(100%);
