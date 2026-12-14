@@ -129,7 +129,12 @@ export function RoundTotals({
         )}
       </div>
 
-      <div style={{ borderTop: '1px solid #1C211C' }}>
+      {/* One grid shared by the rows, so the figure column grows to the widest
+          figure under large text (#1783) and every centre tick stays lined up. */}
+      <div
+        className="grid grid-cols-[136px_minmax(0,1fr)_minmax(60px,auto)] sm:grid-cols-[150px_minmax(0,1fr)_minmax(64px,auto)]"
+        style={{ borderTop: '1px solid #1C211C', columnGap: 12 }}
+      >
         {SG_ROWS.map((r, i) => (
           <SGBarRow key={r.key} label={r.label} value={values[i] ?? null} max={max} />
         ))}
@@ -145,8 +150,8 @@ function SGBarRow({ label, value, max }: { label: string; value: number | null; 
   const pct = Math.min(Math.abs(v) / max, 1) * 50
   return (
     <div
-      className="grid items-center grid-cols-[136px_minmax(0,1fr)_60px] sm:grid-cols-[150px_minmax(0,1fr)_64px]"
-      style={{ minHeight: 46, borderBottom: '1px solid #D9D2BF', columnGap: 12 }}
+      className="col-span-3 grid grid-cols-subgrid items-center"
+      style={{ minHeight: 46, borderBottom: '1px solid #D9D2BF' }}
     >
       <span className="text-caddie-ink" style={{ fontSize: 15 }}>
         {label}

@@ -60,3 +60,41 @@ test('scorecard heads stay apart and aligned with the rows at 200% text', async 
   // The card scrolls inside itself rather than widening the page.
   expect(m.cardRight, 'the card stays on the screen').toBeLessThanOrEqual(390)
 })
+
+// #1783: the strokes-gained rows above the card sat on a fixed 60px figure
+// column, so at 200% text the figure ('+0.5') ran off the right edge.
+test('strokes-gained figures stay on the screen at 200% text', async ({ page }) => {
+  // Read-only: refuse any write the page might send.
+  await page.route('**/rest/v1/**', (r) =>
+    ['GET', 'HEAD'].includes(r.request().method()) ? r.continue() : r.abort(),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/rounds')
+  const finished = page
+    .locator('main li a[href^="/rounds/"]')
+    .filter({ has: page.locator('span', { hasText: /^\d+$/ }) })
+    .first()
+  await page.goto((await finished.getAttribute('href'))!)
+  const totals = page.locator('section[aria-label="Round totals"]')
+  await expect(totals.getByText('Putting', { exact: true })).toHaveCount(1)
+  await zoomTextOnly(page)
+
+  const rows = await totals.evaluate((section) =>
+    [...section.querySelectorAll('span')]
+      .filter((s) => /^(Off the tee|Approach|Around the green|Putting)$/.test(s.textContent ?? ''))
+      .map((label) => {
+        const figure = label.parentElement!.lastElementChild!
+        const range = document.createRange()
+        range.selectNodeContents(figure)
+        const text = range.getBoundingClientRect()
+        const cell = figure.getBoundingClientRect()
+        return { name: label.textContent, figure: figure.textContent, text, cell }
+      }),
+  )
+  expect(rows).toHaveLength(4)
+  for (const r of rows) {
+    expect(r.text.right, `${r.name} figure ${r.figure} on screen`).toBeLessThanOrEqual(390)
+    expect(r.text.left, `${r.name} figure ${r.figure} inside its column`).toBeGreaterThanOrEqual(r.cell.left - 0.5)
+    expect(r.text.right, `${r.name} figure ${r.figure} inside its column`).toBeLessThanOrEqual(r.cell.right + 0.5)
+  }
+})
