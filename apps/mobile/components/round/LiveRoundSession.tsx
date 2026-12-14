@@ -332,9 +332,10 @@ export default function LiveRoundSession({
   // On the green: putting, or walking to the ball after a missed putt.
   const onGreenLive = finalState.roundState === 'PUTTING' ||
     (!editMode && finalState.roundState === 'PLACE_BALL' && data.lastShotPutt && !data.lastShotHoled)
-  const { ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
+  const { ballToPinYards, puttDistanceFt, hero, heroDistance, heroRollKey } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
     editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: onGreenLive,
+    holeNumber, shotNumber: editMode ? activeShotIdx + 1 : data.shotNumber,
   })
 
   // "Made it" (#611 §15): the ball rolls into the cup over the committed
@@ -587,6 +588,7 @@ export default function LiveRoundSession({
           ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
           : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
         distance={heroDistance}
+        heroRollKey={heroRollKey}
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}
         onLeave={() => setActiveDialog('leave')}

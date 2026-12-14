@@ -10,22 +10,23 @@ export const GRAPHITE = '#353430'
 // its parent, nudged up 3px to sit on the Kalam figure's visual centre.
 const BOX = 62
 const SCALE = 1.02
-export function GolfMark({ toPar, seed }: { toPar: number; seed: number }) {
+export function GolfMark({ toPar, seed, scale = 1 }: { toPar: number; seed: number; scale?: number }) {
   const d = useMemo(() => marksPath(marksFor(toPar, seed), 1e9), [toPar, seed])
   if (!d) return null
   const v = BOX / SCALE
+  const box = BOX * scale
   return (
     <svg
       aria-hidden
-      width={BOX}
-      height={BOX}
+      width={box}
+      height={box}
       viewBox={`${-v / 2} ${-v / 2} ${v} ${v}`}
       style={{
         position: 'absolute',
         left: '50%',
         top: '50%',
-        marginLeft: -BOX / 2,
-        marginTop: -BOX / 2 - 3,
+        marginLeft: -box / 2,
+        marginTop: -box / 2 - 3 * scale,
         pointerEvents: 'none',
       }}
     >

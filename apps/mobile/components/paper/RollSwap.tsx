@@ -1,0 +1,78 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { View } from 'react-native'
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
+
+// Turns the content over when `swapKey` changes, and only then: between
+// changes the content just updates in place (GPS jitter never moves it).
+// The old content leaves by (-dx, -dy) and fades in `outMs`; the new arrives
+// from (dx, dy) in `inMs`. The incoming side is the live children, so a value
+// that lands a render after the key still rolls in. Reduce motion: a 120 ms
+// crossfade. Never blocks touches: the leaving copy is pointerEvents none.
+export function RollSwap({
+  swapKey,
+  dx = 0,
+  dy = 0,
+  outMs,
+  inMs,
+  children,
+}: {
+  swapKey: string | number
+  dx?: number
+  dy?: number
+  outMs: number
+  inMs: number
+  children: ReactNode
+}) {
+  const reduce = useReducedMotion()
+  // The content as last committed: read by the turn below before the
+  // effect after it moves it on to this commit's children.
+  const lastNode = useRef<ReactNode>(children)
+  const lastKey = useRef(swapKey)
+  const turns = useRef(0)
+  const [leaving, setLeaving] = useState<{ node: ReactNode; n: number } | null>(null)
+  const pIn = useSharedValue(1)
+  const pOut = useSharedValue(1)
+  useEffect(() => {
+    if (lastKey.current === swapKey) return
+    lastKey.current = swapKey
+    turns.current += 1
+    setLeaving({ node: lastNode.current, n: turns.current })
+    pIn.value = 0
+    pOut.value = 0
+    pIn.value = withTiming(1, { duration: reduce ? 120 : inMs, easing: Easing.out(Easing.cubic) })
+    pOut.value = withTiming(1, { duration: reduce ? 120 : outMs, easing: Easing.out(Easing.cubic) }, (done) => {
+      if (done) runOnJS(setLeaving)(null)
+    })
+    // A turn happens on the key alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [swapKey])
+  useEffect(() => {
+    lastNode.current = children
+  })
+  const move = reduce ? 0 : 1
+  const inStyle = useAnimatedStyle(() => ({
+    opacity: pIn.value,
+    transform: [{ translateX: (1 - pIn.value) * dx * move }, { translateY: (1 - pIn.value) * dy * move }],
+  }))
+  const outStyle = useAnimatedStyle(() => ({
+    opacity: 1 - pOut.value,
+    transform: [{ translateX: -pOut.value * dx * move }, { translateY: -pOut.value * dy * move }],
+  }))
+  return (
+    <View>
+      {leaving ? (
+        <Animated.View key={leaving.n} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, outStyle]}>
+          {leaving.node}
+        </Animated.View>
+      ) : null}
+      <Animated.View style={inStyle}>{children}</Animated.View>
+    </View>
+  )
+}

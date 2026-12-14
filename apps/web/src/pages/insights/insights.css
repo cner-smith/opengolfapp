@@ -43,3 +43,21 @@
     }
   }
 }
+
+/* WEB-10: the round map's hole block and shot list turn with the hole, in
+   the direction of travel (insights-in, 200 ms); reduce motion: a 140 ms
+   fade, no slide. */
+.hole-turn[data-animate='true'] {
+  animation: insights-fade 140ms ease-out both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hole-turn[data-animate='true'] {
+    animation: insights-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .hole-turn[data-from='left'] {
+    --insights-from: -14px;
+  }
+  .hole-turn[data-from='right'] {
+    --insights-from: 14px;
+  }
+}

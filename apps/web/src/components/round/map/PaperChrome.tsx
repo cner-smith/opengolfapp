@@ -103,6 +103,9 @@ export function HoleBlock(p: {
   expected: number | null
   onPrev: () => void
   onNext: () => void
+  /** LIV-08: changes on a discrete event (a picked shot); the hero numbers
+   *  roll in then, and update in place otherwise. */
+  rollKey?: string
 }) {
   const sub = [
     p.par != null ? `Par ${p.par}` : null,
@@ -131,6 +134,7 @@ export function HoleBlock(p: {
           aria-label={p.distance ? `${p.distance.value} ${p.distance.unit} to the pin` : 'No pin set yet'}
           role="img"
         >
+          <span key={p.rollKey} className="hero-roll" style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
           {p.distance ? (
             <HeroNumber value={p.distance.value} unit={p.distance.unit} />
           ) : (
@@ -143,9 +147,10 @@ export function HoleBlock(p: {
               </span>
             </>
           )}
+          </span>
         </div>
         <div style={{ flex: 1, minWidth: 0, padding: '0 8px 3px' }}>
-          <div style={{ ...serif, fontSize: 22, lineHeight: '24px', color: p.expected == null ? P.ink35 : P.ink }}>
+          <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '24px', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
           </div>
           <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink }}>strokes to hole out</div>

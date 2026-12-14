@@ -34,6 +34,8 @@ import {
 } from '../../../components/round/map/PaperChrome'
 import { PhoneFoot } from '../../../components/round/map/MapBottomChrome'
 import { useUnits } from '../../../hooks/useUnits'
+import { GolfMark } from './PencilMarks'
+import '../../insights/insights.css'
 import { useWind } from '../../../hooks/useWind'
 import { GreenView } from '../../../components/round/green/GreenView'
 import { GreenRedraw } from '../../../components/round/green/GreenRedraw'
@@ -121,6 +123,8 @@ interface MapViewProps {
   reviewOpen: boolean
   /** The active hole's hole_scores row, for the score corner. */
   holeScore: { score: number | null; putts: number | null } | null
+  /** Every hole's score, for the hole grid's mini scorecard (WEB-10). */
+  scoresByHoleId: Map<string, { score: number | null }>
   /** A Remove or Add shot is saving. */
   shotBusy: boolean
   onRemoveShot: (shotId: string) => void
@@ -166,6 +170,7 @@ export function MapView({
   reviewSheet,
   reviewOpen,
   holeScore,
+  scoresByHoleId,
   shotBusy,
   onRemoveShot,
   onAddShot,
@@ -178,6 +183,11 @@ export function MapView({
   // or pin coords. Dismiss state resets on every hole switch so the
   // player isn't surprised by a missing-data hole later in the round.
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  // WEB-10: which way the last hole change went, so the hole block and shot
+  // list slide in from that side (next = from the right). None on first show.
+  const [turn, setTurn] = useState<{ hole: number; from: 'left' | 'right' | null }>({ hole: activeHoleNumber, from: null })
+  if (turn.hole !== activeHoleNumber) setTurn({ hole: activeHoleNumber, from: activeHoleNumber > turn.hole ? 'right' : 'left' })
+  const holeTurn = turn.from
   useEffect(() => {
     setNoticeDismissed(false)
   }, [activeHoleNumber])
@@ -492,7 +502,10 @@ export function MapView({
           />
         )}
         <div
-          className="lg:border-r border-caddie-ink"
+          key={`hole-${activeHoleNumber}`}
+          className="hole-turn lg:border-r border-caddie-ink"
+          data-animate={holeTurn != null}
+          data-from={holeTurn ?? undefined}
           style={{ gridArea: 'hole', ...chromeSurface, borderBottom: `1px solid ${P.ink}` }}
         >
           <HoleBlock
@@ -505,18 +518,21 @@ export function MapView({
             expected={expected}
             onPrev={() => onSwitchHole(activeHoleNumber - 1)}
             onNext={() => onSwitchHole(activeHoleNumber + 1)}
+            rollKey={selected?.id ?? 'hole'}
           />
         </div>
         <div
           className="hidden lg:flex flex-col lg:border-r border-caddie-ink min-h-0"
           style={{ gridArea: 'list', ...chromeSurface }}
         >
-          <ShotList
-            steps={steps}
-            legOf={legOf}
-            selectedId={review ? selected?.id ?? null : null}
-            onSelect={setSelectedId}
-          />
+          <div key={`list-${activeHoleNumber}`} className="hole-turn" data-animate={holeTurn != null} data-from={holeTurn ?? undefined}>
+            <ShotList
+              steps={steps}
+              legOf={legOf}
+              selectedId={review ? selected?.id ?? null : null}
+              onSelect={setSelectedId}
+            />
+          </div>
           {courseHasGreens ? (
             // Round 6 (#1379): the green takes the hole picker's place; holes
             // stay a ‹ › away in the hole block.
@@ -528,7 +544,7 @@ export function MapView({
             </>
           ) : (
             <>
-              <HolePicker holes={holes} activeNumber={activeHoleNumber} onSelect={onSwitchHole} />
+              <HolePicker holes={holes} scores={scoresByHoleId} activeNumber={activeHoleNumber} onSelect={onSwitchHole} />
               <div style={{ flex: 1 }} />
             </>
           )}
@@ -856,12 +872,16 @@ function ShotList({
 }
 
 // Desktop jump-to-hole grid under the shot list (phones step with ‹ ›).
+// Each hole's score sits under its number with its pencil mark (0.6), so the
+// grid doubles as a mini scorecard (WEB-10).
 function HolePicker({
   holes,
+  scores,
   activeNumber,
   onSelect,
 }: {
   holes: HoleRow[]
+  scores: Map<string, { score: number | null }>
   activeNumber: number
   onSelect: (n: number) => void
 }) {
@@ -873,15 +893,21 @@ function HolePicker({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: 4 }}>
         {holes.map((h) => {
           const on = h.number === activeNumber
+          const score = scores.get(h.id)?.score ?? 0
           return (
             <button
               key={h.id}
               type="button"
               onClick={() => onSelect(h.number)}
               aria-pressed={on}
-              title={`Hole ${h.number} · Par ${h.par}`}
+              title={`Hole ${h.number} · Par ${h.par}${score > 0 ? ` · scored ${score}` : ''}`}
               style={{
-                height: 30,
+                height: 48,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 1,
                 borderRadius: 3,
                 border: on ? `2px solid ${P.ink}` : `1px solid ${P.line}`,
                 background: on ? P.well : P.raised,
@@ -891,7 +917,18 @@ function HolePicker({
                 cursor: 'pointer',
               }}
             >
-              {h.number}
+              <span>{h.number}</span>
+              <span
+                className="font-serif"
+                style={{ position: 'relative', fontStyle: 'italic', fontSize: 12, lineHeight: '14px', minHeight: 14, fontWeight: 400 }}
+              >
+                {score > 0 ? (
+                  <>
+                    <GolfMark toPar={score - h.par} seed={h.number} scale={0.6} />
+                    <span style={{ position: 'relative' }}>{score}</span>
+                  </>
+                ) : null}
+              </span>
             </button>
           )
         })}

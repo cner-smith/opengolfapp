@@ -3,6 +3,7 @@ import { Text, View } from 'react-native'
 import Svg, { Text as SvgText } from 'react-native-svg'
 import { FONT, TYPE } from '../../lib/typography'
 import { P } from './tokens'
+import { RollSwap } from './RollSwap'
 
 // Glyph ascents / em of the BUNDLED fonts (canvas actualBoundingBoxAscent on
 // assets/fonts).
@@ -83,6 +84,7 @@ export function HeroRow({
   expected,
   trailing,
   emptyLabel = 'no pin\nset yet',
+  rollKey = 0,
 }: {
   /** Already converted + formatted, e.g. { value: '156.4', unit: 'yd' }; null = no distance. */
   distance: { value: string; unit: string } | null
@@ -90,6 +92,10 @@ export function HeroRow({
   trailing?: ReactNode
   /** Beside the "—" when there's no distance: why (no pin / no ball). */
   emptyLabel?: string
+  /** LIV-08: changes only on a discrete event (a Mark, a hole change, a picked
+   *  shot); the numbers roll over then and update in place otherwise, so GPS
+   *  jitter never moves them. */
+  rollKey?: string | number
 }) {
   const long = (distance?.value.split('.')[0]?.length ?? 0) >= 4
   return (
@@ -101,10 +107,11 @@ export function HeroRow({
         accessible
         accessibilityLabel={distance ? `${distance.value} ${distance.unit} to the pin` : emptyLabel.replace('\n', ' ')}
       >
+        <RollSwap swapKey={rollKey} dy={10} outMs={220} inMs={220}>
         {distance ? (
           <HeroNumber value={distance.value} unit={distance.unit} />
         ) : (
-          <>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
             <Text
               allowFontScaling={false}
               style={[TYPE.serif, { fontSize: S, lineHeight: S * 0.9, letterSpacing: LS, color: P.ink35 }]}
@@ -114,13 +121,16 @@ export function HeroRow({
             <Text allowFontScaling={false} style={[TYPE.body, { fontSize: 12, lineHeight: 15, color: P.ink, paddingBottom: 4 }]}>
               {emptyLabel}
             </Text>
-          </>
+          </View>
         )}
+        </RollSwap>
       </View>
       <View style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, paddingBottom: 3 }}>
-        <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 22, lineHeight: 24, color: expected == null ? P.ink35 : P.ink }]}>
-          {expected == null ? '—' : expected.toFixed(1)}
-        </Text>
+        <RollSwap swapKey={rollKey} dy={10} outMs={220} inMs={220}>
+          <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 22, lineHeight: 24, color: expected == null ? P.ink35 : P.ink }]}>
+            {expected == null ? '—' : expected.toFixed(1)}
+          </Text>
+        </RollSwap>
         {/* A 4-digit hero (ball far off the hole) squeezes this column: shrink the
             caption onto one line. The fixed lineHeight blocks Android's shrink, so
             it's dropped only then — 3 digits keep the tuned baseline. */}
