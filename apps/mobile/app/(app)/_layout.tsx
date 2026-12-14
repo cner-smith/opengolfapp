@@ -12,7 +12,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
-import { P } from '../../components/paper/tokens'
+import { FONT_CAP, P } from '../../components/paper/tokens'
+import { Key, KeyText } from '../../components/paper/Paper'
 import { FONT } from '../../lib/typography'
 import Svg, { Path } from 'react-native-svg'
 import { marksPath, pencilUnderline } from '@oga/core'
@@ -134,7 +135,7 @@ export default function AppLayout() {
       <View
         style={{
           flex: 1,
-          backgroundColor: '#1C211C',
+          backgroundColor: P.ink,
           alignItems: 'center',
           justifyContent: 'center',
           padding: 28,
@@ -142,16 +143,18 @@ export default function AppLayout() {
       >
         <StatusBar style="light" animated />
         <Text
+          maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.serif, {
-            color: '#F2EEE5',
+            color: P.chrome,
             fontSize: 20,
             marginBottom: 10,
             textAlign: 'center',
           }]}
         >
-          Something went wrong loading your profile.
+          We couldn&apos;t load your profile.
         </Text>
         <Text
+          maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.body, {
             color: 'rgba(242,238,229,0.65)',
             fontSize: 14,
@@ -159,30 +162,18 @@ export default function AppLayout() {
             marginBottom: 22,
           }]}
         >
-          Check your connection, then try again.
+          Check your signal, then try again.
         </Text>
-        <Pressable
-          accessibilityRole="button"
+        <Key
+          tone="primary"
           accessibilityLabel="Try again"
           onPress={() => setRetryNonce((n) => n + 1)}
-          style={{
-            backgroundColor: '#1F3D2C',
-            borderRadius: 2,
-            paddingVertical: 14,
-            paddingHorizontal: 22,
-          }}
+          faceStyle={{ minHeight: 48, paddingHorizontal: 22 }}
         >
-          <Text
-            style={[TYPE.bodyBold, {
-              color: '#F2EEE5',
-              fontSize: 14,
-              fontWeight: '600',
-              letterSpacing: 0.3,
-            }]}
-          >
+          <KeyText tone="primary" bold size={15}>
             Try again
-          </Text>
-        </Pressable>
+          </KeyText>
+        </Key>
       </View>
     )
   }
