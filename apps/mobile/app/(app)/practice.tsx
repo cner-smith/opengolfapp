@@ -357,9 +357,9 @@ function NoPlan({
 // Apple 5.1.2(i): say who gets the data before the press that sends it.
 function AiDisclosure({ style }: { style?: TextStyle }) {
   return (
-    <Text testID="practice-ai-disclosure" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19 }, style]}>
-      Claude, Anthropic’s AI, writes your plan. Generating sends it your handicap, skill level, goal, how often you
-      play, where you practice, your strokes-gained numbers and your plan note. Never your name or email.
+    <Text testID="practice-ai-disclosure" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 12, lineHeight: 17 }, style]}>
+      Claude, Anthropic’s AI, writes your plan. Generating sends it your handicap, skill, goal, how often you play,
+      where you practice, strokes gained and plan note. Never your name or email.
     </Text>
   )
 }

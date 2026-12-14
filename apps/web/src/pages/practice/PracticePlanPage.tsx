@@ -99,9 +99,9 @@ function GenerateButton({ label, onGenerate, isPending }: { label: string; onGen
 // Apple 5.1.2(i): say who gets the data before the press that sends it.
 function AiDisclosure() {
   return (
-    <p className="text-caddie-ink-dim" data-testid="ai-disclosure" style={{ fontSize: 13, lineHeight: 1.5, marginTop: 10, maxWidth: 440 }}>
-      Claude, Anthropic&rsquo;s AI, writes your plan. Generating sends it your handicap, skill level, goal, how often you
-      play, where you practice, your strokes-gained numbers and your plan note. Never your name or email.
+    <p className="text-caddie-ink-dim" data-testid="ai-disclosure" style={{ fontSize: 12, lineHeight: '17px', marginTop: 8, maxWidth: 440 }}>
+      Claude, Anthropic&rsquo;s AI, writes your plan. Generating sends it your handicap, skill, goal, how often you play,
+      where you practice, strokes gained and plan note. Never your name or email.
     </p>
   )
 }
