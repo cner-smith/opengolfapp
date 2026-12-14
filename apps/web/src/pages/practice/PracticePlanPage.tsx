@@ -710,7 +710,7 @@ function FocusBar({ label, value, max, d }: { label: string; value: number; max:
   const color = value > 0 ? '#1F3D2C' : value < 0 ? '#A33A2A' : '#8A8B7E'
   return (
     <div className="flex items-center" style={{ gap: 12 }} role="img" aria-label={`${label} ${formatSG(value)} strokes a round`}>
-      <div className="text-caddie-ink" style={{ width: 120, fontSize: 14, flexShrink: 0 }}>
+      <div className="text-caddie-ink" style={{ width: 118, fontSize: 13, flexShrink: 0, whiteSpace: 'nowrap' }}>
         {label}
       </div>
       <div className="relative flex-1" style={{ height: 10 }}>
