@@ -10,8 +10,11 @@ type Marks = { m: Mark; at: number }[]
 // Draws pencil marks (core pencil.ts) by hand: the stroke grows over
 // `duration` ms (default: the marks' own timing) after `delay`. Not playing,
 // or under Reduce Motion, it is the finished mark. `marks` must be stable
-// (memoised) or the drawing restarts.
-export function useMarkDraw(marks: Marks, { play = true, delay = 0, duration }: { play?: boolean; delay?: number; duration?: number } = {}): string {
+// (memoised) or the drawing restarts. `ease` maps progress 0..1 (default linear).
+export function useMarkDraw(
+  marks: Marks,
+  { play = true, delay = 0, duration, ease }: { play?: boolean; delay?: number; duration?: number; ease?: (p: number) => number } = {},
+): string {
   const reduce = useReducedMotion()
   const total = useMemo(() => marksDuration(marks), [marks])
   const final = useMemo(() => marksPath(marks, 1e9), [marks])
@@ -29,7 +32,7 @@ export function useMarkDraw(marks: Marks, { play = true, delay = 0, duration }: 
       if (!t0) t0 = now + delay
       const p = (now - t0) / span
       if (p >= 1) return setT(Infinity)
-      setT(Math.max(0, p) * total)
+      setT((ease ? ease(Math.max(0, p)) : Math.max(0, p)) * total)
       raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
