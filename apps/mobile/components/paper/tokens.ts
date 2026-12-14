@@ -1,3 +1,5 @@
+import { PixelRatio } from 'react-native'
+
 // #611 "paper" system (LOCKED-SPEC §0–§1). Square (radius 3), hard ink
 // ledges under everything pressable, grain on opaque paper, translucent
 // "glass" only on the two map plates. The keys over the live map are a
@@ -49,3 +51,14 @@ export const GAP = 8
 // Large-text cap for the fixed-size paper chrome (#808). React 19 ignores
 // Text.defaultProps on function components, so each Text carries it.
 export const FONT_CAP = 1.3
+
+// Over the live map the chrome caps lower still (LIV-01): one-line labels
+// shrink to fit (down to 0.85) rather than clip.
+export const MAP_FONT_CAP = 1.15
+
+/** A lineHeight that grows with the system font scale up to `cap`, as the
+ *  glyphs beside a maxFontSizeMultiplier={cap} do: a fixed lineHeight let
+ *  large text outgrow its line box and clip (LIV-01). */
+export function scaledLine(size: number, ratio: number, cap: number = FONT_CAP): number {
+  return Math.round(size * ratio * Math.min(PixelRatio.getFontScale(), cap))
+}

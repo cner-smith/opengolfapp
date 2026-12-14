@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { PixelRatio, Pressable, Text, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText } from './Paper'
 import { Icon } from './icons'
-import { FONT_CAP, P } from './tokens'
+import { FONT_CAP, MAP_FONT_CAP, P, scaledLine } from './tokens'
 
 // Footer pieces (#611 §6) shared by the live dock and the past-round footer:
 // the voice line and the bottom row's keys.
@@ -34,7 +34,7 @@ export function Voice({
     >
       {/* lineHeight 22 holds an Em's Fraunces 17 (ascent + descent ≈ 21): at 18 Android's
           line-height span cut the descender ('yd'). */}
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: 22, color: P.ink }]}>{children}</Text>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 14, lineHeight: scaledLine(14, 22 / 14), color: P.ink }]}>{children}</Text>
       {trailing}
     </View>
   )
@@ -82,6 +82,9 @@ export function SmallKey({
   )
 }
 
+// LIV-01: past the map cap, the dock trades key padding for label room.
+const largeText = () => PixelRatio.getFontScale() > MAP_FONT_CAP
+
 export function Secondary({
   label,
   onPress,
@@ -108,7 +111,7 @@ export function Secondary({
       disabled={disabled}
       stretch
       style={{ flexShrink: 1, maxWidth: 120 }}
-      faceStyle={{ minHeight: 49, paddingHorizontal: 10, paddingVertical: 3, flexDirection: 'row', gap: 6 }}
+      faceStyle={{ minHeight: 49, paddingHorizontal: largeText() ? 6 : 10, paddingVertical: 3, flexDirection: 'row', gap: 6 }}
     >
       {icon}
       <KeyText disabled={disabled} numberOfLines={2} style={color && !disabled ? { color } : undefined}>
@@ -136,6 +139,9 @@ export function Primary({
   a11y?: string
   pressHaptic?: boolean
 }) {
+  // LIV-01: at large text the subline goes rather than cut 'Mark my ball'.
+  // The label still says it to screen readers.
+  const shownSub = largeText() ? undefined : sub
   return (
     <Key
       pressHaptic={pressHaptic}
@@ -147,11 +153,13 @@ export function Primary({
       // Grows into the row (§6: flex 1) from its natural width, and shrinks no
       // further than 45%: as a flex:1 leftover it wrapped "Mark my ball" to
       // four lines at 1.3×, and a 60% cap left two-button rows short of the edge.
-      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: '45%' }}
+      // At large text the floor drops to 36% so two keys beside it keep room
+      // for their longest word (at 45% 'Re-place' and 'Missed' broke mid-word).
+      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: largeText() ? '36%' : '45%' }}
       faceStyle={{ minHeight: 49, paddingHorizontal: 8, paddingVertical: 3 }}
     >
       <LabelSwap
-        id={`${label}|${sub ?? ''}`}
+        id={`${label}|${shownSub ?? ''}`}
         render={(l) => {
           const [text, subText] = l.split('|')
           return (

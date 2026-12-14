@@ -39,6 +39,7 @@ import {
 import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
 import { Key, KeyText, Rocker } from '../../paper/Paper'
+import { RollSwap } from '../../paper/RollSwap'
 import { Primary } from '../../paper/Dock'
 import { Icon } from '../../paper/icons'
 import { MAP_KEY, P } from '../../paper/tokens'
@@ -361,7 +362,7 @@ function GreenKey({
           {/* The trailing space keeps Android from clipping the italic's last figure. */}
           {sheet ? `${Math.round(sheet.onPaces)} on · ${Math.round(sheet.sidePaces)} ${sheet.side === 'left' ? 'L' : 'R'} ` : 'Set pin '}
         </Text>
-        <KeyText size={11}>Green</KeyText>
+        <KeyText size={11} fit>Green</KeyText>
       </View>
     </Pressable>
   )
@@ -641,6 +642,10 @@ function Detail(
         />
       </Animated.View>
       <Animated.View style={[{ position: 'absolute', left: gsq.x, top: gsq.y, width: G0, height: G0 }, p.greenStyle]}>
+        {/* LIV-18: a mode switch crossfades the old picture away over the new
+            (180 ms); outline, rulers and flag are the same in both, so only
+            the data changes. */}
+        <RollSwap swapKey={shown} outMs={180} inMs={180} fadeIn={false}>
         <GreenDrawing
           green={green}
           frame={drawn}
@@ -656,6 +661,7 @@ function Detail(
           rails={layers.rails}
           pinToSand={p.sandPacesOn}
         />
+        </RollSwap>
         <GestureDetector gesture={pan}>
           <View
             accessibilityLabel="Pin: drag to move"
@@ -682,7 +688,9 @@ function Detail(
                 <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
               </View>
               {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
-              {p.mode !== 'plain' && <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} />}
+              <RollSwap swapKey={p.mode} outMs={180} inMs={180}>
+                {p.mode !== 'plain' ? <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} /> : null}
+              </RollSwap>
             </>
           ) : (
             <>

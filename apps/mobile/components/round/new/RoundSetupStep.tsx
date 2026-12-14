@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import {
   CAPTURE_MODES,
   CAPTURE_MODE_LABELS,
@@ -119,7 +120,8 @@ export function RoundSetupStep({
         {courseName}
       </Text>
 
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 18 }}>
         {mode === 'live' && (
           <View style={{ marginBottom: 22 }}>
             <SectionHead title="How do you want to track it?" />
@@ -217,6 +219,18 @@ export function RoundSetupStep({
           busy={busy}
         />
       </ScrollView>
+      {/* LIV-16: the last 24 dp fade into the paper, so a tee cut by the
+          footer reads as "more below", not a layout bug. */}
+      <Svg pointerEvents="none" width="100%" height={24} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <Defs>
+          <LinearGradient id="teeFade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={P.chrome} stopOpacity={0} />
+            <Stop offset="1" stopColor={P.chrome} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="24" fill="url(#teeFade)" />
+      </Svg>
+      </View>
 
       <View
         style={{
@@ -224,6 +238,10 @@ export function RoundSetupStep({
           gap: 10,
           paddingVertical: 14,
           paddingBottom: insets.bottom + 14,
+          borderTopWidth: 1,
+          borderColor: P.ink,
+          marginHorizontal: -18,
+          paddingHorizontal: 18,
         }}
       >
         <Key accessibilityLabel="Back" onPress={onBack} disabled={busy} style={{ flex: 1 }} faceStyle={{ minHeight: 48 }}>

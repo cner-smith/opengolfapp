@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   CAPTURE_MODES,
@@ -52,6 +52,9 @@ export function NewRoundPage() {
   const [holeChoice, setHoleChoice] = useState<number | null>(null)
   const [otherHoles, setOtherHoles] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // WEB-11: Start round with no course shakes the course search.
+  const courseSection = useRef<HTMLElement>(null)
+  const [courseNudge, setCourseNudge] = useState(false)
   // An unfinished round from the last day, found when starting a live one.
   const [unfinishedId, setUnfinishedId] = useState<string | null>(null)
 
@@ -74,6 +77,9 @@ export function NewRoundPage() {
     if (!user) return
     if (!courseId) {
       setError('Pick a course first.')
+      setCourseNudge(false)
+      requestAnimationFrame(() => setCourseNudge(true))
+      courseSection.current?.querySelector('input')?.focus()
       return
     }
     if (otherHoles != null && (!otherHoles || !isRoundHoleCount(holeCount))) {
@@ -177,7 +183,13 @@ export function NewRoundPage() {
         </Group>
 
         <Group title="Where and when">
-          <section aria-label="Course" style={{ borderBottom: LINE_RULE, paddingBottom: 14 }}>
+          <section
+            ref={courseSection}
+            aria-label="Course"
+            className={[!courseId && error ? 'course-missing' : '', courseNudge ? 'course-nudge' : ''].join(' ')}
+            onAnimationEnd={(e) => e.target === e.currentTarget && setCourseNudge(false)}
+            style={{ borderBottom: LINE_RULE, paddingBottom: 14 }}
+          >
             <div style={rowStyle}>
               <span className="text-caddie-ink" style={{ fontSize: 15 }}>
                 Course
@@ -202,6 +214,7 @@ export function NewRoundPage() {
                 setOtherHoles(null)
               }}
               requestGps={mode === 'live'}
+              showNearby
             />
           </section>
 
@@ -209,7 +222,7 @@ export function NewRoundPage() {
             <section aria-label="Tee" style={{ borderBottom: LINE_RULE, paddingBottom: 14 }}>
               <div style={rowStyle}>
                 <span className="text-caddie-ink" style={{ fontSize: 15 }}>
-                  Tee
+                  Tee played
                 </span>
                 <span className="text-caddie-ink-dim" style={{ fontSize: 13, textAlign: 'right' }}>
                   Its rating and slope feed your handicap
@@ -272,7 +285,7 @@ export function NewRoundPage() {
             </div>
           )}
 
-          <label style={{ ...rowStyle, borderBottom: courseTeeId ? 'none' : LINE_RULE }}>
+          <label style={{ ...rowStyle, borderBottom: courseId && !holesLoading && tees.length === 0 ? LINE_RULE : 'none' }}>
             <span className="text-caddie-ink" style={{ fontSize: 15 }}>
               Date
             </span>
@@ -293,17 +306,18 @@ export function NewRoundPage() {
             />
           </label>
 
-          {/* A tee from the course list sets the colour itself. */}
-          {!courseTeeId && (
+          {/* LIV-17: the course's own tees carry the color; the color chips
+              are only the fallback for a course with no tee rows. */}
+          {courseId && !holesLoading && tees.length === 0 && (
             <div style={{ ...rowStyle, flexWrap: 'wrap' }}>
               <span className="text-caddie-ink" style={{ fontSize: 15 }}>
-                Tee colour
+                Tee color
               </span>
               <Rocker
                 options={TEE_COLORS}
                 value={teeColor}
                 onChange={setTeeColor}
-                label="Tee colour"
+                label="Tee color"
                 className="w-full sm:w-[380px]"
               />
             </div>
@@ -320,6 +334,9 @@ export function NewRoundPage() {
           <button
             type="submit"
             disabled={createRoundMutation.isPending || holesLoading}
+            // WEB-11: no course yet = the sunk aria-disabled look, still
+            // focusable; a press points at the course search instead.
+            aria-disabled={!courseId || undefined}
             className="key key-primary"
             style={{
               fontSize: 14,

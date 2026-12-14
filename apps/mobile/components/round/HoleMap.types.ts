@@ -140,6 +140,9 @@ export interface HoleMapProps {
    * reposition, but stray taps while reviewing don't move it (#593).
    */
   tapToPlaceBall?: boolean
+  /** Live round: the last Mark (n counts them; 0 = none yet). Each new n
+   *  stamps the marked spot on this hole (LIV-07). */
+  markStamp?: { n: number; hole: number; at: LatLng; from: LatLng | null }
   /**
    * When set, the camera flies here whenever the point changes — independent
    * of `center`/GPS/phase, so it can't be fought by the auto-center-on-GPS

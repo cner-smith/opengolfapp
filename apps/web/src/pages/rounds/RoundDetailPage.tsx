@@ -443,6 +443,7 @@ export function RoundDetailPage() {
           saveError={saveError}
           editingOnMap={editingOnMap}
           holeScore={activeHoleScore}
+          scoresByHoleId={scoresByHoleId}
           shotBusy={removeShot.isPending || insertShot.isPending}
           onRemoveShot={(id) => removeShot.mutateAsync(id).catch(shotError)}
           onAddShot={async (afterShotId, start) => {

@@ -599,6 +599,10 @@ export default function LiveRoundSession({
           ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
           : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
         distance={heroDistance}
+        // LIV-08: the hero rolls over only when a Mark moves the ball (either
+        // capture mode), the hole changes or a played shot is picked; never on
+        // GPS jitter or the aim's Confirm, which keeps the number.
+        heroRollKey={editMode ? `${holeNumber}:pick:${activeShotIdx}` : `${holeNumber}:mark:${actions.stamp.n}`}
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}
         onLeave={() => setActiveDialog('leave')}
@@ -671,6 +675,7 @@ export default function LiveRoundSession({
             !finalState.isRevisitingPlayedHole
           }
           tapToPlaceBall={!editMode}
+          markStamp={actions.stamp}
           focusOn={editMode ? data.shots[activeShotIdx]?.start ?? null : null}
           recenterRef={recenterRef}
           lefty={lefty}

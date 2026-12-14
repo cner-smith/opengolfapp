@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatLocation, MAY_BE_CLOSED, splitMayBeClosed } from '@oga/core'
-import { getFacilityUnits } from '@oga/supabase'
+import {
+  courseDistanceYards,
+  courseResultLine,
+  formatLocation,
+  MAY_BE_CLOSED,
+  nearestCourses,
+  splitMayBeClosed,
+} from '@oga/core'
+import { coursesAround, getFacilityUnits } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
   useCourseSearch,
@@ -9,6 +16,7 @@ import {
 } from '../../hooks/useCourses'
 import { toUserMessage } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
+import { useUnits } from '../../hooks/useUnits'
 
 type FacilityRow = Database['public']['Tables']['facilities']['Row']
 type CourseRow = Database['public']['Tables']['courses']['Row']
@@ -25,6 +33,8 @@ interface CourseSearchProps {
    *  empty field. Only used as the initial value — later prop changes
    *  don't reset an in-progress search. */
   initialQuery?: string
+  /** New round only: the empty box offers the courses near the player (#1665). */
+  showNearby?: boolean
 }
 
 interface GpsState {
@@ -38,6 +48,7 @@ export function CourseSearch({
   onSelect,
   requestGps = false,
   initialQuery = '',
+  showNearby = false,
 }: CourseSearchProps) {
   const [query, setQuery] = useState(initialQuery)
   const [creatingManual, setCreatingManual] = useState(false)
@@ -52,6 +63,7 @@ export function CourseSearch({
   // it — search never asks. Not used to place a new course: past-round entry
   // happens anywhere.
   const [knownPos, setKnownPos] = useState<{ lat: number; lng: number } | null>(null)
+  const [knownAllowed, setKnownAllowed] = useState(false)
   useEffect(() => {
     if (requestGps || typeof navigator === 'undefined' || !navigator.permissions) return
     let live = true
@@ -59,6 +71,7 @@ export function CourseSearch({
       .query({ name: 'geolocation' })
       .then((s) => {
         if (s.state !== 'granted') return
+        if (live) setKnownAllowed(true)
         navigator.geolocation.getCurrentPosition(
           (pos) => live && setKnownPos({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
           () => {},
@@ -71,6 +84,9 @@ export function CourseSearch({
     }
   }, [requestGps])
   const near = gps.status === 'ok' ? { lat: gps.lat!, lng: gps.lng! } : knownPos
+  // Allowed but no fix yet: Near you says it's finding them, not 'allow
+  // location' (#1807).
+  const locating = knownAllowed || gps.status === 'pending'
   const search = useCourseSearch(query, near)
   const importApi = useImportApiCourse()
 
@@ -78,19 +94,25 @@ export function CourseSearch({
   const localResults = search.data?.standalone ?? []
   // Courses that may be closed (#1508) list last, under every other result.
   const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
-  const courseRow = (c: (typeof localResults)[number]) => (
+  const { unit } = useUnits()
+  const courseRow = (c: (typeof localResults)[number]) => {
+    // Always a second line, so same-named courses differ (#1656).
+    const line = courseResultLine(c, near, unit)
+    return (
     <SearchRow
       key={c.id}
       selected={selectedCourseId === c.id}
       title={c.name}
-      subtitle={[c.city, c.state].filter((s) => !!s).join(', ') || undefined}
+      distance={line.distance ?? undefined}
+      subtitle={line.detail}
       note={c.closed_reason ? MAY_BE_CLOSED : undefined}
       onClick={() => {
         onSelect(c.id, c.name)
         setQuery('')
       }}
     />
-  )
+    )
+  }
   const facilityResults = search.data?.facilities ?? []
   const hasResults =
     apiResults.length > 0 || localResults.length > 0 || facilityResults.length > 0
@@ -181,6 +203,29 @@ export function CourseSearch({
           fontSize: 14,
         }}
       />
+
+      {showNearby && query.trim().length === 0 && !creatingManual && (
+        <NearYou
+          near={near}
+          locating={locating}
+          onPick={(c) => onSelect(c.id, c.name)}
+          row={(c, i) => {
+            const line = courseResultLine(c, near, unit)
+            return (
+              <SearchRow
+                key={c.id}
+                className="nf-rise"
+                style={i === 0 ? { animationDelay: '0ms', borderTop: 'none' } : { animationDelay: `${i * 80}ms` }}
+                selected={selectedCourseId === c.id}
+                title={c.name}
+                distance={line.distance ?? undefined}
+                subtitle={line.detail}
+                onClick={() => onSelect(c.id, c.name)}
+              />
+            )
+          }}
+        />
+      )}
 
       {query.trim().length > 0 && !creatingManual && (
         <div
@@ -365,15 +410,102 @@ function SearchGroup({
   )
 }
 
+// The empty search box (#1665): up to 3 courses near the player, the closest
+// under a mile with 'Play here →'. Without a position, one line saying how,
+// or, with location allowed, that the first fix is on its way (#1807).
+const PLAY_HERE_YARDS = 1760
+function NearYou({
+  near,
+  locating,
+  onPick,
+  row,
+}: {
+  near: { lat: number; lng: number } | null
+  locating: boolean
+  onPick: (c: CourseRow) => void
+  row: (c: CourseRow, i: number) => React.ReactNode
+}) {
+  const [rows, setRows] = useState<CourseRow[]>([])
+  const [noFix, setNoFix] = useState(false)
+  const hasPos = near != null
+  useEffect(() => {
+    setNoFix(false)
+    if (!locating || hasPos) return
+    const t = setTimeout(() => setNoFix(true), 15_000)
+    return () => clearTimeout(t)
+  }, [locating, hasPos])
+  const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
+  const [failed, setFailed] = useState<unknown>(null)
+  useEffect(() => {
+    setRows([])
+    setFailed(null)
+    if (!near) return
+    const ctrl = new AbortController()
+    coursesAround(supabase, near, ctrl.signal)
+      .then((data) => {
+        if (!ctrl.signal.aborted) setRows(nearestCourses(data as unknown as CourseRow[], near, 3))
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) setFailed(e)
+      })
+    return () => ctrl.abort()
+    // `near` is read through nearKey: only a ~1 km move refetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearKey])
+  if (!near) {
+    return (
+      <p className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
+        {!locating
+          ? 'Type a course name, or allow location to see courses near you.'
+          : noFix
+            ? 'No location fix yet. Type a course name instead.'
+            : 'Finding courses near you…'}
+      </p>
+    )
+  }
+  if (failed) {
+    return (
+      <p className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
+        Couldn’t load courses near you: {toUserMessage(failed)}
+      </p>
+    )
+  }
+  if (rows.length === 0) return null
+  const closest = rows[0]!
+  const playHere = (courseDistanceYards(closest, near) ?? Infinity) < PLAY_HERE_YARDS
+  return (
+    <div>
+      <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontWeight: 500, marginBottom: 6 }}>
+        Near you
+      </h2>
+      <div className="bg-caddie-surface" style={{ border: '1px solid #D9D2BF', borderRadius: 2 }}>
+        {rows.map((c, i) => row(c, i))}
+      </div>
+      {playHere && (
+        <button type="button" className="key key-primary w-full" style={{ marginTop: 10 }} onClick={() => onPick(closest)}>
+          Play here <span className="serif-italic">→</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
 function SearchRow({
   title,
+  distance,
   subtitle,
   note,
   selected,
   busy,
   onClick,
+  className = '',
+  style,
 }: {
   title: string
+  /** Distance from the player, set in the serif numerals (#1656). */
+  distance?: string
+  className?: string
+  style?: React.CSSProperties
   subtitle?: string
   /** A caution line under the subtitle (#1508). */
   note?: string
@@ -386,11 +518,12 @@ function SearchRow({
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="block w-full text-left transition-colors hover:bg-caddie-bg disabled:opacity-50"
+      className={`block w-full text-left transition-colors duration-[120ms] hover:bg-caddie-bg active:bg-caddie-surface-2 disabled:opacity-50 ${className}`}
       style={{
         padding: '12px 14px',
-        backgroundColor: selected ? 'rgba(31,61,44,0.08)' : 'transparent',
+        backgroundColor: selected ? 'rgba(31,61,44,0.08)' : undefined,
         borderTop: '1px solid #D9D2BF',
+        ...style,
       }}
     >
       <div
@@ -404,6 +537,11 @@ function SearchRow({
           className="text-caddie-ink-mute"
           style={{ fontSize: 12, marginTop: 2 }}
         >
+          {distance && (
+            <span className="font-serif text-caddie-ink" style={{ fontSize: 13 }}>
+              {distance} ·{' '}
+            </span>
+          )}
           {subtitle}
         </div>
       )}
