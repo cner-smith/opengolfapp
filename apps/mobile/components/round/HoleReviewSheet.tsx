@@ -463,9 +463,12 @@ function ShotRow({
   const speedText = SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
   const expand = (children: React.ReactNode) => <View style={{ marginTop: 10, gap: 7 }}>{children}</View>
+  // The quiet ✕ goes to ink while held and its row's rule thickens, so the
+  // player sees which shot it hits. Brick red is kept for the confirm's Delete.
+  const [deleteHeld, setDeleteHeld] = useState(false)
 
   return (
-    <View style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: P.line }}>
+    <View style={{ paddingVertical: 12, borderBottomWidth: deleteHeld ? 1.5 : 1, borderColor: deleteHeld ? P.lineStrong : P.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 9 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {row.shotNumber}</Text>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
@@ -482,10 +485,12 @@ function ShotRow({
           accessibilityLabel={`Delete shot ${row.shotNumber}`}
           disabled={deleteDisabled}
           onPress={onDelete}
+          onPressIn={() => setDeleteHeld(true)}
+          onPressOut={() => setDeleteHeld(false)}
           hitSlop={10}
           style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', opacity: deleteDisabled ? 0.35 : 1 }}
         >
-          <Icon.x size={16} color={P.neg} />
+          <Icon.x size={16} color={deleteHeld ? P.ink : P.inkDim} />
         </Pressable>
       </View>
 
