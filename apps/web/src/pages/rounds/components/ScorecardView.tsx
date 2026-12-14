@@ -97,9 +97,12 @@ export function ScorecardView({
   const count = (k: 'fairway_hit' | 'gir') => {
     const t = tally(k)
     return t && (
-      <span className="block font-serif italic tabular" style={{ fontSize: 12, fontWeight: 500 }}>
-        {t}
-      </span>
+      <>
+        <br />
+        <span className="font-serif italic tabular" style={{ fontSize: 12, fontWeight: 500 }}>
+          {t}
+        </span>
+      </>
     )
   }
   return (
