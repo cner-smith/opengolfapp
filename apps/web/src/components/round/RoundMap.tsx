@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { DEFAULT_HANDICAP, ellipsePoint, greenMiddle, greenOverlays, nearestTurn, tagBox, type DistanceUnit, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
+import { ellipsePoint, greenMiddle, greenOverlays, nearestTurn, tagBox, type DistanceUnit, type ShotMarkerCategory, type Wayfinder, type WindHour } from '@oga/core'
 import type mapboxgl from 'mapbox-gl'
 import { useUnits } from '../../hooks/useUnits'
 import { MAPBOX_TOKEN_PRESENT } from '../../lib/mapbox'
@@ -125,8 +125,6 @@ interface RoundMapProps {
   /** Single-color dispersion-dots overlay (Phase C). Toggle + club picker. */
   dotsVisible?: boolean
   selectClub?: (distanceToTargetYards: number | null) => ClubPick | null
-  /** Player handicap index — feeds the live best-case-SG readout (Phase D). */
-  handicap?: number
   /** The selected saved shot and a click on another one (#1217). */
   selectedShotId?: string | null
   onSelectShot?: (shotId: string) => void
@@ -181,7 +179,6 @@ export function RoundMap({
   circleRadiusYards = 0,
   dotsVisible = false,
   selectClub = NO_CLUB_PICK,
-  handicap = DEFAULT_HANDICAP,
   selectedShotId = null,
   onSelectShot,
   green = NO_GREEN,
@@ -275,14 +272,12 @@ export function RoundMap({
     effectivePin,
     pinStrong: pinOverride != null || roundPinSet,
     holeNumber: hole?.number ?? 1,
-    par: hole?.par ?? null,
     effectiveTee,
     overlayMode,
     arcWidthYards,
     circleRadiusYards,
     dotsVisible,
     selectClub,
-    handicap,
     onMovePoint,
     onMovePin,
     onSetAim,

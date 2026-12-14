@@ -332,7 +332,7 @@ export default function LiveRoundSession({
   // On the green: putting, or walking to the ball after a missed putt.
   const onGreenLive = finalState.roundState === 'PUTTING' ||
     (!editMode && finalState.roundState === 'PLACE_BALL' && data.lastShotPutt && !data.lastShotHoled)
-  const { handicap, ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
+  const { ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
     editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: onGreenLive,
   })
@@ -600,7 +600,6 @@ export default function LiveRoundSession({
         <HoleMap
           projectRef={projectRef}
           hideBall={puttDrop != null}
-          teeShot={teeShot}
           center={center}
           pin={data.storedPin}
           roundPin={data.roundPin}
@@ -619,7 +618,6 @@ export default function LiveRoundSession({
               : null
           }
           onLastShotOffscreen={setLastShotArrow}
-          handicap={handicap}
           // Edit mode: only the shots BEFORE the active one form the
           // breadcrumb (mirrors PastRoundMap's review stepper) — the active
           // shot itself is the `ball` above, and shots after it aren't drawn
