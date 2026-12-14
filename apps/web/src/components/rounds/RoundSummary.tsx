@@ -169,7 +169,7 @@ export function RoundTotals({
         {beat && par > 0 && (
           <>
             <svg aria-hidden width="100%" height="8" viewBox="0 0 100 8" preserveAspectRatio="none" style={{ display: 'block', marginTop: 14 }}>
-              <path className="round-rule" d="M0.5 4.4 Q35 3.2 70 3.8 T99.5 3.6" pathLength={1} fill="none" stroke="#1C211C" strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              <path className="round-rule" d="M0.5 4.4 Q35 3.2 70 3.8 T99.5 3.6" pathLength={1} fill="none" stroke="#1C211C" strokeWidth={1.5} />
             </svg>
             <p className="round-sign-in font-serif italic text-caddie-ink" style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.3, marginTop: 8, '--at': '1000ms' } as CSSProperties}>
               {roundSignOff(score, course)}
@@ -182,7 +182,7 @@ export function RoundTotals({
               {highlight.text}
               {highlight.best && (
                 <svg aria-hidden className="absolute left-0" width="100%" height="8" viewBox="0 0 100 8" preserveAspectRatio="none" style={{ bottom: -7 }}>
-                  <path className="round-best-line" d="M1 4.6 Q30 2.6 60 3.4 T99 3" pathLength={1} fill="none" stroke="#353430" strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  <path className="round-best-line" d="M1 4.6 Q30 2.6 60 3.4 T99 3" pathLength={1} fill="none" stroke="#353430" strokeWidth={1.5} />
                 </svg>
               )}
             </span>
