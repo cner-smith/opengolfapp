@@ -12,6 +12,7 @@ import {
   parseLocalDate,
   shouldPromptPlanRefresh,
   pastWeekLine,
+  planWaitLines,
   todayLocalDate,
   weekDoneLine,
   weekProgress,
@@ -38,6 +39,7 @@ import {
   planSessions,
   renderInstructions,
 } from './drillDisplay'
+import '../dashboard/dashboard.css'
 
 // Resolved drill row from useDrillsByIds (shape mirrors getDrillsByIds' select).
 type ResolvedDrill = {
@@ -127,24 +129,29 @@ function AiDisclosure() {
   )
 }
 
-/** Keyframes inlined so the progress bar stays local to this page. */
-function GenerateProgressBar({ visible }: { visible: boolean }) {
-  if (!visible) return null
+// While the plan is written (10–16 s): the finding is a pencil scrawl, and the
+// generator's real steps fade in under it one at a time, 1.2 s apart
+// (index.css plan-wait). No progress numbers: there are none to give.
+function PlanWait({ lines }: { lines: string[] }) {
   return (
-    <div
-      aria-hidden="true"
-      style={{ position: 'relative', height: 3, width: '100%', background: '#EBE5D6', overflow: 'hidden', borderRadius: 2 }}
-    >
-      <style>{`
-        @keyframes oga-progress-slide {
-          0%   { transform: translateX(-100%); }
-          100% { transform: translateX(400%); }
-        }
-      `}</style>
-      <div
-        className="bg-caddie-accent"
-        style={{ position: 'absolute', inset: 0, width: '25%', animation: 'oga-progress-slide 1.4s ease-in-out infinite' }}
-      />
+    <div role="status" aria-label="Writing your plan" style={{ maxWidth: 680, marginBottom: 22 }}>
+      <svg className="plan-scrawl" aria-hidden width="62%" height="22" viewBox="0 0 300 22" preserveAspectRatio="none">
+        <path
+          d="M2 13 C 18 4, 30 19, 46 11 S 74 5, 90 12 S 118 18, 134 10 S 160 4, 178 12 S 206 18, 222 9 S 252 5, 268 12 S 288 15, 298 10"
+          fill="none"
+          stroke="#353430"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          opacity="0.55"
+        />
+      </svg>
+      <ul style={{ marginTop: 12, display: 'grid', gap: 6 }}>
+        {lines.map((line, i) => (
+          <li key={line} className="plan-wait-line text-caddie-ink-dim" style={{ fontSize: 14, '--i': i } as React.CSSProperties}>
+            {line}…
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -211,26 +218,25 @@ function NoPlanState({
   finding,
   onGenerate,
   isPending,
+  waitLines,
   aiDisclosure,
   errorNotice,
 }: {
   finding: string | null
   onGenerate: () => void
   isPending: boolean
+  waitLines: string[]
   aiDisclosure: boolean
   errorNotice: React.ReactNode
 }) {
   return (
     <div>
       <Title sub="No plan this week yet" />
-      {finding ? <Finding text={finding} /> : null}
+      {isPending ? <PlanWait lines={waitLines} /> : finding ? <Finding text={finding} /> : null}
       <div
         className="bg-caddie-surface"
         style={{ border: `1px solid ${LINE}`, borderRadius: 4, padding: '28px 26px', maxWidth: 640, position: 'relative' }}
       >
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-          <GenerateProgressBar visible={isPending} />
-        </div>
         <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontWeight: 500, fontStyle: 'italic', lineHeight: 1.2 }}>
           A week built from your own numbers.
         </h2>
@@ -840,6 +846,9 @@ export function PracticePlanPage() {
   ) : null
 
   const mayUseAi = generateMaySendToAi(roundsWithSG.data)
+  const waitLines = planWaitLines(roundsWithSG.data ?? null, summary?.areas ?? [])
+  // A plan that just arrived: its sessions rise in (dashboard.css dash-rise).
+  const arrived = generate.isSuccess
 
   if (planQuery.isLoading) return <LoadingState />
 
@@ -849,6 +858,7 @@ export function PracticePlanPage() {
         finding={finding}
         onGenerate={onGenerate}
         isPending={generate.isPending}
+        waitLines={waitLines}
         aiDisclosure={mayUseAi}
         errorNotice={errorNotice}
       />
@@ -873,11 +883,6 @@ export function PracticePlanPage() {
 
   return (
     <div>
-      {generate.isPending ? (
-        <div style={{ marginBottom: 8 }}>
-          <GenerateProgressBar visible />
-        </div>
-      ) : null}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between" style={{ gap: 12 }}>
         <Title sub={sub} />
         {generateLabel ? (
@@ -889,7 +894,11 @@ export function PracticePlanPage() {
         ) : null}
       </div>
 
-      <Finding text={finding ?? plan.ai_insight ?? 'Your practice plan'} />
+      {generate.isPending ? (
+        <PlanWait lines={waitLines} />
+      ) : (
+        <Finding text={finding ?? plan.ai_insight ?? 'Your practice plan'} />
+      )}
 
       <WeekBar week={week} past={isExpired} />
 
@@ -905,13 +914,14 @@ export function PracticePlanPage() {
             </PastSessions>
           ) : (
             sessions.map((session, i) => (
-              <SessionBlock
-                key={`session-${i}`}
-                session={session}
-                drillsById={drillsById}
-                completedIds={completedIds}
-                onToggleComplete={onToggleComplete}
-              />
+              <div key={`${plan.id}-${i}`} className={arrived ? 'dash-rise' : undefined} style={{ '--i': i } as React.CSSProperties}>
+                <SessionBlock
+                  session={session}
+                  drillsById={drillsById}
+                  completedIds={completedIds}
+                  onToggleComplete={onToggleComplete}
+                />
+              </div>
             ))
           )}
         </div>

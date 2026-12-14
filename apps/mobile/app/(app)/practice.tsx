@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
+import Svg, { Path } from 'react-native-svg'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native'
 import { Link, useFocusEffect } from 'expo-router'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
@@ -12,6 +13,7 @@ import {
   insightUnderFinding,
   normalizeCategoryProse,
   parseLocalDate,
+  planWaitLines,
   shouldPromptPlanRefresh,
   todayLocalDate,
   weekProgress,
@@ -159,6 +161,7 @@ export default function Practice() {
       ? 'Generate this week’s plan'
       : null
   const mayUseAi = generateMaySendToAi(roundsWithSG)
+  const waitLines = planWaitLines(roundsWithSG, summary?.areas ?? [])
   // The 2nd/3rd-round update is always built without AI.
   const aiAtGenerate = !!generateLabel && !promptRefresh && mayUseAi
   const sub = !plan
@@ -204,14 +207,18 @@ export default function Practice() {
             <ActivityIndicator color={ACCENT} />
           </View>
         ) : !plan ? (
-          <NoPlan finding={finding} generating={generating} error={error} onGenerate={generate} aiDisclosure={mayUseAi} />
+          <NoPlan finding={finding} generating={generating} waitLines={waitLines} error={error} onGenerate={generate} aiDisclosure={mayUseAi} />
         ) : (
           <>
             <Entrance index={0}>
             <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 13, marginBottom: 8 }}>{sub}</Text>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: INK, fontSize: 22, lineHeight: 28, marginBottom: 18 }]}>
-              {finding ?? plan.ai_insight ?? 'Your practice plan'}
-            </Text>
+            {generating ? (
+              <PlanWait lines={waitLines} />
+            ) : (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: INK, fontSize: 22, lineHeight: 28, marginBottom: 18 }]}>
+                {finding ?? plan.ai_insight ?? 'Your practice plan'}
+              </Text>
+            )}
 
             <WeekBar week={week} past={isExpired} />
 
@@ -242,7 +249,8 @@ export default function Practice() {
             ) : null}
             </Entrance>
 
-            <Entrance index={1}>
+            {/* Keyed by plan: a plan that just arrived rises in again. */}
+            <Entrance key={plan.id} index={1}>
             {isExpired ? (
               <PastSessions count={sessions.reduce((n, s) => n + (s.blocks?.length ?? 0), 0)}>
                 {sessions.map((session, i) => (
@@ -299,19 +307,23 @@ export default function Practice() {
 function NoPlan({
   finding,
   generating,
+  waitLines,
   error,
   onGenerate,
   aiDisclosure,
 }: {
   finding: string | null
   generating: boolean
+  waitLines: string[]
   error: string | null
   onGenerate: () => void
   aiDisclosure: boolean
 }) {
   return (
     <View>
-      {finding ? (
+      {generating ? (
+        <PlanWait lines={waitLines} />
+      ) : finding ? (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: INK, fontSize: 22, lineHeight: 28, marginBottom: 18 }]}>
           {finding}
         </Text>
@@ -347,11 +359,6 @@ function NoPlan({
         )}
       </Key>
       {aiDisclosure ? <AiDisclosure style={{ marginTop: 10 }} /> : null}
-      {generating ? (
-        <Text style={[TYPE.body, { color: INK_MUTE, fontSize: 12, textAlign: 'center', marginTop: 10 }]}>
-          Reading your rounds and writing the plan… this takes a few seconds.
-        </Text>
-      ) : null}
       {error ? (
         <Text style={[TYPE.body, { color: NEG, fontSize: 13, marginTop: 12 }]}>{error}</Text>
       ) : null}
@@ -373,6 +380,42 @@ function NoPlan({
         </Link>
       </View>
     </View>
+  )
+}
+
+const SCRAWL =
+  'M2 13 C 18 4, 30 19, 46 11 S 74 5, 90 12 S 118 18, 134 10 S 160 4, 178 12 S 206 18, 222 9 S 252 5, 268 12 S 288 15, 298 10'
+
+// While the plan is written (10–16 s): the finding is a pencil scrawl, and the
+// generator's real steps fade in under it one at a time, 1.2 s apart. No
+// progress numbers: there are none to give. Reduce Motion: the steps appear
+// at the same times without fading.
+function PlanWait({ lines }: { lines: string[] }) {
+  return (
+    <View accessible accessibilityLabel="Writing your plan" accessibilityLiveRegion="polite" style={{ marginBottom: 18 }}>
+      <Svg width="62%" height={22} viewBox="0 0 300 22" preserveAspectRatio="none">
+        <Path d={SCRAWL} fill="none" stroke={P.graphite} strokeWidth={1.6} strokeLinecap="round" opacity={0.55} />
+      </Svg>
+      <View style={{ marginTop: 12, gap: 6 }}>
+        {lines.map((line, i) => (
+          <WaitLine key={line} text={`${line}…`} delay={i * 1200} />
+        ))}
+      </View>
+    </View>
+  )
+}
+
+function WaitLine({ text, delay }: { text: string; delay: number }) {
+  const reduce = useReducedMotion()
+  const shown = useSharedValue(0)
+  useEffect(() => {
+    shown.value = withDelay(delay, withTiming(1, { duration: reduce ? 0 : 400 }))
+  }, [delay, reduce, shown])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 14, lineHeight: 20 }, style]}>
+      {text}
+    </Animated.Text>
   )
 }
 

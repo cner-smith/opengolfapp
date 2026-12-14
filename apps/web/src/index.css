@@ -411,6 +411,35 @@ dialog.pat-dialog::backdrop {
 .prac-fill {
   transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* Writing the plan: the scrawl draws once, the steps fade in 1.2 s apart.
+   Reduce Motion: the steps appear at the same times without fading. */
+.plan-scrawl path {
+  stroke-dasharray: 420;
+  animation: plan-scrawl 1100ms ease-out both;
+}
+@keyframes plan-scrawl {
+  from {
+    stroke-dashoffset: 420;
+  }
+}
+.plan-wait-line {
+  animation: prac-fade 400ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 1200ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-scrawl path {
+    animation: none;
+  }
+  .plan-wait-line {
+    animation: plan-wait-step 1ms step-end both;
+    animation-delay: calc(var(--i, 0) * 1200ms);
+  }
+}
+@keyframes plan-wait-step {
+  from {
+    opacity: 0;
+  }
+}
 /* A focus area's strokes-gained bar grows out of the centre tick. */
 .prac-bar {
   animation: prac-bar 360ms cubic-bezier(0.33, 1, 0.68, 1) both;

@@ -1,3 +1,4 @@
+import type { HomeSummaryArea } from './home-summary'
 import type { StoredSession } from './practice-plan/storage'
 
 // A practice plan's week as both Practice screens show it: each session's
@@ -55,4 +56,25 @@ export function weekDoneLine(p: WeekProgress): string {
   const n = p.sessions.length
   const who = n === 1 ? 'The session is' : n === 2 ? 'Both sessions' : `All ${n} sessions`
   return `${who} done, ${plural(p.totalMin, 'minute')}. Leave a note below and next week’s plan reads it.`
+}
+
+// The rounds the plan generator digests (generate-practice-plan's
+// DIGEST_ROUND_CAP); keep the two equal.
+const PLAN_DIGEST_ROUNDS = 10
+
+/** What the plan generator is doing while the player waits, step by step and
+ *  true to the pipeline: the rounds it reads, the weakest part of the game
+ *  against the strongest (Home's summary), then the drills. */
+export function planWaitLines(sgRounds: number | null, areas: readonly HomeSummaryArea[]): string[] {
+  const n = Math.min(sgRounds ?? 0, PLAN_DIGEST_ROUNDS)
+  const counted = areas.filter((a) => a.value != null).sort((a, b) => a.value! - b.value!)
+  const weakest = counted[0]
+  const strongest = counted[counted.length - 1]
+  return [
+    n > 0 ? `Reading your last ${n === 1 ? 'round' : `${n} rounds`}` : 'Reading your profile answers',
+    weakest && strongest && weakest !== strongest
+      ? `Weighing ${weakest.label.toLowerCase()} against ${strongest.label.toLowerCase()}`
+      : 'Weighing each part of your game',
+    'Picking drills for where you practice',
+  ]
 }
