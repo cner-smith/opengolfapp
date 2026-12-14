@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
-import { BackHandler, Platform, Pressable, StyleSheet } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useNavigation, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { FONT } from '../../lib/typography'
+import { haptic } from '../../lib/haptics'
 import Animated, {
   Easing,
   cancelAnimation,
@@ -14,16 +15,27 @@ import Animated, {
 } from 'react-native-reanimated'
 
 // Post-login brand splash. login/signup `router.replace` here (not straight
-// to /(app)) so the staged-fade brand moment plays after EVERY login — the
-// root layout doesn't remount on in-session navigation, so a root-level
-// overlay could never fire post-login (#500). Forwards into the app when the
-// hold completes, or immediately on tap.
-const FADE_DURATION = 500
-const LOGO_DELAY = 500
-const TAGLINE_DELAY = 1200
-const SUPPORT_DELAY = 2000
+// to /(app)) so the brand moment plays after EVERY login — the root layout
+// doesn't remount on in-session navigation, so a root-level overlay could
+// never fire post-login (#500). Forwards into the app when the hold
+// completes, or immediately on tap.
+//
+// A press, not a fade (ONB-10): 'oga' is impressed (the plate meeting the
+// paper), the forest period lands after it, the tagline writes on left to
+// right, and the support line fades in. All of it inside 2 s.
+const PRESS_AT = 150
+const PRESS_MS = 260
+const PERIOD_AT = PRESS_AT + PRESS_MS + 120
+const PERIOD_MS = 200
+const TAGLINE_AT = PERIOD_AT + PERIOD_MS + 40
+const TAGLINE_MS = 420
+const SUPPORT_AT = TAGLINE_AT + TAGLINE_MS
+const SUPPORT_MS = 500
 const HOLD_BEFORE_DISMISS = 3500
 const REDUCED_MOTION_HOLD = 1000
+// The brand's forest lifted for contrast on the ink (3.3:1, large text).
+const FOREST_ON_INK = '#4F7A5E'
+const INK = '#1C211C'
 
 export default function Welcome() {
   const router = useRouter()
@@ -38,10 +50,12 @@ export default function Welcome() {
   }
   const reducedMotion = useReducedMotion()
 
-  const logoOpacity = useSharedValue(0)
-  const taglineOpacity = useSharedValue(0)
-  const supportOpacity = useSharedValue(0)
-  // Guards against a double-arm if the screen re-renders mid-fade.
+  const press = useSharedValue(reducedMotion ? 1 : 0)
+  const period = useSharedValue(reducedMotion ? 1 : 0)
+  const write = useSharedValue(reducedMotion ? 1 : 0)
+  const supportOpacity = useSharedValue(reducedMotion ? 1 : 0)
+  const [taglineW, setTaglineW] = useState(0)
+  // Guards against a double-arm if the screen re-renders mid-motion.
   const started = useRef(false)
 
   useEffect(() => {
@@ -49,26 +63,27 @@ export default function Welcome() {
     started.current = true
 
     if (reducedMotion) {
-      logoOpacity.value = 1
-      taglineOpacity.value = 1
-      supportOpacity.value = 1
+      haptic('confirm')
       const t = setTimeout(enter, REDUCED_MOTION_HOLD)
       return () => clearTimeout(t)
     }
-    logoOpacity.value = withDelay(
-      LOGO_DELAY,
-      withTiming(1, { duration: FADE_DURATION, easing: Easing.out(Easing.cubic) }),
+    press.value = withDelay(PRESS_AT, withTiming(1, { duration: PRESS_MS, easing: Easing.out(Easing.cubic) }))
+    period.value = withDelay(
+      PERIOD_AT,
+      withTiming(1, { duration: PERIOD_MS, easing: Easing.bezier(0.34, 1.56, 0.64, 1) }),
     )
-    taglineOpacity.value = withDelay(
-      TAGLINE_DELAY,
-      withTiming(1, { duration: FADE_DURATION, easing: Easing.out(Easing.cubic) }),
-    )
+    write.value = withDelay(TAGLINE_AT, withTiming(1, { duration: TAGLINE_MS, easing: Easing.out(Easing.cubic) }))
     supportOpacity.value = withDelay(
-      SUPPORT_DELAY,
-      withTiming(1, { duration: FADE_DURATION, easing: Easing.out(Easing.cubic) }),
+      SUPPORT_AT,
+      withTiming(1, { duration: SUPPORT_MS, easing: Easing.out(Easing.cubic) }),
     )
-    const t = setTimeout(enter, HOLD_BEFORE_DISMISS)
-    return () => clearTimeout(t)
+    // Haptics on the beats the eye sees: the plate's contact, the period landing.
+    const timers = [
+      setTimeout(() => haptic('press'), PRESS_AT + PRESS_MS),
+      setTimeout(() => haptic('confirm'), PERIOD_AT + PERIOD_MS),
+      setTimeout(enter, HOLD_BEFORE_DISMISS),
+    ]
+    return () => timers.forEach(clearTimeout)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -82,16 +97,25 @@ export default function Welcome() {
     return () => sub.remove()
   }, [router])
 
-  // Tap to skip — snap the text visible, then forward.
+  // Tap to skip — stop the motion, then forward.
   const handleSkip = () => {
-    cancelAnimation(logoOpacity)
-    cancelAnimation(taglineOpacity)
+    cancelAnimation(press)
+    cancelAnimation(period)
+    cancelAnimation(write)
     cancelAnimation(supportOpacity)
     enter()
   }
 
-  const logoStyle = useAnimatedStyle(() => ({ opacity: logoOpacity.value }))
-  const taglineStyle = useAnimatedStyle(() => ({ opacity: taglineOpacity.value }))
+  const pressStyle = useAnimatedStyle(() => ({
+    opacity: press.value,
+    transform: [{ scale: 1.04 - 0.04 * press.value }],
+  }))
+  const periodStyle = useAnimatedStyle(() => ({
+    opacity: period.value > 0 ? 1 : 0,
+    transform: [{ translateY: -10 * (1 - period.value) }],
+  }))
+  // An ink cover slides off the tagline to the right, so it writes on left to right.
+  const coverStyle = useAnimatedStyle(() => ({ transform: [{ translateX: write.value * taglineW }] }))
   const supportStyle = useAnimatedStyle(() => ({ opacity: supportOpacity.value }))
 
   return (
@@ -103,8 +127,19 @@ export default function Welcome() {
         onPress={handleSkip}
         style={styles.screen}
       >
-        <Animated.Text style={[styles.wordmark, logoStyle]}>oga.</Animated.Text>
-        <Animated.Text style={[styles.tagline, taglineStyle]}>Your game, kept like a yardage book.</Animated.Text>
+        <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline' }, pressStyle]}>
+          <Text style={styles.wordmark}>oga</Text>
+          <Animated.Text style={[styles.wordmark, { color: FOREST_ON_INK }, periodStyle]}>.</Animated.Text>
+        </Animated.View>
+        <View style={{ marginTop: 18, overflow: 'hidden' }} onLayout={(e) => setTaglineW(e.nativeEvent.layout.width)}>
+          <Text style={styles.tagline}>Your game, kept like a yardage book.</Text>
+          {!reducedMotion && (
+            <Animated.View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: INK }, coverStyle]}
+            />
+          )}
+        </View>
         <Animated.Text style={[styles.support, supportStyle]}>
           {/* iOS drops the Ko-fi mention — App Review 3.1.1 (no donation
               steering). Android keeps it. */}
@@ -120,7 +155,7 @@ export default function Welcome() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#1C211C',
+    backgroundColor: INK,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
@@ -141,7 +176,7 @@ const styles = StyleSheet.create({
     color: 'rgba(242,238,229,0.85)',
     fontFamily: FONT.serifItalic,
     fontSize: 18,
-    marginTop: 18,
+    textAlign: 'center',
   },
   support: {
     fontFamily: FONT.body,
