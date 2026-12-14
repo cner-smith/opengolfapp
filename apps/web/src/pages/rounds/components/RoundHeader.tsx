@@ -14,7 +14,8 @@ interface RoundHeaderProps {
   tees: CourseTeeRow[]
   holesPlayed: number
   holeCount: number
-  /** The running total and its to-par, for the subtitle. */
+  /** The running total and its to-par, for the subtitle; left out on the
+   *  Scorecard tab, whose summary carries it (#1733). */
   score?: number
   toPar?: number | null
   completePending: boolean
@@ -74,10 +75,13 @@ export function RoundHeader({
           {score != null && score > 0 && (
             <>
               {' · '}
-              <span className="font-serif italic tabular" style={{ fontSize: 16, fontWeight: 500 }}>
-                {score}
+              {/* One unit, so '(+16)' never wraps alone (#1733). */}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                <span className="font-serif italic tabular" style={{ fontSize: 16, fontWeight: 500 }}>
+                  {score}
+                </span>
+                {toPar != null && ` (${formatToPar(toPar)})`}
               </span>
-              {toPar != null && ` (${formatToPar(toPar)})`}
             </>
           )}
         </div>

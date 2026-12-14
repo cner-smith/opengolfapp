@@ -315,7 +315,7 @@ export function RoundDetailPage() {
         tees={teesQuery.data ?? []}
         holesPlayed={holesPlayed}
         holeCount={holeCount}
-        score={totals.score}
+        score={view === 'map' ? totals.score : undefined}
         toPar={totals.holesPlayed > 0 ? totals.toPar : null}
         completePending={completeMutation.isPending}
         onBack={() => navigate('/rounds')}
