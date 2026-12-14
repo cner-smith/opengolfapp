@@ -53,6 +53,7 @@ import { FONT_CAP, P } from '../../../../components/paper/tokens'
 import { useAuth } from '../../../../hooks/useAuth'
 import { useUnits } from '../../../../hooks/useUnits'
 import { TYPE } from '../../../../lib/typography'
+import { haptic } from '../../../../lib/haptics'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -148,6 +149,8 @@ function RoundScreen() {
   // the map places ball + aim geometry. `mapHole` is the hole the map is
   // focused on; its prev/next nav drives it.
   const [view, setView] = useState<'scorecard' | 'map'>('scorecard')
+  // The first body doesn't slide in; only a tab switch does (PST-20).
+  const [tabMoved, setTabMoved] = useState(false)
   const [mapHole, setMapHole] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -731,12 +734,18 @@ function RoundScreen() {
               { value: 'map', label: 'Map' },
             ]}
             value={view}
-            onChange={(v) => v && setView(v)}
+            onChange={(v) => {
+              if (!v || v === view) return
+              haptic('toggleOn')
+              setTabMoved(true)
+              setView(v)
+            }}
           />
         </CoachTarget>
       </View>
 
       {view === 'scorecard' && (
+        <TabBody key="scorecard" dir={-1} animate={tabMoved}>
         <RoundScorecardTab
           round={round}
           holes={sortedHoles}
@@ -796,9 +805,11 @@ function RoundScreen() {
             </KeyText>
           </Key>
         </RoundScorecardTab>
+        </TabBody>
       )}
 
       {view === 'map' && round && user && (
+        <TabBody key="map" dir={1} animate={tabMoved}>
         <PastRoundMap
           roundId={round.id}
           userId={user.id}
@@ -834,6 +845,7 @@ function RoundScreen() {
             setHoleScores((prev) => prev.map((x) => (x.id === hs.id ? hs : x)))
           }
         />
+        </TabBody>
       )}
       <PastHoleShotsSheet
         visible={shotsForHole != null}
@@ -881,6 +893,27 @@ function RoundScreen() {
       <CoachOverlay steps={coach.steps} onClose={coach.close} />
     </PaperSurface>
     </CoachProvider>
+  )
+}
+
+// A tab's body after a switch (PST-20): 16 dp in from the rocker side
+// (Scorecard left, Map right) with a 180 ms fade. Reduce Motion: 120 ms fade.
+function TabBody({ dir, animate, children }: { dir: 1 | -1; animate: boolean; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(animate ? 0 : 1)
+  const x = useSharedValue(animate && !reduce ? dir * 16 : 0)
+  useEffect(() => {
+    if (!animate) return
+    o.value = withTiming(1, { duration: reduce ? 120 : 180 })
+    x.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.cubic) })
+    // Mount only: a later prop change must not replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: x.value }] }))
+  return (
+    <Animated.View collapsable={false} style={[{ flex: 1 }, style]}>
+      {children}
+    </Animated.View>
   )
 }
 

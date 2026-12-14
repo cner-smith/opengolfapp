@@ -30,7 +30,7 @@ import { MARGIN, P } from '../paper/tokens'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { HoleMap, type LatLng } from './HoleMap'
 import type { HoleMapPhase, PastCrumbs, PlateSide } from './HoleMap.types'
-import { ModeRocker, PastControls, UndoSlip } from './past/PastFooter'
+import { MapCurtain, ModeRocker, PastControls, UndoSlip } from './past/PastFooter'
 import { usePendingRemoval } from './past/usePendingRemoval'
 import { haptic } from '../../lib/haptics'
 import { CoachTarget } from '../help/CoachMarks'
@@ -803,6 +803,7 @@ export function PastRoundMap({
   const onCameraChanged = useCallback(() => cameraListenerRef.current?.(), [])
 
   const n = active?.shotNumber ?? 1
+  const [mapLoaded, setMapLoaded] = useState(false)
 
   // The green view (#1504 follow-up, owner pick A): the live round's key, view
   // and map layers. On a course with green maps it replaces the rocker's Pin.
@@ -899,7 +900,9 @@ export function PastRoundMap({
           arcWidthYards={0}
           circleRadiusYards={0}
           greenLayers={green.mapLayers}
+          onMapLoaded={() => setMapLoaded(true)}
         />
+        <MapCurtain lifted={mapLoaded} />
         {callout && active?.start && mode !== 'PIN' && (
           <ShotCallout
             projectRef={projectRef}

@@ -315,3 +315,31 @@ export function UndoSlip({ label, bottom, onUndo }: { label: string | null; bott
     </Animated.View>
   )
 }
+
+// Paper over the map until its first load (PST-20), then lifted over 200 ms
+// (Reduce Motion 120 ms), so a tab switch never shows a blank frame. Lifts
+// after 4 s regardless: an offline map may never report a load.
+export function MapCurtain({ lifted }: { lifted: boolean }) {
+  const reduce = useReducedMotion()
+  const [gone, setGone] = useState(false)
+  const [timedOut, setTimedOut] = useState(false)
+  const o = useSharedValue(1)
+  useEffect(() => {
+    const t = setTimeout(() => setTimedOut(true), 4000)
+    return () => clearTimeout(t)
+  }, [])
+  const up = lifted || timedOut
+  useEffect(() => {
+    if (!up) return
+    o.value = withTiming(0, { duration: reduce ? 120 : 200 }, (done) => {
+      if (done) runOnJS(setGone)(true)
+    })
+  }, [up, reduce, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  if (gone) return null
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
+      <PaperSurface style={{ flex: 1 }} />
+    </Animated.View>
+  )
+}
