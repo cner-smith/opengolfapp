@@ -26,37 +26,41 @@ export function SgTile({
   const shown = useCountUp(value, { delay: index * 60 })
   const half = value == null ? 0 : Math.min(1, Math.abs(value) / scale) * 50
   return (
-    <div className="paper-tile st-rise" style={{ padding: '16px 18px 18px', animationDelay: `${index * 60}ms` }}>
+    <div className="paper-tile st-rise flex flex-col" style={{ padding: '16px 18px 18px', animationDelay: `${index * 60}ms` }}>
       <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
         <svg width="16" height="8" aria-hidden style={{ flexShrink: 0 }}>
           <line x1="0" y1="4" x2="16" y2="4" stroke={color} strokeWidth="2" strokeDasharray={dash} />
         </svg>
         <span className="text-caddie-ink-dim" style={{ fontSize: 13 }}>{label}</span>
       </div>
-      <div
-        className="font-serif tabular"
-        style={{ fontSize: 'clamp(30px, 2.9vw, 42px)', fontStyle: 'italic', fontWeight: 500, color: sgTone(value), lineHeight: 1.05 }}
-      >
-        {shown == null ? '—' : formatSG(shown)}
-      </div>
-      <div aria-hidden style={{ position: 'relative', height: 8, marginTop: 14 }}>
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, background: '#D9D2BF' }} />
-        <div style={{ position: 'absolute', left: '50%', top: -1, height: 10, width: 1, background: '#1C211C' }} />
-        {value != null && half > 0 && (
-          <div
-            className="st-grow"
-            style={{
-              position: 'absolute',
-              top: 1,
-              height: 7,
-              background: value >= 0 ? '#1F3D2C' : '#A33A2A',
-              left: value >= 0 ? '50%' : `${50 - half}%`,
-              width: `${half}%`,
-              transformOrigin: value >= 0 ? 'left' : 'right',
-              animationDelay: `${120 + index * 60}ms`,
-            }}
-          />
-        )}
+      {/* Number and bar sit at the tile's foot, so a label that wraps never
+          lifts one bar off its row's line (#1737). */}
+      <div style={{ marginTop: 'auto' }}>
+        <div
+          className="font-serif tabular"
+          style={{ fontSize: 'clamp(30px, 2.9vw, 42px)', fontStyle: 'italic', fontWeight: 500, color: sgTone(value), lineHeight: 1.05 }}
+        >
+          {shown == null ? '—' : formatSG(shown)}
+        </div>
+        <div aria-hidden style={{ position: 'relative', height: 8, marginTop: 14 }}>
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, background: '#D9D2BF' }} />
+          <div style={{ position: 'absolute', left: '50%', top: -1, height: 10, width: 1, background: '#1C211C' }} />
+          {value != null && half > 0 && (
+            <div
+              className="st-grow"
+              style={{
+                position: 'absolute',
+                top: 1,
+                height: 7,
+                background: value >= 0 ? '#1F3D2C' : '#A33A2A',
+                left: value >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                transformOrigin: value >= 0 ? 'left' : 'right',
+                animationDelay: `${120 + index * 60}ms`,
+              }}
+            />
+          )}
+        </div>
       </div>
     </div>
   )
