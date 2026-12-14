@@ -55,8 +55,11 @@ export default function MobileOnboarding() {
   // moves it (ONB-14).
   const [handicap, setHandicap] = useState('')
   const [handicapTouched, setHandicapTouched] = useState(false)
+  // The last question answered wears the forest ring (ONB-15).
+  const [latest, setLatest] = useState<1 | 2 | 3 | null>(null)
   const pickSkill = (s: SkillLevel) => {
     setSkill(s)
+    setLatest(1)
     if (!handicapTouched) setHandicap(SEED_HANDICAP[s].toFixed(1))
   }
   const [plusToggle, setPlusToggle] = useState(() => plusHandicapToggle(null))
@@ -101,6 +104,8 @@ export default function MobileOnboarding() {
   const reduceMotion = useReducedMotion()
   const [handicapError, setHandicapError] = useState<string | null>(null)
   const ready = skill != null && goal != null
+  const handicapRead = readHandicapIndexField({ text: handicap, plus: plusToggle.plus })
+  const handicapAnswered = (skill != null || handicapTouched) && 'index' in handicapRead && handicapRead.index !== null
   function nudge(to: 'skill' | 'handicap' | 'goal') {
     haptic('penalty')
     scrollRef.current?.scrollTo({ y: Math.max(0, sectionY.current[to] - 12), animated: !reduceMotion })
@@ -220,7 +225,7 @@ export default function MobileOnboarding() {
         Calibrates strokes-gained baselines. You can edit these in Profile later.
       </Text>
 
-      <Field label="Skill level" onY={(y) => (sectionY.current.skill = y)}>
+      <Field label="Skill level" n={1} answered={skill != null} latest={latest === 1} onY={(y) => (sectionY.current.skill = y)}>
         <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, skillShake.style]}>
           {SKILL_LEVELS.map((s) => (
             <Chip
@@ -233,18 +238,20 @@ export default function MobileOnboarding() {
         </Animated.View>
       </Field>
 
-      <Field label="Handicap index" onY={(y) => (sectionY.current.handicap = y)}>
+      <Field label="Handicap index" n={2} answered={handicapAnswered} latest={latest === 2} onY={(y) => (sectionY.current.handicap = y)}>
         <Animated.View style={handicapShake.style}>
         <HandicapStepper
           text={handicap}
           plus={plusToggle.plus}
           onStep={(delta) => {
             setHandicapTouched(true)
+            setLatest(2)
             setHandicapError(null)
             setHandicap((t) => stepHandicapText({ text: t, plus: plusToggle.plus }, delta))
           }}
           onType={(v) => {
             setHandicapTouched(true)
+            setLatest(2)
             setHandicapError(null)
             const typed = typedHandicapSign(v)
             setHandicap(typed.text)
@@ -286,14 +293,17 @@ export default function MobileOnboarding() {
         ) : null}
       </Field>
 
-      <Field label="Goal" onY={(y) => (sectionY.current.goal = y)}>
+      <Field label="Goal" n={3} answered={goal != null} latest={latest === 3} onY={(y) => (sectionY.current.goal = y)}>
         <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, goalShake.style]}>
           {GOALS.map((g) => (
             <Chip
               key={g}
               label={GOAL_LABEL[g]}
               active={goal === g}
-              onPress={() => setGoal(g)}
+              onPress={() => {
+                setGoal(g)
+                setLatest(3)
+              }}
             />
           ))}
         </Animated.View>
@@ -358,10 +368,24 @@ export default function MobileOnboarding() {
   )
 }
 
-function Field({ label, onY, children }: { label: string; onY: (y: number) => void; children: React.ReactNode }) {
+function Field({
+  label,
+  n,
+  answered,
+  latest,
+  onY,
+  children,
+}: {
+  label: string
+  n: number
+  answered: boolean
+  latest: boolean
+  onY: (y: number) => void
+  children: React.ReactNode
+}) {
   return (
     <View style={{ marginBottom: 18 }} onLayout={(e) => onY(e.nativeEvent.layout.y)}>
-      <SectionHead title={label} />
+      <SectionHead title={label} trailing={<HoleNumber n={n} answered={answered} latest={latest} />} />
       {children}
     </View>
   )
@@ -501,6 +525,39 @@ function RollingNumber({ text, style }: { text: string; style: StyleProp<TextSty
           {prev}
         </Animated.Text>
       )}
+    </View>
+  )
+}
+
+// A question's number as a scorecard hole (web's step row, ONB-15): pale
+// until answered, then ringed. The latest answer's ring is forest; earlier
+// ones settle to ink, so forest stays within its three uses. The ring pops
+// in (0.8 to 1, 240 ms, a small overshoot) with a tick. Reduce motion: no pop.
+function HoleNumber({ n, answered, latest }: { n: number; answered: boolean; latest: boolean }) {
+  const reduceMotion = useReducedMotion()
+  const pop = useSharedValue(answered ? 1 : 0)
+  const was = useRef(answered)
+  useEffect(() => {
+    if (answered === was.current) return
+    was.current = answered
+    if (!answered) {
+      pop.value = 0
+      return
+    }
+    haptic('tick')
+    pop.value = reduceMotion ? 1 : withTiming(1, { duration: 240, easing: Easing.bezier(0.34, 1.56, 0.64, 1) })
+  }, [answered, reduceMotion, pop])
+  const ring = useAnimatedStyle(() => ({ opacity: pop.value > 0 ? 1 : 0, transform: [{ scale: 0.8 + 0.2 * pop.value }] }))
+  const color = !answered ? P.ink45 : latest ? P.forest : P.ink
+  return (
+    <View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={answered ? `Question ${n}, answered` : `Question ${n}`}>
+      <Animated.View
+        pointerEvents="none"
+        style={[{ position: 'absolute', top: 0, left: 0, width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: color }, ring]}
+      />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={{ fontFamily: FONT.serifItalic, fontSize: 15, lineHeight: 19, color }}>
+        {n}
+      </Text>
     </View>
   )
 }
