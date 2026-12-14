@@ -28,6 +28,7 @@ import { AimCrosshair, AimOverlay, AimReticle } from './markers/AimOverlay'
 import { dragPoint, Magnifier, type MagnifierHandle } from './Magnifier'
 import { HoldBall, useHoldToMark, type HoldBallHandle } from './HoldToMark'
 import { AimPath } from './markers/AimPath'
+import { MarkStamp, STAMP_MS } from './markers/MarkStamp'
 import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
 import { useHoleCamera } from './hooks/useHoleCamera'
 import { useCameraMoves } from './hooks/useCameraMoves'
@@ -416,6 +417,24 @@ export function HoleMap({
   // segment to the current ball so the most recent leg is visible too.
   // Filtered to require at least 2 points so the LineString geometry
   // is valid.
+  // LIV-07: a Mark (one more previous shot, live) stamps the new ball spot.
+  const [stamp, setStamp] = useState<{ at: LatLng; from: LatLng | null; n: number } | null>(null)
+  const shotCount = previousShots?.length ?? 0
+  const lastShotCount = useRef(shotCount)
+  useEffect(() => {
+    const grew = shotCount > lastShotCount.current
+    lastShotCount.current = shotCount
+    if (!grew || pastCrumbs || !ball) return
+    setStamp({ at: ball, from: previousShots?.[shotCount - 1] ?? null, n: shotCount })
+    // Fires on the count only; ball/previousShots are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shotCount])
+  useEffect(() => {
+    if (!stamp) return
+    const id = setTimeout(() => setStamp(null), STAMP_MS + 20)
+    return () => clearTimeout(id)
+  }, [stamp])
+
   const previousShotsLine = useMemo(() => {
     const pts: LatLng[] = previousShots ?? []
     const ordered = ball ? [...pts, ball] : pts
@@ -656,6 +675,9 @@ export function HoleMap({
             />
           )}
 
+          {/* The live ball, not the one read at the Mark: the shot list and the
+              ball can land a render apart. */}
+          {stamp && <MarkStamp key={stamp.n} at={ball ?? stamp.at} from={stamp.from} styleLoaded={styleLoaded} />}
           <AimGhostLayers
             aimGhosts={aimGhosts}
             aimGhostFeatures={aimGhostFeatures}

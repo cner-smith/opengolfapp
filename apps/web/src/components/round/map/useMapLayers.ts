@@ -149,6 +149,8 @@ export function useMapLayers({
 }: UseMapLayersInput): void {
   const { unit, toDisplay, toDisplayFt } = useUnits()
   const markerRefs = useRef<mapboxgl.Marker[]>([])
+  // LIV-07 parity: the newest placed point lands (scale 1.18 → 1, 160 ms) once.
+  const placedCountRef = useRef(0)
   const calloutRef = useRef<HTMLElement | null>(null)
   // Re-fans the saved shots' plates for the current zoom/rotation (#1215).
   const layoutPlatesRef = useRef<(() => void) | null>(null)
@@ -448,12 +450,15 @@ export function useMapLayers({
     layoutPlatesRef.current()
 
     // Placed points (tap-to-place mode).
+    const landIdx = placedPoints.length > placedCountRef.current ? placedPoints.length - 1 : -1
+    placedCountRef.current = placedPoints.length
     placedPoints.forEach((p, idx) => {
       const parts = makeNumberedMarker(
         idx + 1,
         MARKER_COLORS.ball,
         '#FBF8F1',
       )
+      if (idx === landIdx) parts.content.classList.add('mark-land')
       const marker = new mapboxgl.Marker({
         element: parts.outer,
         draggable: true,
