@@ -168,6 +168,22 @@ const AnimatedPath = Animated.createAnimatedComponent(Path)
 const CHECK = 'M2.5 6.2 5 8.7 9.5 3.5'
 const CHECK_LEN = 12
 
+// The tick box's check on its own, drawn in as it mounts (static under
+// Reduce Motion): the note's 'Saved'.
+export function DrawnCheck({ color, size = 12 }: { color: string; size?: number }) {
+  const reduce = useReducedMotion()
+  const drawn = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (!reduce) drawn.value = withDelay(80, withTiming(1, { duration: 260, easing: Easing.out(Easing.exp) }))
+  }, [reduce, drawn])
+  const props = useAnimatedProps(() => ({ strokeDashoffset: CHECK_LEN * (1 - drawn.value) }))
+  return (
+    <Svg width={size} height={size} viewBox="0 0 12 12">
+      <AnimatedPath d={CHECK} stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" fill="none" strokeDasharray={CHECK_LEN} animatedProps={props} />
+    </Svg>
+  )
+}
+
 // The tick: the box pops past full size and settles, with a light haptic, and
 // the check draws itself in as web's prac-check does (260 ms after 80 ms).
 function TickBox({ checked, label, onPress }: { checked: boolean; label: string; onPress?: () => void }) {

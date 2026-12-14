@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useReducedMotion } from 'react-native-reanimated'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native'
-import { Link } from 'expo-router'
+import { Link, useFocusEffect } from 'expo-router'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import {
   barScale,
@@ -23,7 +23,7 @@ import { useOnChange } from '../../hooks/useOnChange'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { CATEGORY_LABEL } from '../../components/practice/drillDisplay'
-import { SessionBlock } from '../../components/practice/SessionBlock'
+import { DrawnCheck, SessionBlock } from '../../components/practice/SessionBlock'
 import { SGBar } from '../../components/home/SGBreakdown'
 import { WeekBar } from '../../components/practice/WeekBar'
 import { OpenMark, Reveal } from '../../components/practice/OpenMark'
@@ -507,22 +507,33 @@ function FeedbackSection({
   aiReadsNote: boolean
 }) {
   const [value, setValue] = useState(initial)
-  // Track the last persisted value so blur only saves real edits and the
-  // "Saved" indicator clears the moment the user edits again.
+  // The last persisted value, so only real edits save; refs so the save on
+  // leaving the screen reads the latest text and handler.
   const [savedValue, setSavedValue] = useState(initial)
   const [saving, setSaving] = useState(false)
+  const latest = useRef({ value, savedValue, onSave })
+  latest.current = { value, savedValue, onSave }
+  const [savedAt, setSavedAt] = useState(0)
 
-  const handleBlur = async () => {
-    const next = value.trim()
-    if (next === savedValue.trim()) return
-    if (next.length === 0 && savedValue.trim().length === 0) return
+  const persist = useCallback(async () => {
+    const { value: v, savedValue: saved, onSave: save } = latest.current
+    const next = v.trim()
+    if (next === saved.trim()) return
+    latest.current.savedValue = next
     setSaving(true)
-    await onSave(next)
+    await save(next)
     setSavedValue(next)
     setSaving(false)
-  }
+    setSavedAt(Date.now())
+  }, [])
 
-  const showSaved = !saving && value.trim() === savedValue.trim() && savedValue.trim().length > 0
+  // Saves 900 ms after typing stops, on blur, and when the screen loses focus:
+  // a tab switch with the keyboard up doesn't always blur the box.
+  useEffect(() => {
+    const t = setTimeout(() => void persist(), 900)
+    return () => clearTimeout(t)
+  }, [value, persist])
+  useFocusEffect(useCallback(() => () => void persist(), [persist]))
 
   return (
     <View style={{ marginBottom: 28 }}>
@@ -534,7 +545,7 @@ function FeedbackSection({
       <TextInput
         value={value}
         onChangeText={setValue}
-        onBlur={handleBlur}
+        onBlur={() => void persist()}
         maxLength={FEEDBACK_MAX}
         multiline
         textAlignVertical="top"
@@ -552,12 +563,38 @@ function FeedbackSection({
           lineHeight: 21,
         }]}
       />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>{saving ? 'Saving…' : showSaved ? 'Saved' : ''}</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, minHeight: 20 }}>
+        {saving ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>Saving…</Text>
+        ) : savedAt ? (
+          <SavedNote key={savedAt} />
+        ) : (
+          <View />
+        )}
         <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>
           {value.length} / {FEEDBACK_MAX}
         </Text>
       </View>
     </View>
+  )
+}
+
+// 'Saved' with a drawn check: fades in (150 ms) and out again after 1.8 s.
+// Reduce Motion: it shows and hides without fading.
+function SavedNote() {
+  const reduce = useReducedMotion()
+  const shown = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    const fade = (to: number) => (reduce ? to : withTiming(to, { duration: 150 }))
+    shown.value = fade(1)
+    const t = setTimeout(() => (shown.value = fade(0)), 1800)
+    return () => clearTimeout(t)
+  }, [reduce, shown])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Animated.View accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'center', gap: 5 }, style]}>
+      <DrawnCheck color={INK_DIM} />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>Saved</Text>
+    </Animated.View>
   )
 }
