@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, ScrollView, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -10,7 +11,9 @@ import {
   plusHandicapToggle,
   plusStartText,
   readHandicapIndexField,
+  SEED_HANDICAP,
   SKILL_LEVELS,
+  stepHandicapText,
   stepPlusHandicap,
   typedHandicapSign,
   type Goal,
@@ -22,8 +25,10 @@ import { useAuth } from '../../hooks/useAuth'
 import { FONT, TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { SectionHead } from '../../components/paper/Section'
-import { FONT_CAP, P, R } from '../../components/paper/tokens'
+import { FONT_CAP, P } from '../../components/paper/tokens'
 import { openWebImport } from '../../lib/webLinks'
+import { haptic } from '../../lib/haptics'
+import { PressableTouch } from '../../components/ui/PressableTouch'
 
 const SKILL_LABEL: Record<SkillLevel, string> = {
   beginner: 'Just starting out',
@@ -45,7 +50,14 @@ export default function MobileOnboarding() {
   const { user } = useAuth()
   const insets = useSafeAreaInsets()
   const [skill, setSkill] = useState<SkillLevel | null>(null)
-  const [handicap, setHandicap] = useState('15')
+  // Seeded by the skill pick (SEED_HANDICAP, as on web) until the player
+  // moves it (ONB-14).
+  const [handicap, setHandicap] = useState('')
+  const [handicapTouched, setHandicapTouched] = useState(false)
+  const pickSkill = (s: SkillLevel) => {
+    setSkill(s)
+    if (!handicapTouched) setHandicap(SEED_HANDICAP[s].toFixed(1))
+  }
   const [plusToggle, setPlusToggle] = useState(() => plusHandicapToggle(null))
   // Turning plus on over a number past the plus end lands on a plus 1.
   const stepPlus = (action: Parameters<typeof stepPlusHandicap>[1]) => {
@@ -194,37 +206,28 @@ export default function MobileOnboarding() {
               key={s}
               label={SKILL_LABEL[s]}
               active={skill === s}
-              onPress={() => setSkill(s)}
+              onPress={() => pickSkill(s)}
             />
           ))}
         </View>
       </Field>
 
       <Field label="Handicap index">
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <TextInput
-            keyboardType="decimal-pad"
-            value={handicap}
-            accessibilityLabel="Handicap index"
-            onChangeText={(v) => {
-              const typed = typedHandicapSign(v)
-              setHandicap(typed.text)
-              if (typed.plus) stepPlus('on')
-            }}
-            maxFontSizeMultiplier={FONT_CAP}
-            style={{
-              flex: 1,
-              backgroundColor: P.raised,
-              borderWidth: 1,
-              borderColor: P.ink,
-              borderRadius: R,
-              paddingHorizontal: 12,
-              paddingVertical: 11,
-              fontSize: 15,
-              color: P.ink,
-              fontFamily: FONT.body,
-            }}
-          />
+        <HandicapStepper
+          text={handicap}
+          plus={plusToggle.plus}
+          onStep={(delta) => {
+            setHandicapTouched(true)
+            setHandicap((t) => stepHandicapText({ text: t, plus: plusToggle.plus }, delta))
+          }}
+          onType={(v) => {
+            setHandicapTouched(true)
+            const typed = typedHandicapSign(v)
+            setHandicap(typed.text)
+            if (typed.plus) stepPlus('on')
+          }}
+        />
+        <View style={{ flexDirection: 'row', marginTop: 12 }}>
           <Chip
             label="Plus handicap"
             active={plusToggle.plus}
@@ -341,5 +344,124 @@ function Chip({
         {label}
       </KeyText>
     </Key>
+  )
+}
+
+// The handicap as a big Fraunces number between letterpress − and + keys
+// (ONB-14): a step is a whole stroke, holding a key repeats every 120 ms with
+// a tick, and tapping the number types it. A reseed or step rolls the digits.
+function HandicapStepper({
+  text,
+  plus,
+  onStep,
+  onType,
+}: {
+  text: string
+  plus: boolean
+  onStep: (delta: number) => void
+  onType: (text: string) => void
+}) {
+  const [typing, setTyping] = useState(false)
+  const repeat = useRef<ReturnType<typeof setInterval> | null>(null)
+  const stop = () => {
+    if (repeat.current) clearInterval(repeat.current)
+    repeat.current = null
+  }
+  useEffect(() => stop, [])
+  const stepKey = (delta: number, glyph: string, label: string) => (
+    <Key
+      accessibilityLabel={label}
+      onPress={() => onStep(delta)}
+      onLongPress={() => {
+        stop()
+        repeat.current = setInterval(() => {
+          haptic('tick')
+          onStep(delta)
+        }, 120)
+      }}
+      onRelease={stop}
+      faceStyle={{ width: 52, height: 52 }}
+    >
+      <KeyText size={22}>{glyph}</KeyText>
+    </Key>
+  )
+  const shown = text === '' ? '–' : `${plus ? '+' : ''}${text}`
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      {stepKey(-1, '−', 'One stroke lower')}
+      <View style={{ flex: 1, alignItems: 'center', minHeight: 52, justifyContent: 'center' }}>
+        {typing ? (
+          <TextInput
+            autoFocus
+            selectTextOnFocus
+            keyboardType="decimal-pad"
+            value={text}
+            accessibilityLabel="Handicap index"
+            onChangeText={onType}
+            onBlur={() => setTyping(false)}
+            onSubmitEditing={() => setTyping(false)}
+            maxFontSizeMultiplier={FONT_CAP}
+            style={[bigNumber, { minWidth: 100, borderBottomWidth: 1, borderColor: P.ink, paddingVertical: 0 }]}
+          />
+        ) : (
+          <PressableTouch
+            accessibilityRole="button"
+            accessibilityLabel={`Handicap index ${shown}. Tap to type it.`}
+            onPress={() => setTyping(true)}
+            hitSlop={8}
+          >
+            <RollingNumber text={shown} style={bigNumber} />
+          </PressableTouch>
+        )}
+      </View>
+      {stepKey(1, '+', 'One stroke higher')}
+    </View>
+  )
+}
+
+const bigNumber: TextStyle = {
+  fontFamily: FONT.serif,
+  fontSize: 38,
+  lineHeight: 46,
+  color: P.ink,
+  textAlign: 'center',
+  fontVariant: ['tabular-nums'],
+}
+
+// A number that rolls when it changes (web's onb-tick): the old one slides up
+// and out, the new one in from 6 px below, 120 ms. Reduce motion: a swap.
+function RollingNumber({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
+  const reduceMotion = useReducedMotion()
+  const [prev, setPrev] = useState<string | null>(null)
+  const last = useRef(text)
+  const t = useSharedValue(1)
+  useEffect(() => {
+    if (last.current === text) return
+    const old = last.current
+    last.current = text
+    if (reduceMotion) return
+    setPrev(old)
+    t.value = 0
+    t.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) })
+    const done = setTimeout(() => setPrev(null), 130)
+    return () => clearTimeout(done)
+  }, [text, reduceMotion, t])
+  const inStyle = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: 6 * (1 - t.value) }] }))
+  const outStyle = useAnimatedStyle(() => ({ opacity: 1 - t.value, transform: [{ translateY: -6 * t.value }] }))
+  return (
+    <View style={{ overflow: 'hidden' }}>
+      <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[style, inStyle]}>
+        {text}
+      </Animated.Text>
+      {prev != null && (
+        <Animated.Text
+          maxFontSizeMultiplier={FONT_CAP}
+          importantForAccessibility="no"
+          style={[style, { position: 'absolute', left: 0, right: 0, top: 0 }, outStyle]}
+        >
+          {prev}
+        </Animated.Text>
+      )}
+    </View>
   )
 }

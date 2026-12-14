@@ -1,3 +1,5 @@
+import type { SkillLevel } from './constants'
+
 // World Handicap System (WHS) mechanics — in effect since January 2020.
 //
 // - calculateDifferential: per-round score differential from adjusted
@@ -234,6 +236,19 @@ export function plusStartNumber(n: number): number {
 export function plusStartText(text: string): string {
   const n = parseHandicapIndex(text)
   return n !== null && Math.abs(n) > 10 ? plusStartNumber(n).toFixed(1) : text
+}
+
+// Where onboarding's handicap starts for each skill answer, until the golfer
+// moves it (ONB-14): a beginner who skips it isn't saved as a 15.
+export const SEED_HANDICAP: Record<SkillLevel, number> = { beginner: 36, casual: 28, developing: 18, competitive: 6 }
+
+// The handicap field's − / + keys: a whole stroke from what's typed, kept in
+// the stored range for the sign (0 to 54, a plus 0 to 10). Text that isn't a
+// number steps from 0.
+export function stepHandicapText(field: HandicapIndexField, delta: number): string {
+  const n = Math.abs(parseHandicapIndex(field.text) ?? 0)
+  const max = field.plus ? 10 : 54
+  return Math.min(max, Math.max(0, Math.round((n + delta) * 10) / 10)).toFixed(1)
 }
 
 export const PLUS_HANDICAP_QUESTION = 'Turn on plus handicap?'

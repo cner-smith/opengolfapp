@@ -80,6 +80,10 @@ const TONES: Record<Tone, { face: string; pressed: string; edge: string; shade: 
 
 export interface KeyProps {
   onPress?: () => void
+  /** Held past the long-press delay (a stepper's repeat); onPress won't follow. */
+  onLongPress?: () => void
+  /** The finger lifted or slid off (ends a repeat). */
+  onRelease?: () => void
   accessibilityLabel: string
   tone?: Tone
   /** Border + ledge colour override (the OB callout's brick edge). */
@@ -115,6 +119,8 @@ export interface KeyProps {
 // the face so the key's layout box never changes while it moves.
 export function Key({
   onPress,
+  onLongPress,
+  onRelease,
   accessibilityLabel,
   tone = 'raised',
   edge,
@@ -178,6 +184,7 @@ export function Key({
       accessibilityState={checkbox ? { disabled, checked: latched } : { disabled, selected: latched }}
       disabled={disabled || !onPress}
       onPress={onPress}
+      onLongPress={onLongPress}
       onPressIn={() => {
         if (pressHaptic) haptic('press')
         setPressed(true)
@@ -186,6 +193,7 @@ export function Key({
       }}
       onPressOut={() => {
         setPressed(false)
+        onRelease?.()
         if (latchedRef.current) return
         tint.value = 0
         sink.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) })

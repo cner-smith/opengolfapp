@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  stepHandicapText,
   adjustedScore,
   calculateDifferential,
   calculateHandicapIndex,
@@ -380,5 +381,23 @@ describe('plusStartNumber / plusStartText', () => {
     expect(plusStartText('3')).toBe('3')
     expect(plusStartText('')).toBe('')
     expect(plusStartText('abc')).toBe('abc')
+  })
+})
+
+describe('stepHandicapText', () => {
+  it('steps a whole stroke either way', () => {
+    expect(stepHandicapText({ text: '18', plus: false }, 1)).toBe('19.0')
+    expect(stepHandicapText({ text: '12.4', plus: false }, -1)).toBe('11.4')
+  })
+
+  it('stays in the stored range for the sign', () => {
+    expect(stepHandicapText({ text: '54', plus: false }, 1)).toBe('54.0')
+    expect(stepHandicapText({ text: '0.5', plus: false }, -1)).toBe('0.0')
+    expect(stepHandicapText({ text: '10', plus: true }, 1)).toBe('10.0')
+  })
+
+  it('steps from 0 when the text is not a number', () => {
+    expect(stepHandicapText({ text: '', plus: false }, 1)).toBe('1.0')
+    expect(stepHandicapText({ text: 'abc', plus: false }, -1)).toBe('0.0')
   })
 })
