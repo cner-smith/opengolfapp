@@ -1,12 +1,58 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import { Text, TextInput, View, type TextInputProps } from 'react-native'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { FONT, TYPE } from '../../lib/typography'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../ui/PressableTouch'
 import { FONT_CAP, P, R } from '../paper/tokens'
 
-// The sign in / sign up fields, shared by both screens.
+// The sign in / sign up masthead and fields, shared by both screens.
+
+// The masthead over the tile (ONB-07): the 'oga.' monogram (Fraunces italic
+// 56, the period in forest as on the brand icon), then an ink rule. On mount
+// the monogram fades in dropping 4 px (220 ms) and the rule draws left to
+// right (280 ms, 60 ms after). Reduce motion: both simply there.
+export function Masthead() {
+  const reduceMotion = useReducedMotion()
+  const mark = useSharedValue(reduceMotion ? 1 : 0)
+  const rule = useSharedValue(reduceMotion ? 1 : 0)
+  useEffect(() => {
+    if (reduceMotion) return
+    mark.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) })
+    rule.value = withDelay(60, withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }))
+  }, [mark, rule, reduceMotion])
+  const markStyle = useAnimatedStyle(() => ({ opacity: mark.value, transform: [{ translateY: -4 * (1 - mark.value) }] }))
+  const ruleStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: rule.value }] }))
+  return (
+    <View style={{ marginBottom: 22 }}>
+      <Animated.Text
+        accessibilityRole="header"
+        accessibilityLabel="OGA"
+        maxFontSizeMultiplier={FONT_CAP}
+        style={[{ fontFamily: FONT.serifItalic, fontSize: 56, letterSpacing: -1, color: P.ink }, markStyle]}
+      >
+        oga<Text style={{ color: P.forest }}>.</Text>
+      </Animated.Text>
+      <Animated.View style={[{ height: 1, backgroundColor: P.ink, marginTop: 4, transformOrigin: 'left' }, ruleStyle]} />
+    </View>
+  )
+}
+
+// The tile's title and its one-line sub, as web's AuthTitle.
+export function AuthTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <View style={{ marginBottom: 18 }}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 32 }]}>
+        {children}
+      </Text>
+      {sub && (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 15, lineHeight: 21, marginTop: 4 }]}>
+          {sub}
+        </Text>
+      )}
+    </View>
+  )
+}
 
 export function FieldLabel({ children }: { children: ReactNode }) {
   return (

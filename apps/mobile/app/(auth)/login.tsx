@@ -12,7 +12,8 @@ import {
 import { Link, useLocalSearchParams, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, ErrorLine, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, AuthTitle, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
+import { Entrance } from '../../components/ui/Entrance'
 import { useShake } from '../../components/ui/useShake'
 import { haptic } from '../../lib/haptics'
 import { authErrorWords, type AuthErrorWords } from '@oga/core'
@@ -149,12 +150,16 @@ export default function Login() {
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: 'center',
+          // From the top (ONB-07): the masthead, then the form in the thumb's reach.
+          justifyContent: 'flex-start',
           paddingHorizontal: 24,
-          paddingVertical: 24,
+          paddingTop: 48,
+          paddingBottom: 24,
         }}
         keyboardShouldPersistTaps="handled"
       >
+      <Masthead />
+      <Entrance index={1}>
       <PaperTile innerStyle={{ padding: 20 }}>
         {mode === 'sent' ? (
           <>
@@ -187,7 +192,7 @@ export default function Login() {
             </Text>
           </>
         ) : (
-          <Title>Sign in to OGA</Title>
+          <AuthTitle sub="Your rounds, strokes gained and practice plan.">Welcome back.</AuthTitle>
         )}
         {mode !== 'sent' && (
           <>
@@ -319,6 +324,7 @@ export default function Login() {
         </>
         )}
       </PaperTile>
+      </Entrance>
       </ScrollView>
     </KeyboardAvoidingView>
     </PaperSurface>
