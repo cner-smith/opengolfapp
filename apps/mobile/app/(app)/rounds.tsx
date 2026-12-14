@@ -1,16 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
-import {
-  AccessibilityInfo,
-  DeviceEventEmitter,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-} from 'react-native'
-import { Link, useFocusEffect, useRouter } from 'expo-router'
-import { Swipeable } from 'react-native-gesture-handler'
-import { PressableTouch } from '../../components/ui/PressableTouch'
-import { formatPlayedDate, formatSG, isStaleEmptyRound, partialRoundLabel } from '@oga/core'
+import { useCallback, useState } from 'react'
+import { AccessibilityInfo, DeviceEventEmitter, FlatList, Text, View } from 'react-native'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { isStaleEmptyRound } from '@oga/core'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { logReadError } from '../../lib/offlineCache'
@@ -23,37 +14,11 @@ import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PaperTile } from '../../components/paper/Section'
 import { ImportHistoryLink } from '../../components/home/RoundCTAs'
+import { RoundRow, type RoundRowData } from '../../components/home/RoundRow'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 
-interface RoundRow {
-  id: string
-  played_at: string
+interface ListedRound extends RoundRowData {
   created_at: string
-  tee_color: string | null
-  total_score: number | null
-  sg_total: number | null
-  // Optional: rows cached before #727 have none.
-  hole_count?: number | null
-  courses?: { name: string | null } | null
-  hole_scores?: { score: number; holes: { number: number } | null }[] | null
-}
-
-// "Oct 19 · Black tees", as Home's recent rounds date a round.
-function playedLine(r: RoundRow): string {
-  const date = formatPlayedDate(r.played_at)
-  const tee = r.tee_color
-    ? ` · ${r.tee_color.charAt(0).toUpperCase()}${r.tee_color.slice(1)} tees`
-    : ''
-  return `${date}${tee}${partialRoundLabel(r.hole_scores, r.hole_count)}`
-}
-
-// Screen-reader label for a round row. TalkBack and VoiceOver read visible
-// numbers but don't always interpret them; spell out what each field is.
-function buildA11yLabel(r: RoundRow): string {
-  const parts = [`Round at ${r.courses?.name ?? 'unnamed course'}`, playedLine(r)]
-  if (r.total_score != null) parts.push(`scored ${r.total_score}`)
-  if (r.sg_total != null) parts.push(`strokes gained ${formatSG(r.sg_total)}`)
-  return parts.join('. ') + '.'
 }
 
 export default function RoundsList() {
@@ -61,18 +26,17 @@ export default function RoundsList() {
   const router = useRouter()
   // Seed from the screen cache for an instant render on revisit; the
   // focus fetch below re-runs every visit and replaces it (#599).
-  const [rounds, setRounds] = useState<RoundRow[]>(
-    () => getCached<RoundRow[]>('roundsList') ?? [],
+  const [rounds, setRounds] = useState<ListedRound[]>(
+    () => getCached<ListedRound[]>('roundsList') ?? [],
   )
   // The empty state waits for the first fetch, so a slow load doesn't flash
   // "No rounds yet" at a player who has rounds.
-  const [loaded, setLoaded] = useState(() => getCached<RoundRow[]>('roundsList') != null)
+  const [loaded, setLoaded] = useState(() => getCached<ListedRound[]>('roundsList') != null)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     name: string
   } | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const swipeRefs = useRef<Map<string, Swipeable | null>>(new Map())
 
   // On focus, not mount: tab screens stay mounted, so a round ended after the
   // first visit would never appear (#1743; Home does the same, #705).
@@ -88,7 +52,7 @@ export default function RoundsList() {
         }
         if (data) {
           // Old rounds with no scored hole stay out of the list (#1055).
-          const kept = (data as RoundRow[]).filter((r) => !isStaleEmptyRound(r))
+          const kept = (data as ListedRound[]).filter((r) => !isStaleEmptyRound(r))
           setRounds(kept)
           setCached('roundsList', kept)
           setLoaded(true)
@@ -123,118 +87,18 @@ export default function RoundsList() {
       } finally {
         setDeleting(false)
         setPendingDelete(null)
-        swipeRefs.current.delete(id)
       }
     },
     [user],
   )
 
-  // Shared entry point for the three delete triggers: swipe-tap,
-  // long-press, and the custom 'delete' accessibility action.
-  const openDeleteFor = useCallback((r: RoundRow) => {
-    swipeRefs.current.get(r.id)?.close()
-    setPendingDelete({
-      id: r.id,
-      name: r.courses?.name ?? 'this round',
-    })
-  }, [])
-
   const renderRound = useCallback(
-    ({ item: r, index }: { item: RoundRow; index: number }) => {
-      const row = (
-        <Swipeable
-          ref={(ref) => {
-            swipeRefs.current.set(r.id, ref)
-          }}
-          // Quiet delete: paper with a brick word, not a red slab. Long-press
-          // and the screen-reader action open the same confirm.
-          renderRightActions={() => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Delete round at ${r.courses?.name ?? 'this round'}`}
-              onPress={() => openDeleteFor(r)}
-              style={{
-                justifyContent: 'center',
-                alignItems: 'center',
-                paddingHorizontal: 22,
-                borderBottomWidth: 1,
-                borderLeftWidth: 1,
-                borderColor: P.line,
-              }}
-            >
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 14 }]}>
-                Delete
-              </Text>
-            </Pressable>
-          )}
-          overshootRight={false}
-        >
-          <PaperSurface>
-            <Link href={`/(app)/round/${r.id}`} asChild>
-              <PressableTouch
-                onLongPress={() => openDeleteFor(r)}
-                accessibilityLabel={buildA11yLabel(r)}
-                accessibilityHint="Opens round detail"
-                accessibilityActions={[{ name: 'delete', label: 'Delete round' }]}
-                onAccessibilityAction={(e) => {
-                  if (e.nativeEvent.actionName === 'delete') openDeleteFor(r)
-                }}
-                android_ripple={{ color: 'rgba(31,61,44,0.10)' }}
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingVertical: 14,
-                  paddingHorizontal: 4,
-                  borderBottomWidth: 1,
-                  borderColor: P.line,
-                }}
-              >
-                <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Text
-                    maxFontSizeMultiplier={FONT_CAP}
-                    numberOfLines={2}
-                    style={[TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 24 }]}
-                  >
-                    {r.courses?.name ?? 'Round'}
-                  </Text>
-                  <Text
-                    maxFontSizeMultiplier={FONT_CAP}
-                    numberOfLines={1}
-                    style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginTop: 3 }]}
-                  >
-                    {playedLine(r)}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 14 }}>
-                  <Text
-                    maxFontSizeMultiplier={FONT_CAP}
-                    style={[TYPE.serifUpright, { color: P.ink, fontSize: 24, fontVariant: ['tabular-nums'] }]}
-                  >
-                    {r.total_score ? r.total_score : '—'}
-                  </Text>
-                  <Text
-                    maxFontSizeMultiplier={FONT_CAP}
-                    style={[TYPE.serifUpright, {
-                      color: r.sg_total == null ? P.inkDim : r.sg_total >= 0 ? P.forest : P.neg,
-                      fontSize: 14,
-                      minWidth: 40,
-                      textAlign: 'right',
-                      fontVariant: ['tabular-nums'],
-                    }]}
-                  >
-                    {r.sg_total == null ? '—' : formatSG(r.sg_total)}
-                  </Text>
-                </View>
-              </PressableTouch>
-            </Link>
-          </PaperSurface>
-        </Swipeable>
-      )
+    ({ item: r, index }: { item: ListedRound; index: number }) => {
+      const row = <RoundRow round={r} onRequestDelete={(id, name) => setPendingDelete({ id, name })} />
       // Stagger only the first screenful; rows further down mount as they scroll in.
       return index < 8 ? <Entrance index={index}>{row}</Entrance> : row
     },
-    [openDeleteFor],
+    [],
   )
 
   return (
