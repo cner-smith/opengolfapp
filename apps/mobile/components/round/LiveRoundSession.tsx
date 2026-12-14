@@ -661,6 +661,7 @@ export default function LiveRoundSession({
             !finalState.isRevisitingPlayedHole
           }
           tapToPlaceBall={!editMode}
+          markStamp={actions.stamp}
           focusOn={editMode ? data.shots[activeShotIdx]?.start ?? null : null}
           recenterRef={recenterRef}
           lefty={lefty}

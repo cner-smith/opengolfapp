@@ -78,6 +78,9 @@ export interface UseShotActionsResult extends UseShotEditsResult, UseRoundEndRes
   /** The shot the last Mark measured (its start → the marked spot, #1087), while the
    *  next shot still starts at that spot; null after a delete, re-place, drag or hole change. */
   lastHit: { shot: number; yards: number } | null
+  /** Every Mark, counted (n; 0 = none yet): the spot, the last saved start it
+   *  measured from, and the hole. Drives the ink stamp and the hero roll (LIV-07/08). */
+  stamp: { n: number; hole: number; at: LatLng; from: LatLng | null }
   notOnGreen: () => void
   confirmAim: () => void
   skipAim: () => void
@@ -116,6 +119,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   } = input
   type Mark = { hole: number; shot: number; yards: number; at: LatLng }
   const [mark, setMark] = useState<Mark | null>(null)
+  const [stamp, setStamp] = useState<UseShotActionsResult['stamp']>({ n: 0, hole: 0, at: { lat: 0, lng: 0 }, from: null })
   const [saving, setSaving] = useState(false)
   // Ref-based in-flight gate. The `saving` state setter is async, so
   // a fast double-tap on the Save button can fire `persistShot` twice
@@ -498,6 +502,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       const yards = distanceYards(last, ballSnapshot)
       setMark({ hole: holeNumber, shot: shots.length, yards, at: ballSnapshot })
     } else setMark(null)
+    setStamp((p) => ({ n: p.n + 1, hole: holeNumber, at: ballSnapshot, from: last ?? null }))
     // Marking a ball IS engaging the live append flow for this hole visit —
     // keeps the aids on across the natural shot-to-shot loop even after the
     // hole gains prior shots (otherwise shot 2+ on a hole would read as a
@@ -771,6 +776,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     clearRoundPin,
     markBallHere,
     lastHit,
+    stamp,
     notOnGreen,
     confirmAim,
     skipAim,
