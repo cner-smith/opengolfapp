@@ -22,11 +22,12 @@ export function SectionHead({ title, trailing, style }: { title: string; trailin
   )
 }
 
-// A raised paper card: 1 ink border, radius 3, 2/2 hard shadow.
+// A raised paper card: 1 ink border, radius 3, 2/2 hard shadow. The face fills
+// the tile, so a row that stretches it to a taller neighbour shows no slab (#1647).
 export function PaperTile({ children, style, innerStyle }: { children: ReactNode; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
   return (
     <HardShadow style={style}>
-      <View style={[{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, padding: 14 }, innerStyle]}>{children}</View>
+      <View style={[{ flexGrow: 1, backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, padding: 14 }, innerStyle]}>{children}</View>
     </HardShadow>
   )
 }

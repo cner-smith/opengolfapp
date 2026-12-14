@@ -76,3 +76,37 @@
     transition: none;
   }
 }
+
+/* The best-round plate (#1647): a small forest letterpress stamp that presses
+   in the first time a new best is seen (.st-plate-in); then it is just there. */
+.st-plate {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 1px 6px;
+  border: 1px solid #1f3d2c;
+  border-radius: 2px;
+  font-family: var(--caddie-serif, Fraunces, serif);
+  font-style: italic;
+  font-size: 12px;
+  color: #1f3d2c;
+  transform: rotate(-2deg);
+}
+.st-plate-in {
+  animation: st-plate 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes st-plate {
+  from {
+    opacity: 0;
+    transform: rotate(-2deg) scale(1.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-plate-in {
+    animation: st-fade 150ms ease-out both;
+  }
+  @keyframes st-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}

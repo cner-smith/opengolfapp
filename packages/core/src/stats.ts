@@ -3,6 +3,7 @@ import { shotRowToShot } from './sg'
 import { NEAR_GREEN_YARDS } from './constants'
 import type { LieSlopeForward, LieSlopeSide, LieType, ShotCategory, ShotResult } from './constants'
 import { isFinishedRound, isPartialRound, isPuttShot } from './round'
+import { bestRound, type BestRound } from './round-lists'
 import { FEET_PER_YARD, METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
 import { RESULT_QUALITY } from './types'
 import type { DistanceUnit } from './types'
@@ -956,6 +957,8 @@ export interface DetailedStats {
   sgTrend: SGTrendPoint[]
   approachByDistance: ApproachBandStat[]
   scoring: ScoringStats
+  /** The best whole round, which and where (#1647); rounds come newest first. */
+  best: BestRound | null
   scoringDistribution: ReturnType<typeof scoringDistribution>
   ballStriking: BallStrikingStats
   shortGame: ShortGameStats
@@ -979,6 +982,7 @@ export function computeDetailedStats(
     sgTrend: sgTrend(rounds),
     approachByDistance: approachByDistance(rounds, handicap),
     scoring: scoringStats(rounds),
+    best: bestRound(rounds),
     scoringDistribution: scoringDistribution(rounds),
     ballStriking: ballStrikingStats(rounds),
     shortGame: shortGameStats(rounds),

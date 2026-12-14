@@ -1,7 +1,13 @@
-import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useRouter } from 'expo-router'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Polyline } from 'react-native-svg'
-import { formatBandLabel, formatSG, sparkPoints, type ApproachBandStat, type PuttSplit } from '@oga/core'
+import { formatBandLabel, formatPlayedDate, formatSG, sparkPoints, type ApproachBandStat, type BestRound, type PuttSplit } from '@oga/core'
+import { haptic } from '../../lib/haptics'
+import { PressableTouch } from '../ui/PressableTouch'
+import { StatTile } from '../paper/Section'
 import { useUnits } from '../../hooks/useUnits'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
@@ -165,5 +171,81 @@ export function PuttStrip({ split }: { split: PuttSplit | null }) {
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 4 }]}>Needs putts logged</Text>
       )}
     </View>
+  )
+}
+
+// The Best round tile (#1647): the score, when and where, and a tap opens that
+// round. When the newest whole round is the best, a small forest plate stamps
+// on the first time it is seen: 'Best of your last 10', pressed in (scale 1.06
+// to 1, 220 ms) with a success haptic, once per round. Reduce Motion: a 150 ms
+// fade, the haptic kept. A stamp, not confetti.
+export function BestRoundTile({ score, best, style }: { score: string; best: BestRound | null; style?: StyleProp<ViewStyle> }) {
+  const router = useRouter()
+  const note = best ? `${formatPlayedDate(best.playedAt)}${best.course ? `, ${best.course}` : ''}` : null
+  const tile = (
+    <StatTile style={best ? { flexGrow: 1 } : style} label="Best round" value={score}>
+      {note && (
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>
+          {note}
+        </Text>
+      )}
+      {best?.isNewest && <BestPlate id={best.id} of={best.of} />}
+    </StatTile>
+  )
+  if (!best) return tile
+  return (
+    <PressableTouch
+      style={style}
+      accessibilityRole="button"
+      accessibilityLabel={`Best round ${score}, ${note}${best.isNewest ? `, best of your last ${best.of}` : ''}`}
+      accessibilityHint="Opens the round"
+      onPress={() => router.push(`/(app)/round/${best.id}`)}
+    >
+      {tile}
+    </PressableTouch>
+  )
+}
+
+const plateKey = (id: string) => `oga:bestPlate:${id}`
+
+function BestPlate({ id, of }: { id: string; of: number }) {
+  const reduce = useReducedMotion()
+  const k = useSharedValue(0)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      let seen = false
+      try {
+        seen = (await AsyncStorage.getItem(plateKey(id))) === '1'
+      } catch {
+        /* storage unavailable: stamp without the beat */
+      }
+      if (!live) return
+      if (seen) return void (k.value = 1)
+      haptic('success')
+      k.value = reduce
+        ? withTiming(1, { duration: 150 })
+        : withTiming(1, { duration: 220, easing: Easing.out(Easing.back(1.2)) })
+      AsyncStorage.setItem(plateKey(id), '1').catch(() => {})
+    })()
+    return () => {
+      live = false
+    }
+  }, [id, reduce, k])
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(1, k.value),
+    transform: [{ rotate: '-2deg' }, { scale: reduce ? 1 : 1.06 - 0.06 * k.value }],
+  }))
+  return (
+    <Animated.View
+      style={[
+        { alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: P.forest, borderRadius: 2, paddingHorizontal: 6, paddingVertical: 1 },
+        style,
+      ]}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.forest, fontSize: 12 }]}>
+        Best of your last {of}
+      </Text>
+    </Animated.View>
   )
 }

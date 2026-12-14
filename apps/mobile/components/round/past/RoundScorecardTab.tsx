@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -15,7 +16,7 @@ import {
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { TYPE } from '../../../lib/typography'
-import { Key, KeyText } from '../../paper/Paper'
+import { HardShadow, Key, KeyText } from '../../paper/Paper'
 import { GolfMark, PencilTick } from '../../paper/GolfMark'
 import { Icon } from '../../paper/icons'
 import { FONT_CAP, P } from '../../paper/tokens'
@@ -44,6 +45,7 @@ export function RoundScorecardTab({
   resolvedHoleByNumber,
   totals,
   handicap,
+  bestOf,
   focus,
   drills,
   onCommit,
@@ -63,6 +65,8 @@ export function RoundScorecardTab({
   totals: ScoredTotals
   /** The player's handicap index, for the "vs a N handicap" caption. */
   handicap: number | null
+  /** Set when this is the best whole round of the player's last `bestOf`. */
+  bestOf?: number
   focus: RoundFocus | null
   drills: DrillRow[]
   onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => void
@@ -90,6 +94,7 @@ export function RoundScorecardTab({
           {totals.holesPlayed === 0 ? '—' : totals.score}
         </Text>
         <View style={{ flex: 1, paddingLeft: 10, paddingBottom: 8 }}>
+          {bestOf != null && <BestStamp of={bestOf} />}
           {totals.holesPlayed > 0 && (
             <>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 26, color: P.ink }]}>{formatToPar(totals.toPar)}</Text>
@@ -392,5 +397,31 @@ function ScoreCell({
         { width, minHeight: 44, textAlign: 'center', fontSize: serif ? 28 : 22, paddingVertical: 0, color: P.graphite },
       ]}
     />
+  )
+}
+
+// A stamped paper tag beside the score (#1723), the web's and the landing's
+// stamp: presses on once (scale .92 to 1, -6 to -3 degrees, 180 ms, overshoot).
+// A measurement, not praise. Reduce Motion: simply there.
+function BestStamp({ of }: { of: number }) {
+  const reduce = useReducedMotion()
+  const k = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (!reduce) k.value = withDelay(300, withTiming(1, { duration: 180, easing: Easing.bezier(0.34, 1.56, 0.64, 1) }))
+  }, [reduce, k])
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(1, k.value * 2),
+    transform: [{ scale: 0.92 + 0.08 * k.value }, { rotate: `${-6 + 3 * k.value}deg` }],
+  }))
+  return (
+    <Animated.View style={[{ alignSelf: 'flex-start', marginBottom: 8 }, style]}>
+      <HardShadow dx={3} dy={3}>
+        <View style={{ backgroundColor: '#F7F2E7', borderWidth: 1.5, borderColor: P.ink, paddingHorizontal: 8, paddingTop: 2, paddingBottom: 1 }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.hand, { fontSize: 15, color: P.ink }]}>
+            Best of your last {of}
+          </Text>
+        </View>
+      </HardShadow>
+    </Animated.View>
   )
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  bestRound,
   formatHandicapIndex,
   formatSG,
   formatToPar,
@@ -13,6 +14,7 @@ import {
 import type { Database } from '@oga/supabase'
 import { useProfile } from '../../hooks/useProfile'
 import { useDrills } from '../../hooks/useDrills'
+import { useRounds } from '../../hooks/useRounds'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 
@@ -58,6 +60,9 @@ export function RoundTotals({
   const bestDiff = best ? best.score - best.par : 0
   const worstDiff = worst ? worst.score - worst.par : 0
   const values = SG_ROWS.map((r) => round[r.key])
+  // A measurement, not praise (#1723): the stamp says which rounds it beat.
+  const { data: list } = useRounds(500)
+  const bestOf = bestRound(list ?? [], 20)
   const max = Math.max(1, ...values.map((v) => Math.abs(v ?? 0)))
 
   return (
@@ -81,6 +86,11 @@ export function RoundTotals({
             {par === 0 ? '—' : score}
           </span>
           <div style={{ flex: 1, paddingLeft: 12, paddingBottom: 6 }}>
+            {bestOf?.id === round.id && (
+              <div style={{ marginBottom: 10 }}>
+                <span className="stamp-tag">Best of your last {bestOf.of}</span>
+              </div>
+            )}
             {par > 0 && (
               <>
                 <div className="font-serif italic tabular text-caddie-ink" style={{ fontSize: 24, fontWeight: 500, lineHeight: 1.1 }}>

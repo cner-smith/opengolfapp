@@ -9,6 +9,8 @@ export interface ActiveRound {
   id: string
   courseName: string
   currentHole: number
+  /** Holes with a score; absent on a banner cached before it was kept. */
+  holesPlayed?: number
 }
 
 type CachedActiveRound = ActiveRound & { playedAt: string }
@@ -18,7 +20,9 @@ type CachedActiveRound = ActiveRound & { playedAt: string }
 // hole numbers give resumeHoleNumber the round's true hole count to clamp
 // against, unless the round stores its count (#727). A failed fetch reads as
 // a fresh round (hole 1).
-export async function fetchResumeHole(roundId: string, holeCount: number | null): Promise<number> {
+type HoleRow = { number: number; score: number | null; finished_at: string | null }
+
+async function fetchHoleRows(roundId: string): Promise<HoleRow[]> {
   const { data: hs } = await supabase
     .from('hole_scores')
     .select('score, finished_at, holes(number)')
@@ -28,14 +32,15 @@ export async function fetchResumeHole(roundId: string, holeCount: number | null)
     finished_at: string | null
     holes?: { number?: number | null } | null
   }>
-  return resumeHoleNumber(
-    rows.flatMap((row) =>
-      typeof row.holes?.number === 'number'
-        ? [{ number: row.holes.number, score: row.score, finished_at: row.finished_at }]
-        : [],
-    ),
-    holeCount,
+  return rows.flatMap((row) =>
+    typeof row.holes?.number === 'number'
+      ? [{ number: row.holes.number, score: row.score, finished_at: row.finished_at }]
+      : [],
   )
+}
+
+export async function fetchResumeHole(roundId: string, holeCount: number | null): Promise<number> {
+  return resumeHoleNumber(await fetchHoleRows(roundId), holeCount)
 }
 
 // Active = not finalized (completed_at IS NULL) AND no score yet
@@ -87,12 +92,13 @@ async function loadActiveRound(
     hole_count: number | null
     courses?: { name: string | null } | null
   }
-  const next = await fetchResumeHole(round.id, round.hole_count)
+  const rows = await fetchHoleRows(round.id)
   if (!live()) return undefined
   const found: CachedActiveRound = {
     id: round.id,
     courseName: round.courses?.name ?? 'Round',
-    currentHole: next,
+    currentHole: resumeHoleNumber(rows, round.hole_count),
+    holesPlayed: rows.filter((r) => (r.score ?? 0) > 0).length,
     playedAt: round.played_at,
   }
   // Sequential: the drop reads the banner entry back.

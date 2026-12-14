@@ -1,22 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Tabs, Redirect, router, usePathname } from 'expo-router'
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { Key, KeyText } from '../../components/paper/Paper'
 import { FONT } from '../../lib/typography'
 import Svg, { Path } from 'react-native-svg'
-import { marksPath, pencilUnderline } from '@oga/core'
+import { pencilUnderline } from '@oga/core'
+import { useMarkDraw } from '../../components/paper/PencilDraw'
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { takeProfileGate } from '../../lib/profileGate'
@@ -28,6 +21,7 @@ import { TYPE } from '../../lib/typography'
 import { BackOnlineToast } from '../../components/round/BackOnline'
 import { useActiveRoundOnRoute } from '../../hooks/useActiveRound'
 import { haptic } from '../../lib/haptics'
+import { useResumeBreath } from '../../components/home/ResumeRoundBanner'
 
 const ICON_SIZE = 18
 const TAB_LABEL = {
@@ -196,6 +190,7 @@ export default function AppLayout() {
         tabBarLabelStyle: TAB_LABEL,
         tabBarActiveTintColor: '#1F3D2C',
         tabBarInactiveTintColor: P.inkDim,
+        tabBarLabel: ({ focused, children }) => <TabLabel on={focused} text={children} />,
         tabBarButton: (props) => <PencilTabButton {...props} />,
       }}
     >
@@ -203,18 +198,14 @@ export default function AppLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="home-outline" color={color} size={ICON_SIZE} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="home-outline" on={focused} />,
         }}
       />
       <Tabs.Screen
         name="rounds"
         options={{
           title: 'Rounds',
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="format-list-bulleted" color={color} size={ICON_SIZE} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="format-list-bulleted" on={focused} />,
         }}
       />
       <Tabs.Screen
@@ -225,20 +216,16 @@ export default function AppLayout() {
         name="insights"
         options={{
           title: 'Insights',
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="chart-line" color={color} size={ICON_SIZE} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="chart-line" on={focused} />,
         }}
       />
       <Tabs.Screen
         name="practice"
         options={{
           title: 'Practice',
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="golf-tee" color={practiceLit ? P.forest : color} size={ICON_SIZE} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="golf-tee" on={focused || practiceLit} />,
+          tabBarLabel: ({ focused, children }) => <TabLabel on={focused || practiceLit} text={children} />,
           ...(practiceLit && {
-            tabBarLabelStyle: [TAB_LABEL, { color: P.forest }],
             tabBarButton: (props: BottomTabBarButtonProps) => <PencilTabButton {...props} aria-selected />,
           }),
         }}
@@ -304,25 +291,80 @@ function MonogramCover({ onDone }: { onDone: () => void }) {
 }
 
 // Tab button with a pencil underline under the active tab — the same hand as
-// the scorecard's golf marks and ticks.
+// the scorecard's golf marks and ticks. Becoming active, the underline is drawn
+// left to right (220 ms); leaving, it fades (120 ms). Switching to another tab
+// ticks; a re-tap is silent (#1622). Reduce Motion: the underline is whole at
+// once and gone at once; the tick stays.
 function PencilTabButton(props: BottomTabBarButtonProps) {
   // ref is a legacy union the RN Pressable type rejects; the tab bar doesn't need it.
-  const { children, style, ref: _ref, ...rest } = props
-  const active = props['aria-selected']
+  const { children, style, ref: _ref, onPress, ...rest } = props
+  const active = !!props['aria-selected']
+  const reduce = useReducedMotion()
+  const d = useMarkDraw(UNDERLINE_MARKS, { play: active, duration: 220, ease: easeOutQuad })
+  const shown = useSharedValue(active ? 1 : 0)
+  useEffect(() => {
+    shown.value = active || reduce ? (active ? 1 : 0) : withTiming(0, { duration: 120 })
+  }, [active, reduce, shown])
+  const fade = useAnimatedStyle(() => ({ opacity: shown.value }))
   return (
-    <Pressable {...rest} style={[style, { alignItems: 'center', justifyContent: 'center' }]}>
+    <Pressable
+      {...rest}
+      onPress={(e) => {
+        if (!active) haptic('tick')
+        onPress?.(e)
+      }}
+      style={[style, { alignItems: 'center', justifyContent: 'center' }]}
+    >
       {children}
-      {active && (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 2 }}>
-          <Svg width={34} height={8} viewBox="-17 -4 34 8">
-            <Path d={UNDERLINE} fill={P.graphite} opacity={0.9} />
-          </Svg>
-        </View>
-      )}
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', bottom: 2 }, fade]}>
+        <Svg width={34} height={8} viewBox="-17 -4 34 8">
+          {d ? <Path d={d} fill={P.graphite} opacity={0.9} /> : null}
+        </Svg>
+      </Animated.View>
     </Pressable>
   )
 }
-const UNDERLINE = marksPath([{ m: pencilUnderline(), at: 0 }], 1e9)
+const UNDERLINE_MARKS = [{ m: pencilUnderline(), at: 0 }]
+const easeOutQuad = (p: number) => 1 - (1 - p) * (1 - p)
+
+// A tab's icon and label cross-fade between ink-dim and forest (150 ms) as it
+// becomes active; Reduce Motion swaps at once.
+function useTint(on: boolean) {
+  const reduce = useReducedMotion()
+  const lit = useSharedValue(on ? 1 : 0)
+  useEffect(() => {
+    lit.value = reduce ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: 150 })
+  }, [on, reduce, lit])
+  const top = useAnimatedStyle(() => ({ opacity: lit.value }))
+  const base = useAnimatedStyle(() => ({ opacity: 1 - lit.value }))
+  return { top, base }
+}
+
+function TabIcon({ name, on }: { name: keyof typeof MaterialCommunityIcons.glyphMap; on: boolean }) {
+  const { top, base } = useTint(on)
+  return (
+    <View>
+      <Animated.View style={base}>
+        <MaterialCommunityIcons name={name} color={P.inkDim} size={ICON_SIZE} />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, top]}>
+        <MaterialCommunityIcons name={name} color={P.forest} size={ICON_SIZE} />
+      </Animated.View>
+    </View>
+  )
+}
+
+function TabLabel({ on, text }: { on: boolean; text: string }) {
+  const { top, base } = useTint(on)
+  return (
+    <View>
+      <Animated.Text style={[TAB_LABEL, { color: P.inkDim, textAlign: 'center' }, base]}>{text}</Animated.Text>
+      <Animated.Text style={[TAB_LABEL, { color: P.forest, textAlign: 'center', position: 'absolute', left: 0, right: 0 }, top]}>
+        {text}
+      </Animated.Text>
+    </View>
+  )
+}
 
 // Play (#1535): the middle tab, level with the others, on a soft pressed-in
 // well (the paper system's latched key) so it reads as the main action without
@@ -339,24 +381,11 @@ function PlayTabButton(props: BottomTabBarButtonProps) {
   const active = useActiveRoundOnRoute()
   const reduceMotion = useReducedMotion()
   const press = useSharedValue(0)
-  const breath = useSharedValue(1)
-
-  useEffect(() => {
-    if (!active || reduceMotion) {
-      breath.value = 1
-      return
-    }
-    breath.value = withRepeat(
-      withSequence(withTiming(0.35, { duration: 1500 }), withTiming(1, { duration: 1500 })),
-      -1,
-      false,
-    )
-    return () => cancelAnimation(breath)
-  }, [active, reduceMotion, breath])
+  // The same breath as Home's resume banner, so the two stay in phase (#1621).
+  const rimStyle = useResumeBreath(!!active)
 
   const tone = active ? P.warn : P.forest
   const deepStyle = useAnimatedStyle(() => ({ opacity: press.value }))
-  const rimStyle = useAnimatedStyle(() => ({ opacity: breath.value }))
   const sinkStyle = useAnimatedStyle(() => (reduceMotion ? {} : { transform: [{ translateY: press.value }] }))
 
   const onPress = () =>

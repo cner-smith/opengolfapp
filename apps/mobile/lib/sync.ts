@@ -1,4 +1,4 @@
-import { AppState } from 'react-native'
+import { AppState, DeviceEventEmitter } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import NetInfo from '@react-native-community/netinfo'
 import { planInsertReplay } from '@oga/core'
@@ -109,6 +109,10 @@ async function syncRowsIndividually(
   return { synced, failed }
 }
 
+// Fired when a sync run ends, whatever started it, so a screen showing the
+// queue (Home's sync line, #1632) can re-count.
+export const SYNC_DONE_EVENT = 'oga:syncDone'
+
 export function syncPendingShots(): Promise<SyncResult> {
   if (activeRun && Date.now() - activeRunSince <= LOCK_TTL_MS) {
     return activeRun
@@ -121,6 +125,7 @@ export function syncPendingShots(): Promise<SyncResult> {
   const run = runSync().finally(() => {
     // Only clear if a stale-run replacement hasn't already taken over.
     if (activeRun === run) activeRun = null
+    DeviceEventEmitter.emit(SYNC_DONE_EVENT)
   })
   activeRun = run
   activeRunSince = Date.now()

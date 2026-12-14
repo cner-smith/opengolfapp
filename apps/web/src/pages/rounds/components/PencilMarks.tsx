@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { marksFor, marksPath, pencilTick } from '@oga/core'
+import { useEffect, useMemo, useState } from 'react'
+import { marksDuration, marksFor, marksPath, pencilEllipse, pencilTick } from '@oga/core'
 
 // Pencil graphite (mobile paper tokens P.graphite).
 export const GRAPHITE = '#353430'
@@ -48,6 +48,46 @@ export function PencilTick({ seed }: { seed: number }) {
       viewBox={`${-TICK_VIEW / 2} ${-TICK_VIEW / 2} ${TICK_VIEW} ${TICK_VIEW}`}
     >
       <path d={d} fill={GRAPHITE} opacity={0.9} />
+    </svg>
+  )
+}
+
+// A round's id as a pencil seed, so each round's ring is its own and stays put.
+export const idSeed = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7)
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+// The pencil ring round a best score (#1723): core pencilEllipse(26, 18), drawn
+// by hand once after `delay` ms; under reduced motion it is simply there.
+// Centred on its parent.
+export function PencilOval({ seed, delay = 400 }: { seed: number; delay?: number }) {
+  const marks = useMemo(() => pencilEllipse(26, 18, 400, seed), [seed])
+  const [t, setT] = useState(() => (reducedMotion() ? 1e9 : 0))
+  useEffect(() => {
+    if (reducedMotion()) return
+    const dur = marksDuration(marks)
+    let raf = 0
+    let t0 = 0
+    const step = (now: number) => {
+      if (!t0) t0 = now + delay
+      const e = now - t0
+      setT(e >= dur ? 1e9 : Math.max(0, e))
+      if (e < dur) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [marks, delay])
+  const d = useMemo(() => marksPath(marks, t), [marks, t])
+  return (
+    <svg
+      aria-hidden
+      width={64}
+      height={46}
+      viewBox="-32 -23 64 46"
+      style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -32, marginTop: -23, pointerEvents: 'none' }}
+    >
+      {d ? <path d={d} fill={GRAPHITE} opacity={0.9} /> : null}
     </svg>
   )
 }
