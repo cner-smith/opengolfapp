@@ -74,6 +74,7 @@ import { PuttPatterns, type MissedPutt, type PuttView } from '../../components/p
 import { ShareCard } from '../../components/patterns/ShareCard'
 import { COLOUR_BY, DEFAULT_LAYERS, UNRECORDED_INK, styledCategories, type Layer } from '../../components/patterns/layers'
 import { useUnitsContext } from '../../contexts/UnitsContext'
+import { ChartSkeleton, StatsSkeleton } from './InsightsSkeleton'
 
 interface ShotRow {
   id: string
@@ -336,7 +337,9 @@ export function PatternsBody() {
     return (
       <View style={{ flex: 1 }}>
         {countsLoading ? (
-          <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13, padding: 18 }]}>Loading…</Text>
+          <View style={{ padding: 18 }}>
+            <StatsSkeleton />
+          </View>
         ) : countsError ? (
           <View style={{ padding: 18, alignItems: 'flex-start', gap: 12 }}>
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13 }]}>
@@ -560,9 +563,7 @@ export function PatternsBody() {
               </View>
               <View style={{ padding: 8 }}>
                 {loading ? (
-                  <View style={{ height: chartWidth, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>Loading…</Text>
-                  </View>
+                  <ChartSkeleton size={chartWidth} />
                 ) : loadError ? (
                   <View style={{ height: chartWidth, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
                     <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, textAlign: 'center' }]}>

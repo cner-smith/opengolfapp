@@ -36,6 +36,7 @@ import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
 import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
+import { StatsSkeleton } from './InsightsSkeleton'
 
 // Short labels for the standout callout, keyed to SGAverages (camelCase);
 // kept identical to the web stats page so the prose reads the same. #522
@@ -221,7 +222,7 @@ export function StatsBody({ n }: { n: number }) {
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
         {loading || handicap === undefined ? (
-          <Text style={[TYPE.body, { color: '#8A8B7E', fontSize: 13 }]}>Loading…</Text>
+          <StatsSkeleton />
         ) : rounds.length === 0 ? (
           <StatsEmpty />
         ) : wholeRounds.length === 0 ? (
