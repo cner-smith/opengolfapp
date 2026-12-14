@@ -1,10 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native'
 import { Link } from 'expo-router'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
@@ -17,13 +11,17 @@ import {
   parseLocalDate,
   shouldPromptPlanRefresh,
   todayLocalDate,
+  weekProgress,
 } from '@oga/core'
 import type { StoredFocusArea, StoredSession } from '@oga/core'
 import { AppBar } from '../../components/ui/AppBar'
+import { haptic } from '../../lib/haptics'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { CATEGORY_LABEL } from '../../components/practice/drillDisplay'
 import { SessionBlock } from '../../components/practice/SessionBlock'
+import { WeekBar } from '../../components/practice/WeekBar'
+import { OpenMark, Reveal } from '../../components/practice/OpenMark'
 import { getRecentRounds } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -124,6 +122,7 @@ export default function Practice() {
   }, [loadDrills, drillIds])
 
   const completed = new Set(plan?.completed_drill_ids ?? [])
+  const week = weekProgress(sessions, completed)
 
   // No-regenerate-within-window: only offer Generate once the plan's date passed,
   // or (#1056) right after the 2nd/3rd round when the plan hasn't seen them.
@@ -193,7 +192,7 @@ export default function Practice() {
               {finding ?? plan.ai_insight ?? 'Your practice plan'}
             </Text>
 
-            <WeekBar sessions={sessions} completed={completed} />
+            <WeekBar week={week} past={isExpired} />
 
             {/* Regenerate affordance: once the plan has expired, or the
                 post-round "update your plan" prompt. */}
@@ -223,15 +222,23 @@ export default function Practice() {
             </Entrance>
 
             <Entrance index={1}>
-            {sessions.map((session, i) => (
-              <SessionBlock
-                key={`session-${i}`}
-                session={session}
-                drillsById={drillsById}
-                completed={completed}
-                onToggle={toggleCompletion}
-              />
-            ))}
+            {isExpired ? (
+              <PastSessions count={sessions.reduce((n, s) => n + (s.blocks?.length ?? 0), 0)}>
+                {sessions.map((session, i) => (
+                  <SessionBlock key={`session-${i}`} session={session} drillsById={drillsById} completed={completed} locked />
+                ))}
+              </PastSessions>
+            ) : (
+              sessions.map((session, i) => (
+                <SessionBlock
+                  key={`session-${i}`}
+                  session={session}
+                  drillsById={drillsById}
+                  completed={completed}
+                  onToggle={toggleCompletion}
+                />
+              ))
+            )}
             </Entrance>
 
             <Entrance index={2}>
@@ -392,51 +399,37 @@ function WhyThisPlan({
   )
 }
 
-// Sessions done of planned and minutes done of planned: one segment per session,
-// sized by its minutes and filled by the minutes ticked off.
-function WeekBar({ sessions, completed }: { sessions: StoredSession[]; completed: Set<string> }) {
-  const rows = sessions.map((s) => {
-    const blocks = s.blocks ?? []
-    return {
-      title: s.title,
-      total: blocks.reduce((m, b) => m + b.minutes, 0),
-      done: blocks.filter((b) => completed.has(b.id)).reduce((m, b) => m + b.minutes, 0),
-      complete: blocks.length > 0 && blocks.every((b) => completed.has(b.id)),
-    }
-  })
-  if (rows.length === 0) return null
-  const totalMin = rows.reduce((m, r) => m + r.total, 0)
-  const doneMin = rows.reduce((m, r) => m + r.done, 0)
-  const doneSessions = rows.filter((r) => r.complete).length
+// Last week's sessions under one hairline row, closed: ticking an old plan's
+// drills does nothing useful, so they are there to read, not to tick.
+function PastSessions({ count, children }: { count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <View style={{ marginBottom: 24 }} accessible accessibilityLabel={`${doneSessions} of ${rows.length} sessions done, ${doneMin} of ${totalMin} minutes`}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK, fontSize: 14 }]}>
-          <Text style={[TYPE.serifUpright, { fontSize: 20 }]}>{doneSessions}</Text> of {rows.length} session{rows.length === 1 ? '' : 's'} done this week
+    <View style={{ marginBottom: 22 }}>
+      <PressableTouch
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          if (!open) haptic('tick')
+          setOpen((o) => !o)
+        }}
+        style={{
+          minHeight: 48,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          borderTopWidth: 1,
+          borderBottomWidth: open ? 0 : 1,
+          borderColor: LINE,
+        }}
+      >
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK, fontSize: 15, flex: 1 }]}>
+          Last week’s drills ({count})
         </Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>
-          <Text style={[TYPE.serifUpright, { color: INK, fontSize: 16 }]}>{doneMin}</Text> of {totalMin} min
-        </Text>
-      </View>
-      <View style={{ flexDirection: 'row', gap: 3, height: 12 }}>
-        {rows.map((r, i) => (
-          <View key={i} style={{ flex: r.total || 1, backgroundColor: P.well, borderRadius: 1, overflow: 'hidden' }}>
-            <FillBar pct={r.total ? r.done / r.total : 0} />
-          </View>
-        ))}
-      </View>
+        <OpenMark open={open} />
+      </PressableTouch>
+      {open ? <Reveal style={{ paddingTop: 14 }}>{children}</Reveal> : null}
     </View>
   )
-}
-
-function FillBar({ pct }: { pct: number }) {
-  const reduce = useReducedMotion()
-  const w = useSharedValue(pct)
-  useEffect(() => {
-    w.value = reduce ? pct : withTiming(pct, { duration: 420 })
-  }, [pct, w, reduce])
-  const style = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }))
-  return <Animated.View style={[{ height: '100%', backgroundColor: ACCENT }, style]} />
 }
 
 function FocusAreas({ areas }: { areas: StoredFocusArea[] }) {

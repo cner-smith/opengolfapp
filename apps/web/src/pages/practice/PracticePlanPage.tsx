@@ -8,9 +8,11 @@ import {
   normalizeCategoryProse,
   parseLocalDate,
   shouldPromptPlanRefresh,
+  pastWeekLine,
   todayLocalDate,
+  weekProgress,
 } from '@oga/core'
-import type { StoredBlock, StoredSession, StoredFocusArea } from '@oga/core'
+import type { StoredBlock, StoredSession, StoredFocusArea, WeekProgress } from '@oga/core'
 import {
   useDrillsByIds,
   useGeneratePlan,
@@ -260,40 +262,38 @@ function ErrorNotice({ error }: { error: unknown }) {
 // segment per session, sized by its minutes, filled by the minutes ticked off.
 // ---------------------------------------------------------------------------
 
-function WeekBar({ sessions, completedIds }: { sessions: StoredSession[]; completedIds: Set<string> }) {
-  const rows = sessions.map((s) => {
-    const blocks = s.blocks ?? []
-    const total = blocks.reduce((m, b) => m + b.minutes, 0)
-    const done = blocks.filter((b) => completedIds.has(b.id)).reduce((m, b) => m + b.minutes, 0)
-    return { title: s.title, total, done, complete: blocks.length > 0 && blocks.every((b) => completedIds.has(b.id)) }
-  })
+function WeekBar({ week, past }: { week: WeekProgress; past: boolean }) {
+  const { sessions: rows, totalMin, doneMin, doneSessions } = week
   if (rows.length === 0) return null
-  const totalMin = rows.reduce((m, r) => m + r.total, 0)
-  const doneMin = rows.reduce((m, r) => m + r.done, 0)
-  const doneSessions = rows.filter((r) => r.complete).length
   return (
     <div style={{ maxWidth: 680, marginBottom: 30 }}>
-      <div className="flex items-baseline justify-between" style={{ gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
-        <div className="text-caddie-ink" style={{ fontSize: 15 }} data-testid="week-sessions">
-          <span className="font-serif tabular" style={{ fontSize: 22, fontWeight: 500 }}>
-            {doneSessions}
-          </span>{' '}
-          of {rows.length} session{rows.length === 1 ? '' : 's'} done this week
+      {past ? (
+        <div className="text-caddie-ink-dim" style={{ fontSize: 15, marginBottom: 8 }} data-testid="week-sessions">
+          {pastWeekLine(week)}
         </div>
-        <div className="text-caddie-ink-dim" style={{ fontSize: 13 }} data-testid="week-minutes">
-          <span className="font-serif tabular text-caddie-ink" style={{ fontSize: 16 }}>
-            {doneMin}
-          </span>{' '}
-          of {totalMin} min
+      ) : (
+        <div className="flex items-baseline justify-between" style={{ gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+          <div className="text-caddie-ink" style={{ fontSize: 15 }} data-testid="week-sessions">
+            <span className="font-serif tabular" style={{ fontSize: 22, fontWeight: 500 }}>
+              {doneSessions}
+            </span>{' '}
+            of {rows.length} session{rows.length === 1 ? '' : 's'} done this week
+          </div>
+          <div className="text-caddie-ink-dim" style={{ fontSize: 13 }} data-testid="week-minutes">
+            <span className="font-serif tabular text-caddie-ink" style={{ fontSize: 16 }}>
+              {doneMin}
+            </span>{' '}
+            of {totalMin} min
+          </div>
         </div>
-      </div>
+      )}
       <div
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={totalMin}
         aria-valuenow={doneMin}
         aria-label="Minutes practised this week"
-        style={{ display: 'flex', gap: 3, height: 12 }}
+        style={{ display: 'flex', gap: 3, height: 12, opacity: past ? 0.6 : 1 }}
       >
         {rows.map((r, i) => (
           <div key={i} style={{ flex: r.total || 1, background: '#E4DCCA', borderRadius: 1, position: 'relative', overflow: 'hidden' }}>
@@ -327,7 +327,7 @@ function WeekBar({ sessions, completedIds }: { sessions: StoredSession[]; comple
 
 // The box is 22 px; the button around it is 44 px, pulled back by its padding
 // so the row lays out around the box alone.
-function TickBox({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
+function TickBox({ checked, label, onToggle }: { checked: boolean; label: string; onToggle?: () => void }) {
   return (
     <button
       type="button"
@@ -335,7 +335,8 @@ function TickBox({ checked, label, onToggle }: { checked: boolean; label: string
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      style={{ padding: 11, margin: -11, marginTop: -10, background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}
+      disabled={!onToggle}
+      style={{ padding: 11, margin: -11, marginTop: -10, background: 'none', border: 'none', cursor: onToggle ? 'pointer' : 'default', flexShrink: 0 }}
     >
       <span
         // Re-keyed on change so the pop replays on every tick.
@@ -377,7 +378,7 @@ function DrillRow({
   block: StoredBlock
   drill: ResolvedDrill | undefined
   completed: boolean
-  onToggleComplete: () => void
+  onToggleComplete?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const drillName = drill?.name ?? 'Drill'
@@ -480,7 +481,8 @@ function SessionBlock({
   session: StoredSession
   drillsById: Record<string, ResolvedDrill>
   completedIds: Set<string>
-  onToggleComplete: (blockId: string) => void
+  /** Absent on a past plan: its boxes show what was ticked but don't tick. */
+  onToggleComplete?: (blockId: string) => void
 }) {
   const blocks = [...(session.blocks ?? [])].sort((a, b) => a.order - b.order)
   const doneCount = blocks.filter((b) => b.id != null && completedIds.has(b.id)).length
@@ -515,12 +517,52 @@ function SessionBlock({
           block={block}
           drill={block.drill_id ? drillsById[block.drill_id] : undefined}
           completed={block.id != null && completedIds.has(block.id)}
-          onToggleComplete={() => {
-            if (block.id != null) onToggleComplete(block.id)
-          }}
+          onToggleComplete={
+            onToggleComplete
+              ? () => {
+                  if (block.id != null) onToggleComplete(block.id)
+                }
+              : undefined
+          }
         />
       ))}
     </section>
+  )
+}
+
+// Last week's sessions under one hairline row, closed: ticking an old plan's
+// drills does nothing useful, so they are there to read, not to tick.
+function PastSessions({ count, children }: { count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div style={{ maxWidth: 680, marginBottom: 18 }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="past-sessions"
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center w-full text-left text-caddie-ink hover:opacity-80"
+        style={{
+          minHeight: 48,
+          gap: 8,
+          fontSize: 15,
+          borderTop: `1px solid ${LINE}`,
+          borderBottom: open ? 'none' : `1px solid ${LINE}`,
+          background: 'none',
+          cursor: 'pointer',
+        }}
+      >
+        <span style={{ flex: 1 }}>Last week&rsquo;s drills ({count})</span>
+        <OpenMark open={open} />
+      </button>
+      {open ? (
+        <div id="past-sessions" className="drl-open">
+          <div style={{ minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ paddingTop: 14 }}>{children}</div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -675,6 +717,7 @@ export function PracticePlanPage() {
 
   const updateProgress = useUpdatePlanProgress()
   const completedIds = new Set(plan?.completed_drill_ids ?? [])
+  const week = weekProgress(sessions, completedIds)
 
   // Toggle a block's completion off the current set; the optimistic hook flips
   // the cached plan immediately.
@@ -746,21 +789,29 @@ export function PracticePlanPage() {
 
       <Finding text={finding ?? plan.ai_insight ?? 'Your practice plan'} />
 
-      <WeekBar sessions={sessions} completedIds={completedIds} />
+      <WeekBar week={week} past={isExpired} />
 
       {errorNotice}
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" style={{ gap: 32 }}>
         <div>
-          {sessions.map((session, i) => (
-            <SessionBlock
-              key={`session-${i}`}
-              session={session}
-              drillsById={drillsById}
-              completedIds={completedIds}
-              onToggleComplete={onToggleComplete}
-            />
-          ))}
+          {isExpired ? (
+            <PastSessions count={sessions.reduce((n, s) => n + (s.blocks?.length ?? 0), 0)}>
+              {sessions.map((session, i) => (
+                <SessionBlock key={`session-${i}`} session={session} drillsById={drillsById} completedIds={completedIds} />
+              ))}
+            </PastSessions>
+          ) : (
+            sessions.map((session, i) => (
+              <SessionBlock
+                key={`session-${i}`}
+                session={session}
+                drillsById={drillsById}
+                completedIds={completedIds}
+                onToggleComplete={onToggleComplete}
+              />
+            ))
+          )}
         </div>
         <aside>
           <WhyThisPlan

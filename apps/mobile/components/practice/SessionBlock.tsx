@@ -68,11 +68,14 @@ export function SessionBlock({
   drillsById,
   completed,
   onToggle,
+  locked,
 }: {
   session: StoredSession
   drillsById: Record<string, DrillRow>
   completed: Set<string>
-  onToggle: (blockId: string) => void
+  onToggle?: (blockId: string) => void
+  /** A past plan: the boxes show what was ticked but don't tick. */
+  locked?: boolean
 }) {
   const blocks = [...(session.blocks ?? [])].sort((a, b) => a.order - b.order)
   const doneCount = blocks.filter((b) => completed.has(b.id)).length
@@ -96,7 +99,7 @@ export function SessionBlock({
           block={block}
           drill={block.drill_id ? drillsById[block.drill_id] : undefined}
           completed={completed.has(block.id)}
-          onToggle={() => onToggle(block.id)}
+          onToggle={locked || !onToggle ? undefined : () => onToggle(block.id)}
         />
       ))}
     </PaperTile>
@@ -124,7 +127,7 @@ function useOnChange<T>(value: T, onChange: (value: T) => void) {
 
 // The tick: the box pops past full size and settles, with a light haptic, and
 // the check draws itself in as web's prac-check does (260 ms after 80 ms).
-function TickBox({ checked, label, onPress }: { checked: boolean; label: string; onPress: () => void }) {
+function TickBox({ checked, label, onPress }: { checked: boolean; label: string; onPress?: () => void }) {
   const reduce = useReducedMotion()
   const scale = useSharedValue(1)
   const drawn = useSharedValue(checked ? 1 : 0)
@@ -141,10 +144,12 @@ function TickBox({ checked, label, onPress }: { checked: boolean; label: string;
   return (
     <PressableTouch
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled: !onPress }}
       accessibilityLabel={label}
       hitSlop={10}
+      disabled={!onPress}
       onPress={() => {
+        if (!onPress) return
         if (!checked) {
           if (!reduce) scale.value = withSequence(withTiming(0.75, { duration: 70 }), withSpring(1, { damping: 7, stiffness: 320 }))
           haptic('toggleOn')
@@ -239,7 +244,7 @@ function DrillRowItem({
   block: StoredBlock
   drill: DrillRow | undefined
   completed: boolean
-  onToggle: () => void
+  onToggle?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const name = drill?.name ?? 'Drill'
