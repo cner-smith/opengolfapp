@@ -69,6 +69,13 @@ export function formatSG(n: number, decimals = 2): string {
   return `${sign}${Math.abs(rounded).toFixed(decimals)}`
 }
 
+// An SG chart axis tick, signed as formatSG prints ('+2', '−1.5', '0') with
+// only the decimals the tick has: '+2.00' on an axis reads as a value.
+export function formatSGTick(v: number): string {
+  const decimals = Number.isInteger(v) ? 0 : Number.isInteger(Math.round(v * 1000) / 100) ? 1 : 2
+  return formatSG(v, decimals)
+}
+
 // A true minus sign (U+2212), not a hyphen, as the scorecard prints it.
 export function formatToPar(diff: number): string {
   if (diff === 0) return 'E'
