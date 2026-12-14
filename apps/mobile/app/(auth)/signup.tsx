@@ -12,9 +12,12 @@ import {
 import { Link, useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { WebView } from 'react-native-webview'
-import { isValidUsername } from '@oga/core'
+import { authErrorWords, isValidUsername, type AuthErrorWords } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, ErrorLine, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
+import { useShake } from '../../components/ui/useShake'
+import { haptic } from '../../lib/haptics'
+import Animated from 'react-native-reanimated'
 import { supabase } from '../../lib/supabase'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
@@ -31,7 +34,8 @@ export default function Signup() {
   const [usernameTouched, setUsernameTouched] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AuthErrorWords | null>(null)
+  const shake = useShake()
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const usernameRef = useRef<TextInput>(null)
@@ -166,7 +170,11 @@ export default function Signup() {
     })
     setLoading(false)
     if (signUpError) {
-      setError(signUpError.message)
+      // ONB-04: in words; the field it's about goes brick and shakes.
+      const words = authErrorWords(signUpError)
+      setError(words)
+      haptic('penalty')
+      if (words.field) shake.shake()
       captchaTokenRef.current = null
       setCaptchaToken(null)
       // Token was consumed by the failed attempt — remount the widget so a
@@ -272,8 +280,10 @@ export default function Signup() {
           Create your OGA account
         </Text>
         <FieldLabel>What should we call you?</FieldLabel>
+        <Animated.View style={error?.field === 'username' ? shake.style : undefined}>
         <AuthInput
           ref={usernameRef}
+          invalid={error?.field === 'username'}
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="nickname"
@@ -287,6 +297,7 @@ export default function Signup() {
           accessibilityHint="Home greets you by it. 3 to 32 letters or numbers, no spaces."
           marginBottom={6}
         />
+        </Animated.View>
         <Text
           maxFontSizeMultiplier={FONT_CAP}
           accessibilityLiveRegion="polite"
@@ -295,8 +306,10 @@ export default function Signup() {
           Home greets you by it. 3 to 32 letters or numbers, no spaces.
         </Text>
         <FieldLabel>Email</FieldLabel>
+        <Animated.View style={error?.field === 'email' ? shake.style : undefined}>
         <AuthInput
           ref={emailRef}
+          invalid={error?.field === 'email'}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
@@ -308,6 +321,7 @@ export default function Signup() {
           value={email}
           onChangeText={setEmail}
         />
+        </Animated.View>
         <FieldLabel>Password</FieldLabel>
         <PasswordInput
           ref={passwordRef}
@@ -352,9 +366,15 @@ export default function Signup() {
           />
         )}
         {error && (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, marginBottom: 10, color: P.neg }]}>
-            {error}
-          </Text>
+          <ErrorLine
+            key={error.text}
+            text={error.text}
+            action={
+              error.action === 'signin'
+                ? { label: 'Sign in instead', onPress: () => router.dismissTo({ pathname: '/(auth)/login', params: { email: email.trim() } }) }
+                : null
+            }
+          />
         )}
         <Key
           tone="primary"

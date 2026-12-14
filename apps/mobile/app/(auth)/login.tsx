@@ -9,10 +9,14 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { Link, useRouter } from 'expo-router'
+import { Link, useLocalSearchParams, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, ErrorLine, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
+import { useShake } from '../../components/ui/useShake'
+import { haptic } from '../../lib/haptics'
+import { authErrorWords, type AuthErrorWords } from '@oga/core'
+import Animated from 'react-native-reanimated'
 import { supabase } from '../../lib/supabase'
 import { WEB_URL } from '../../lib/webLinks'
 import { TYPE } from '../../lib/typography'
@@ -32,9 +36,15 @@ type Mode = 'signin' | 'forgot' | 'sent'
 export default function Login() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  // Sign up's 'Sign in instead' carries the address over (?email=), as on web.
+  const params = useLocalSearchParams<{ email?: string }>()
+  const [email, setEmail] = useState(params.email ?? '')
+  useEffect(() => {
+    if (params.email) setEmail(params.email)
+  }, [params.email])
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AuthErrorWords | null>(null)
+  const shake = useShake()
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const emailRef = useRef<TextInput>(null)
@@ -84,8 +94,17 @@ export default function Login() {
     // Single-use token: remount the widget for the next send either way.
     setCaptchaToken(null)
     setCaptchaNonce((n) => n + 1)
-    if (sendError) setError(sendError.message)
+    if (sendError) fail(sendError)
     return !sendError
+  }
+
+  // An error in words (ONB-04): the field it's about goes brick and shakes,
+  // with the penalty haptic.
+  function fail(e: { message: string; code?: string }) {
+    const words = authErrorWords(e)
+    setError(words)
+    haptic('penalty')
+    if (words.field) shake.shake()
   }
 
   // The keyboard's Go submits when the key would.
@@ -109,7 +128,7 @@ export default function Login() {
     })
     setLoading(false)
     if (signInError) {
-      setError(signInError.message)
+      fail(signInError)
       setCaptchaToken(null)
       setCaptchaNonce((n) => n + 1)
       return
@@ -192,8 +211,10 @@ export default function Login() {
         {mode === 'signin' && (
           <>
             <FieldLabel>Password</FieldLabel>
+            <Animated.View style={error?.field === 'password' ? shake.style : undefined}>
             <PasswordInput
               ref={passwordRef}
+              invalid={error?.field === 'password'}
               textContentType="password"
               autoComplete="current-password"
               returnKeyType="go"
@@ -202,6 +223,7 @@ export default function Login() {
               onChangeText={setPassword}
               marginBottom={6}
             />
+            </Animated.View>
             <PressableTouch
               accessibilityRole="button"
               onPress={() => switchTo('forgot')}
@@ -239,9 +261,11 @@ export default function Login() {
           />
         )}
         {error && (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, marginBottom: 10 }]}>
-            {error}
-          </Text>
+          <ErrorLine
+            key={error.text}
+            text={error.text}
+            action={error.action === 'reset' && mode === 'signin' ? { label: 'Reset your password', onPress: () => switchTo('forgot') } : null}
+          />
         )}
         {mode === 'sent' ? (
           <SentActions
