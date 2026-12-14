@@ -12,8 +12,9 @@ test.describe('Rounds list (signed in)', () => {
     // making the test brittle to the exact count.
     const deleteButtons = page.getByRole('button', { name: /Delete round/i })
     await expect(deleteButtons.first()).toBeVisible()
-    // Dates read in sentence case, the way Home's recent rounds do.
-    await expect(page.locator('main li').first()).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/)
+    // Dates read in sentence case, the way Home's recent rounds do; the year
+    // shows only for a round from another year (#1732).
+    await expect(page.locator('main li').first()).toContainText(/[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?!\d)/)
   })
 
   // #1195: the list (and its "N rounds logged") used to stop at the newest 20.
