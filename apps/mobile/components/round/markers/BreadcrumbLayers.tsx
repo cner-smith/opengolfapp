@@ -192,20 +192,27 @@ export function BreadcrumbLayers({
           style={{ circleRadius: 3, circleColor: P.neg, circleStrokeColor: P.raised, circleStrokeWidth: 2, circleTranslate: OB_NUDGE }}
         />
       </Mapbox.ShapeSource>
-      <Mapbox.ShapeSource id="prevShotsSegments" shape={segmentFeatures}>
-        <Mapbox.SymbolLayer
-          id="prevShotsSegmentLabel"
-          style={{
-            textField: ['get', 'label'],
-            textSize: 11,
-            textColor: '#F2EEE5',
-            textHaloColor: 'rgba(28,33,28,0.85)',
-            textHaloWidth: 1.5,
-            textAllowOverlap: true,
-            textIgnorePlacement: true,
-          }}
-        />
-      </Mapbox.ShapeSource>
+      {/* LIV-18: each leg's yardage on a small paper plate in the serif, so
+          every number on the map is hand-set (was Mapbox sans on a halo). */}
+      {segmentFeatures.features.map((f, i) => (
+        <Mapbox.MarkerView
+          key={`legPlate-${i}`}
+          id={`legPlate-${i}`}
+          coordinate={f.geometry.coordinates as [number, number]}
+          anchor={{ x: 0.5, y: 0.5 }}
+          allowOverlap
+          pointerEvents="none"
+        >
+          <View pointerEvents="none" style={{ paddingRight: 2, paddingBottom: 2 }}>
+            <View style={{ position: 'absolute', left: 2, top: 2, right: 0, bottom: 0, backgroundColor: P.tagShadow, borderRadius: 2 }} />
+            <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 }}>
+              <Text allowFontScaling={false} style={[TYPE.serifUpright, { fontSize: 13, lineHeight: 16, color: P.ink }]}>
+                {String(f.properties?.label ?? '')}
+              </Text>
+            </View>
+          </View>
+        </Mapbox.MarkerView>
+      ))}
       {features.map((f, i) => (
         <PaperCrumb
           key={`crumb-${i}`}

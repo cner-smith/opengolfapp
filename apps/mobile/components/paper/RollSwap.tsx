@@ -21,6 +21,7 @@ export function RollSwap({
   dy = 0,
   outMs,
   inMs,
+  fadeIn = true,
   children,
 }: {
   swapKey: string | number
@@ -28,6 +29,9 @@ export function RollSwap({
   dy?: number
   outMs: number
   inMs: number
+  /** false: the new content is simply there under the leaving copy (a
+   *  picture whose frame both share, so the frame never dims). */
+  fadeIn?: boolean
   children: ReactNode
 }) {
   const reduce = useReducedMotion()
@@ -58,7 +62,7 @@ export function RollSwap({
   })
   const move = reduce ? 0 : 1
   const inStyle = useAnimatedStyle(() => ({
-    opacity: pIn.value,
+    opacity: fadeIn ? pIn.value : 1,
     transform: [{ translateX: (1 - pIn.value) * dx * move }, { translateY: (1 - pIn.value) * dy * move }],
   }))
   const outStyle = useAnimatedStyle(() => ({
