@@ -55,3 +55,28 @@
     transition: none;
   }
 }
+
+/* Round card rows (#1728): the whole row opens the hole's shots, tinted on
+   hover as the dashboard's rows are; the shot count's chevron nudges over. */
+.card-row[data-open] {
+  cursor: pointer;
+}
+.card-chev {
+  display: inline-block;
+  transition: transform 150ms ease-out;
+}
+@media (hover: hover) {
+  .card-row[data-open]:hover {
+    background: rgba(251, 248, 241, 0.9);
+  }
+  .card-row:hover .card-chev {
+    transform: translateX(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-chev,
+  .card-row:hover .card-chev {
+    transition: none;
+    transform: none;
+  }
+}

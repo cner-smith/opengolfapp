@@ -4,6 +4,7 @@ import { useUpsertHoleScore } from '../../hooks/useHoleScores'
 import { useUnits } from '../../hooks/useUnits'
 import { toUserMessage } from '../../lib/errors'
 import { GolfMark, GRAPHITE, PencilDash, PencilTick } from '../../pages/rounds/components/PencilMarks'
+import '../../pages/rounds/rounds.css'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
 type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
@@ -206,9 +207,19 @@ export function HoleScoreCard({
       position: 'relative',
     }) as const
 
+  // The whole row opens the hole's shots (#1728); its own inputs and buttons
+  // keep their clicks.
+  const openShots = holeScore ? () => onEditShots(holeScore.id) : undefined
   return (
     <div style={{ borderBottom: '1px solid #D9D2BF' }}>
-      <div className={`${CARD_COLS} items-center`} style={{ minHeight: 52 }}>
+      <div
+        className={`${CARD_COLS} card-row items-center`}
+        data-open={openShots ? '' : undefined}
+        style={{ minHeight: 52 }}
+        onClick={(e) => {
+          if (openShots && !(e.target as HTMLElement).closest('input, button')) openShots()
+        }}
+      >
         <div>
           <div className="text-caddie-ink tabular" style={{ fontSize: 15 }}>
             {hole.number}
@@ -298,25 +309,36 @@ export function HoleScoreCard({
         />
 
         <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={!holeScore}
-            onClick={() => holeScore && onEditShots(holeScore.id)}
-            className="key"
-            style={{ minHeight: 34, padding: '0 10px', fontSize: 13, gap: 4 }}
-            aria-label={
-              holeScore
-                ? `Hole ${hole.number}, ${shotCount} shot${shotCount === 1 ? '' : 's'}, edit`
-                : 'Enter a score to log shots'
-            }
-            title={holeScore ? 'Edit shots' : 'Enter a score to log shots'}
-          >
-            <span className="hidden sm:inline">
-              {shotCount > 0 ? `${shotCount} shots` : 'Add shots'}
-            </span>
-            <span className="sm:hidden">Shots</span>
-            <span aria-hidden style={{ fontSize: 15, lineHeight: 1 }}>›</span>
-          </button>
+          {/* Quiet text for a hole with shots; a raised key only where there are
+              none to add (#1728), so the column stops outweighing the scores. */}
+          {holeScore && shotCount > 0 ? (
+            <button
+              type="button"
+              onClick={openShots}
+              className="card-shots text-caddie-ink"
+              style={{ background: 'transparent', border: 'none', padding: '8px 2px', fontSize: 13, whiteSpace: 'nowrap' }}
+              aria-label={`Hole ${hole.number}, ${shotCount} shot${shotCount === 1 ? '' : 's'}, edit`}
+            >
+              <span className="font-serif italic tabular" style={{ fontSize: 16, fontWeight: 500 }}>
+                {shotCount}
+              </span>{' '}
+              <span className="text-caddie-ink-dim">
+                shot{shotCount === 1 ? '' : 's'} <span className="card-chev" aria-hidden>›</span>
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!holeScore}
+              onClick={openShots}
+              className="key"
+              style={{ minHeight: 32, padding: '0 8px', fontSize: 13, lineHeight: 1.15 }}
+              aria-label={holeScore ? `Hole ${hole.number}, add shots` : 'Enter a score to log shots'}
+              title={holeScore ? 'Add shots' : 'Enter a score to log shots'}
+            >
+              + Add shots
+            </button>
+          )}
         </div>
       </div>
       {saveError && (
