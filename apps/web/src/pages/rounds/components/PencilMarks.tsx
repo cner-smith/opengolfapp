@@ -104,16 +104,27 @@ export function PencilDash({ seed }: { seed: number }) {
 
 // GolfMark drawn by hand (#1722), as mobile's GolfMark draws a fresh score:
 // nothing until `draw.delay` ms, then the stroke over the marks' own timing,
-// `draw.pace` times slower. No `draw`: the finished mark. Reduced motion: the
-// finished mark with a 120 ms fade.
-export function DrawnGolfMark({ toPar, seed, draw }: { toPar: number; seed: number; draw: { delay: number; pace: number } | null }) {
+// `draw.pace` times slower; a card being written up holds the pencil until
+// `go`. No `draw`: the finished mark. Reduced motion: the finished mark with a
+// 120 ms fade.
+export function DrawnGolfMark({
+  toPar,
+  seed,
+  draw,
+  go = true,
+}: {
+  toPar: number
+  seed: number
+  draw: { delay: number; pace: number } | null
+  go?: boolean
+}) {
   const marks = useMemo(() => marksFor(toPar, seed), [toPar, seed])
   const [reduce] = useState(reducedMotion)
   const [t, setT] = useState(() => (draw && !reduce ? 0 : 1e9))
   const delay = draw?.delay
   const pace = draw?.pace ?? 1
   useEffect(() => {
-    if (delay == null || reduce) return
+    if (delay == null || !go || reduce) return
     const dur = marksDuration(marks)
     let raf = 0
     let t0 = 0
@@ -125,7 +136,7 @@ export function DrawnGolfMark({ toPar, seed, draw }: { toPar: number; seed: numb
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [marks, delay, pace, reduce])
+  }, [marks, delay, pace, go, reduce])
   const d = useMemo(() => marksPath(marks, t), [marks, t])
   if (!marks.length) return null
   const v = BOX / SCALE
@@ -143,6 +154,7 @@ export function DrawnGolfMark({ toPar, seed, draw }: { toPar: number; seed: numb
         marginTop: -BOX / 2 - 3,
         pointerEvents: 'none',
         animation: draw && reduce ? 'rounds-dot 120ms ease-out both' : undefined,
+        animationPlayState: go ? undefined : 'paused',
       }}
     >
       {d ? <path d={d} fill={GRAPHITE} opacity={0.9} /> : null}

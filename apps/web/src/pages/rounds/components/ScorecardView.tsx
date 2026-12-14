@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Database } from '@oga/supabase'
 import { cardWriteUp, formatToPar, scoredTotals, type ResolvedHole } from '@oga/core'
 import { CARD_COLS, HoleScoreCard } from '../../../components/rounds/HoleScoreCard'
@@ -51,6 +51,16 @@ export function ScorecardView({
       }),
     )
   })
+  // On a phone the card starts below the summary: the pencil waits for it.
+  const cardRef = useRef<HTMLElement>(null)
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    const el = cardRef.current
+    if (!writeUp || !el || typeof IntersectionObserver === 'undefined') return setInView(true)
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setInView(true), { rootMargin: '0px 0px -80px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [writeUp])
   useEffect(() => {
     try {
       sessionStorage.setItem(writtenKey, '1')
@@ -93,7 +103,7 @@ export function ScorecardView({
     )
   }
   return (
-    <section aria-label="Your card" className="min-w-0">
+    <section ref={cardRef} aria-label="Your card" className="min-w-0">
       <div className="flex items-baseline justify-between" style={{ gap: 8, flexWrap: 'wrap' }}>
         <h2 className="font-serif italic text-caddie-ink" style={{ fontSize: 26, fontWeight: 500 }}>
           Your card
@@ -165,6 +175,7 @@ export function ScorecardView({
               resolvedYards={resolved?.yards ?? null}
               ensureRealHole={ensureRealHole}
               writeUp={writeUpAt(writeUp, h.number)}
+              writeUpGo={inView}
               onEditShots={(holeScoreId) =>
                 onEditShots({
                   holeScoreId,
@@ -183,7 +194,7 @@ export function ScorecardView({
   )
 }
 
-// A hole's slot in the write-up, after the page's first 300 ms.
+// A hole's slot in the write-up, 300 ms after the card comes into view.
 const writeUpAt = (plan: ReturnType<typeof cardWriteUp> | null, n: number) => {
   const at = plan?.get(n)
   return at ? { delay: 300 + at.delay, pace: at.pace } : null

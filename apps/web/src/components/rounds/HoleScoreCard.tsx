@@ -35,6 +35,8 @@ interface HoleScoreCardProps {
   /** The card's write-up on its first view this session (#1722): when this
    *  hole's mark is pencilled in. Null: it is simply there. */
   writeUp: { delay: number; pace: number } | null
+  /** The card is in view: the write-up's pencil may start. */
+  writeUpGo: boolean
 }
 
 
@@ -80,6 +82,7 @@ export function HoleScoreCard({
   ensureRealHole,
   onEditShots,
   writeUp,
+  writeUpGo,
 }: HoleScoreCardProps) {
   const upsert = useUpsertHoleScore(roundId)
   const { toDisplay } = useUnits()
@@ -262,7 +265,7 @@ export function HoleScoreCard({
         </button>
 
         <div className="relative flex items-center justify-center" style={{ height: 52 }}>
-          {typed > 0 && <DrawnGolfMark key={typed} toPar={typed - effectivePar} seed={hole.number} draw={draw} />}
+          {typed > 0 && <DrawnGolfMark key={typed} toPar={typed - effectivePar} seed={hole.number} draw={draw} go={draw !== writeUp || writeUpGo} />}
           <input
             type="text"
             inputMode="numeric"
