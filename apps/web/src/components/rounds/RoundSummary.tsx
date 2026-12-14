@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   bestRound,
@@ -17,6 +17,10 @@ import type { Database } from '@oga/supabase'
 import { useProfile } from '../../hooks/useProfile'
 import { useDrills } from '../../hooks/useDrills'
 import { useRounds } from '../../hooks/useRounds'
+import { useCountUp } from '../../hooks/useCountUp'
+import { PencilUnderline } from '../layout/MobileTabBar'
+import '../../pages/dashboard/dashboard.css'
+import '../../pages/rounds/rounds.css'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 
@@ -38,9 +42,24 @@ const NEG = '#A33A2A'
 const INK35 = 'rgba(28,33,28,.35)'
 const sg = (n: number | null | undefined) => (n == null ? '—' : formatSG(n))
 
+// Whether this round's totals were already seen this session: useCountUp
+// stores the same key once it has counted (#1721).
+const seenThisSession = (key: string) => {
+  try {
+    return sessionStorage.getItem(key) === '1'
+  } catch {
+    return true
+  }
+}
+
 // Round totals, flat on the paper as on the phone (#611 §19.7): the score at
 // hero size with to-par beside it and SG on the right, one line on the best
 // and worst holes, then the four SG categories as diverging bars.
+// The end of a round moves (#1721), once per round a session, with the Home
+// dashboard's pieces: the score and SG count up, the bars grow from the zero
+// tick 60 ms apart with their figures fading in after, then the pencil
+// underlines the hole that cost the most. Reduced motion: all there, the block
+// fades in over 120 ms.
 export function RoundTotals({
   round,
   scored,
@@ -53,6 +72,10 @@ export function RoundTotals({
   const { score, par } = scoredTotals(scored)
   // The same pick the phone prints (#1701).
   const bestWorst = roundBestWorst(scored)
+  const onceKey = `round-${round.id}`
+  const [play] = useState(() => !seenThisSession(onceKey))
+  const shownScore = useCountUp(par === 0 ? null : score, { duration: 700, delay: 120, onceKey })
+  const shownSG = useCountUp(round.sg_total, { duration: 700, delay: 120, onceKey })
   const values = SG_ROWS.map((r) => round[r.key])
   // A measurement, not praise (#1723): the stamp says which rounds it beat.
   const { data: list } = useRounds(500)
@@ -62,7 +85,7 @@ export function RoundTotals({
   return (
     <section
       aria-label="Round totals"
-      className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+      className={`grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]${play ? ' round-totals-in' : ''}`}
       style={{ columnGap: 56, rowGap: 22 }}
     >
       <div>
@@ -77,7 +100,7 @@ export function RoundTotals({
               color: par === 0 ? INK35 : '#1C211C',
             }}
           >
-            {par === 0 ? '—' : score}
+            {par === 0 || shownScore == null ? '—' : Math.round(shownScore)}
           </span>
           <div style={{ flex: 1, paddingLeft: 12, paddingBottom: 6 }}>
             {bestOf?.id === round.id && (
@@ -106,7 +129,7 @@ export function RoundTotals({
                 color: round.sg_total == null ? INK35 : round.sg_total < 0 ? NEG : '#1C211C',
               }}
             >
-              {sg(round.sg_total)}
+              {sg(shownSG)}
             </div>
             <div className="text-caddie-ink" style={{ fontSize: 13, lineHeight: 1.25 }}>
               strokes gained
@@ -124,7 +147,17 @@ export function RoundTotals({
             <em style={{ fontWeight: 500 }}>Hole {bestWorst.best.number}</em> was your best ({formatToPar(bestWorst.best.toPar)});{' '}
             {bestWorst.worst.toPar > 0 ? (
               <>
-                <em style={{ fontWeight: 500 }}>hole {bestWorst.worst.number}</em> cost you {strokesInWords(bestWorst.worst.toPar)}.
+                <span className="relative whitespace-nowrap">
+                  <em style={{ fontWeight: 500 }}>hole {bestWorst.worst.number}</em>
+                  {/* Drawn in once the bars have landed (~900 ms). */}
+                  <span
+                    className={`${play ? 'dash-pencil ' : ''}absolute left-0 right-0`}
+                    style={{ bottom: '-0.15em', height: '0.32em', lineHeight: 0, animationDelay: '900ms' }}
+                  >
+                    <PencilUnderline width="100%" height="100%" />
+                  </span>
+                </span>{' '}
+                cost you {strokesInWords(bestWorst.worst.toPar)}.
               </>
             ) : (
               <>nothing went over par.</>
@@ -140,7 +173,7 @@ export function RoundTotals({
         style={{ borderTop: '1px solid #1C211C', columnGap: 12 }}
       >
         {SG_ROWS.map((r, i) => (
-          <SGBarRow key={r.key} label={r.label} value={values[i] ?? null} max={max} />
+          <SGBarRow key={r.key} label={r.label} value={values[i] ?? null} max={max} d={play ? i : null} />
         ))}
       </div>
     </section>
@@ -149,13 +182,14 @@ export function RoundTotals({
 
 // Diverging SG bar (DESIGN.md): a hairline track with a centre tick, forest
 // to the right, brick to the left, the figure in Fraunces italic at the end.
-function SGBarRow({ label, value, max }: { label: string; value: number | null; max: number }) {
+// `d`: the row's place in the grow-in stagger; null when it doesn't play.
+function SGBarRow({ label, value, max, d }: { label: string; value: number | null; max: number; d: number | null }) {
   const v = value ?? 0
   const pct = Math.min(Math.abs(v) / max, 1) * 50
   return (
     <div
       className="col-span-3 grid grid-cols-subgrid items-center"
-      style={{ minHeight: 46, borderBottom: '1px solid #D9D2BF' }}
+      style={{ minHeight: 46, borderBottom: '1px solid #D9D2BF', '--d': d ?? 0 } as CSSProperties}
     >
       <span className="text-caddie-ink" style={{ fontSize: 15 }}>
         {label}
@@ -165,19 +199,21 @@ function SGBarRow({ label, value, max }: { label: string; value: number | null; 
         <div className="absolute" style={{ left: '50%', top: -3, bottom: -3, width: 1, background: '#9F9580' }} />
         {value != null && v !== 0 && (
           <div
-            className="absolute"
+            className={d != null ? 'dash-bar absolute' : 'absolute'}
             style={{
               left: v > 0 ? '50%' : `${50 - pct}%`,
               width: `${pct}%`,
               top: 1,
               bottom: 1,
               background: v > 0 ? '#1F3D2C' : NEG,
+              // Grows out of the zero tick: a gain rightward, a loss leftward.
+              transformOrigin: v > 0 ? 'left center' : 'right center',
             }}
           />
         )}
       </div>
       <span
-        className="font-serif italic tabular text-right"
+        className={`${d != null ? 'dash-bar-value ' : ''}font-serif italic tabular text-right`}
         style={{ fontSize: 18, fontWeight: 500, color: value == null ? INK35 : v < 0 ? NEG : '#1C211C' }}
       >
         {sg(value)}

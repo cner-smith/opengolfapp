@@ -80,3 +80,11 @@
     transform: none;
   }
 }
+
+/* A round's totals under reduced motion (#1721): no count or growth, the
+   block only fades in. */
+@media (prefers-reduced-motion: reduce) {
+  .round-totals-in {
+    animation: rounds-dot 120ms ease-out both;
+  }
+}
