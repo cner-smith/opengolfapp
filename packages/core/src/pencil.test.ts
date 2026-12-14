@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { marksFor, marksPath, pencilEllipse, pencilTick } from './pencil'
+import { marksFor, marksPath, pencilEllipse, pencilLine, pencilTick } from './pencil'
 
 describe('pencil marks', () => {
   it('draws nothing at par, one gesture for birdie / bogey, two for eagle / double', () => {
@@ -54,5 +54,17 @@ describe('pencilEllipse', () => {
 
   it('keeps the old slight lean when no tilt is given', () => {
     expect(pencilEllipse(29, 12, 220, 7)).toEqual(pencilEllipse(29, 12, 220, 7, -6))
+  })
+})
+
+describe('pencilLine', () => {
+  it('runs the given length, centred, and is seeded', () => {
+    const pts = pencilLine(40, 3)[0]!.m.strokes[0]!.pts
+    expect(Math.min(...pts.map((p) => p.x))).toBeCloseTo(-20, 0)
+    expect(Math.max(...pts.map((p) => p.x))).toBeCloseTo(20, 0)
+    expect(Math.max(...pts.map((p) => Math.abs(p.y)))).toBeLessThan(2)
+    expect(pencilLine(40, 3)).toEqual(pencilLine(40, 3))
+    expect(pencilLine(40, 3)).not.toEqual(pencilLine(40, 4))
+    expect(pencilLine(40, 3, 380)[0]!.m.dur).toBe(380)
   })
 })

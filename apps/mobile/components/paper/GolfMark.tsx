@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import Animated, { useReducedMotion, useSharedValue, withTiming, useAnimatedStyle } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
-import { marksDuration, marksFor, marksPath, pencilTick } from '@oga/core'
+import { marksDuration, marksFor, marksPath, pencilLine, pencilTick } from '@oga/core'
 
 import { P } from './tokens'
 
@@ -76,6 +76,17 @@ export function GolfMark({
         </Svg>
       </View>
     </Animated.View>
+  )
+}
+
+// Fairway / green missed (#1707): a short pencil dash at 0.6, so a miss reads
+// as marked but quieter than a hit.
+export function PencilDash({ seed }: { seed: number }) {
+  const d = useMemo(() => marksPath(pencilLine(9, seed), 1e9), [seed])
+  return (
+    <Svg width={TICK} height={TICK} viewBox={`${-TICK_VIEW / 2} ${-TICK_VIEW / 2} ${TICK_VIEW} ${TICK_VIEW}`}>
+      <Path d={d} fill={GRAPHITE} opacity={0.6} />
+    </Svg>
   )
 }
 

@@ -21,7 +21,7 @@ import type { Database } from '@oga/supabase'
 import { TYPE } from '../../../lib/typography'
 import { haptic } from '../../../lib/haptics'
 import { HardShadow, Key, KeyText } from '../../paper/Paper'
-import { GolfMark, PencilTick } from '../../paper/GolfMark'
+import { GolfMark, PencilDash, PencilTick } from '../../paper/GolfMark'
 import { Icon } from '../../paper/icons'
 import { FONT_CAP, P } from '../../paper/tokens'
 import { CoachTarget } from '../../help/CoachMarks'
@@ -373,9 +373,30 @@ function HoleTable({
   if (front) parts.push({ label: holes.length > 9 ? 'Out' : 'Front nine', t: front })
   if (back) parts.push({ label: 'In', t: back })
 
-  const head = (label: string, width: number, align: 'left' | 'center' = 'center') => (
-    // One line: at FONT_CAP 'Green' (46.7 dp) and 'Hole' (34.2) outgrow their columns, so they shrink rather than wrap.
-    <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} adjustsFontSizeToFit style={[TYPE.body, { width, textAlign: align, fontSize: 12, color: P.ink }]}>{label}</Text>
+  // FIR/GIR: prefer the persisted hole_scores columns — web parity, a
+  // manual/web-set value wins (apps/web useRoundActions) — else infer from the
+  // hole's placed shots. par-3 fairway → null (n/a).
+  const hitOf = (h: HoleRow) => {
+    const hs = scoresByHoleId.get(h.id)
+    const inferred = inferHoleStats(hs ? shotsByHoleScoreId.get(hs.id) ?? [] : [], resolvedHoleByNumber.get(h.number)?.par ?? h.par)
+    return { fairway: hs?.fairway_hit ?? inferred.fairway, gir: hs?.gir ?? inferred.gir }
+  }
+  const hits = new Map(holes.map((h) => [h.id, hitOf(h)]))
+  // The columns total themselves, as a card does (#1707): "Fwy 8/14". A blank
+  // is not a miss, so the count is of the holes recorded.
+  const tally = (k: 'fairway' | 'gir') => {
+    const vs = [...hits.values()].map((x) => x[k]).filter((v) => v != null)
+    return vs.length ? `${vs.filter(Boolean).length}/${vs.length}` : null
+  }
+
+  const head = (label: string, width: number, align: 'left' | 'center' = 'center', count?: string | null) => (
+    <View style={{ width }}>
+      {/* One line: at FONT_CAP 'Green' (46.7 dp) and 'Hole' (34.2) outgrow their columns, so they shrink rather than wrap. */}
+      <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} adjustsFontSizeToFit style={[TYPE.body, { textAlign: align, fontSize: 12, color: P.ink }]}>{label}</Text>
+      {count && (
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} adjustsFontSizeToFit style={[TYPE.serif, { textAlign: align, fontSize: 12, color: P.ink }]}>{count}</Text>
+      )}
+    </View>
   )
 
   return (
@@ -396,7 +417,7 @@ function HoleTable({
       <View
         style={{
           flexDirection: 'row',
-          alignItems: 'center',
+          alignItems: 'flex-end',
           paddingTop: 8,
           paddingBottom: 6,
           borderBottomWidth: 1,
@@ -407,8 +428,8 @@ function HoleTable({
         {head('Par', COL.par)}
         {head('Score', COL.score)}
         {head('Putts', COL.putts)}
-        {head('Fwy', COL.fwy)}
-        {head('Green', COL.green)}
+        {head('Fwy', COL.fwy, 'center', tally('fairway'))}
+        {head('Green', COL.green, 'center', tally('gir'))}
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, textAlign: 'right', fontSize: 12, color: P.ink }]}>Shots</Text>
       </View>
       {holes.map((h) => {
@@ -417,12 +438,7 @@ function HoleTable({
         // Par for the tee played, with the round's override (#710) on top.
         const par = resolvedHoleByNumber.get(h.number)?.par ?? h.par
         const shotCount = hs ? shotCountByHoleScoreId.get(hs.id) ?? 0 : 0
-        // FIR/GIR: prefer the persisted hole_scores columns — web parity,
-        // a manual/web-set value wins (apps/web useRoundActions) — else
-        // infer from the hole's placed shots. par-3 fairway → null (n/a).
-        const inferred = inferHoleStats(hs ? shotsByHoleScoreId.get(hs.id) ?? [] : [], par)
-        const fairway = hs?.fairway_hit ?? inferred.fairway
-        const gir = hs?.gir ?? inferred.gir
+        const { fairway, gir } = hits.get(h.id)!
         return (
           <View
             key={h.id}
@@ -462,13 +478,19 @@ function HoleTable({
                 >
                   <PencilTick seed={h.number * 2 + i} />
                 </View>
-              ) : (
-                <Text maxFontSizeMultiplier={FONT_CAP}
+              ) : v === false ? (
+                // Missed: a short pencil dash, fainter than a tick (#1707).
+                <View
                   key={i}
-                  style={[TYPE.body, { width: i === 0 ? COL.fwy : COL.green, textAlign: 'center', fontSize: 15, color: P.ink35 }]}
+                  accessible
+                  accessibilityLabel={i === 0 ? 'Fairway missed' : 'Green missed'}
+                  style={{ width: i === 0 ? COL.fwy : COL.green, alignItems: 'center' }}
                 >
-                  {v === false ? '·' : '—'}
-                </Text>
+                  <PencilDash seed={h.number * 2 + i} />
+                </View>
+              ) : (
+                // Not applicable or not recorded: left blank, as on a paper card.
+                <View key={i} style={{ width: i === 0 ? COL.fwy : COL.green }} />
               ),
             )}
             <View style={{ flex: 1, alignItems: 'flex-end' }}>

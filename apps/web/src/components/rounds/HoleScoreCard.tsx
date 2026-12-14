@@ -3,7 +3,7 @@ import type { Database } from '@oga/supabase'
 import { useUpsertHoleScore } from '../../hooks/useHoleScores'
 import { useUnits } from '../../hooks/useUnits'
 import { toUserMessage } from '../../lib/errors'
-import { GolfMark, GRAPHITE, PencilTick } from '../../pages/rounds/components/PencilMarks'
+import { GolfMark, GRAPHITE, PencilDash, PencilTick } from '../../pages/rounds/components/PencilMarks'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
 type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
@@ -37,8 +37,9 @@ interface HoleScoreCardProps {
 const PENCIL_INPUT =
   'border-0 border-b border-solid border-transparent placeholder:text-caddie-line-strong focus:border-caddie-line-strong focus:outline-none'
 
-// Fairway / green: a pencil tick when hit, a dot when missed, a dash when not
-// set. Clicking cycles hit → missed → not set.
+// Fairway / green: a pencil tick when hit, a fainter pencil dash when missed,
+// blank when not set, as on the phone's card (#1707). Clicking cycles hit →
+// missed → not set.
 function TickCell({
   state,
   onChange,
@@ -60,11 +61,7 @@ function TickCell({
       className="mx-auto flex items-center justify-center hover:outline hover:outline-1 hover:outline-caddie-line-strong focus-visible:outline focus-visible:outline-1 focus-visible:outline-caddie-ink"
       style={{ width: 34, height: 34, borderRadius: 2, background: 'transparent', border: 'none' }}
     >
-      {state === true ? (
-        <PencilTick seed={seed} />
-      ) : (
-        <span style={{ fontSize: 15, color: 'rgba(28,33,28,.35)' }}>{state === false ? '·' : '—'}</span>
-      )}
+      {state === true ? <PencilTick seed={seed} /> : state === false ? <PencilDash seed={seed} /> : null}
     </button>
   )
 }

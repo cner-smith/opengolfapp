@@ -365,6 +365,24 @@ export function pencilUnderline(): Mark {
   return { strokes: [{ pts: kinematics(resample(raw, 0.3), o, r), t0: 0 }], dur: o.dur, w0: o.w }
 }
 
+/** A straight pencil line `length` long, centred on (0, 0), drawn left to
+ *  right in `dur` ms with a slight seeded bow: the missed-fairway dash on the
+ *  card (#1707) and the rules drawn under a finished round's total (#1655). */
+export function pencilLine(length: number, seed: number, dur = 160, w = 1.4): { m: Mark; at: number }[] {
+  const r = rng(seed * 7 + 5)
+  const j = (k: number) => (r() - 0.5) * k
+  const h = length / 2
+  const bow = Math.min(1.2, length / 60)
+  const raw = [
+    { x: -h, y: j(0.6) },
+    { x: -h / 3, y: -bow * 0.6 + j(0.4) },
+    { x: h / 3, y: -bow * 0.4 + j(0.4) },
+    { x: h, y: j(0.6) },
+  ]
+  const o: Opts = { dur, w, in0: 0.5, out0: 0.7 }
+  return [{ m: { strokes: [{ pts: kinematics(resample(raw, Math.max(0.3, length / 120)), o, r), t0: 0 }], dur: o.dur, w0: o.w }, at: 0 }]
+}
+
 export const marksDuration = (ms: { m: Mark; at: number }[]) => Math.max(0, ...ms.map((x) => x.at + x.m.dur))
 
 // perfect-freehand settings from the harness: size 2·w0·1.2, thinning .9,

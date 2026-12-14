@@ -55,6 +55,20 @@ export function ScorecardView({
   if (back) parts.push({ label: 'In', t: back })
 
   const head = 'text-caddie-ink'
+  // The columns total themselves, as on the phone (#1707): "Fwy 8/14". A blank
+  // is not a miss, so the count is of the holes recorded.
+  const tally = (k: 'fairway_hit' | 'gir') => {
+    const vs = holes.map((h) => scoresByHoleId.get(h.id)?.[k]).filter((v) => v != null)
+    return vs.length ? `${vs.filter(Boolean).length}/${vs.length}` : null
+  }
+  const count = (k: 'fairway_hit' | 'gir') => {
+    const t = tally(k)
+    return t && (
+      <span className="block font-serif italic tabular" style={{ fontSize: 12, fontWeight: 500 }}>
+        {t}
+      </span>
+    )
+  }
   return (
     <section aria-label="Your card" className="min-w-0">
       <div className="flex items-baseline justify-between" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -104,8 +118,14 @@ export function ScorecardView({
           <div className={`${head} text-center`}>Par</div>
           <div className={`${head} text-center`}>Score</div>
           <div className={`${head} text-center`}>Putts</div>
-          <div className={`${head} text-center`}>Fwy</div>
-          <div className={`${head} text-center`}>Green</div>
+          <div className={`${head} text-center`}>
+            Fwy
+            {count('fairway_hit')}
+          </div>
+          <div className={`${head} text-center`}>
+            Green
+            {count('gir')}
+          </div>
           <div className={`${head} text-right`}>Shots</div>
         </div>
         {holes.map((h) => {
