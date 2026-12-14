@@ -82,12 +82,15 @@ export function StatTile({
   value,
   subtle,
   spark,
+  sparkSuffix = '',
 }: {
   label: string
   value: string
   subtle?: string
   /** Per-round values, oldest → newest (#1354); empty draws nothing. */
   spark?: number[]
+  /** The latest value's unit ('%'), so it reads as the same stat. */
+  sparkSuffix?: string
 }) {
   return (
     <div className="paper-tile" style={{ padding: '16px 18px' }}>
@@ -102,24 +105,24 @@ export function StatTile({
           {subtle}
         </div>
       )}
-      {spark && spark.length > 0 && <Sparkline values={spark} />}
+      {spark && spark.length > 0 && <Sparkline values={spark} suffix={sparkSuffix} />}
     </div>
   )
 }
 
-// The last rounds under a tile's number: no axis, a dot and the exact value
-// on the latest round, no trend words (#1354).
+// The last rounds under a tile's number: no axis, a dot and the latest
+// round's value, labelled 'last' (#1649, as mobile), no trend words (#1354).
 const SPARK_W = 100
 const SPARK_H = 22
 
-function Sparkline({ values }: { values: number[] }) {
+function Sparkline({ values, suffix }: { values: number[]; suffix: string }) {
   const pts = sparkPoints(values, SPARK_W, SPARK_H)
   const last = pts[pts.length - 1]!
   const latest = Math.round(values[values.length - 1]!)
   return (
     <div
       role="img"
-      aria-label={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}.`}
+      aria-label={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}${suffix}.`}
       className="flex items-center"
       style={{ gap: 8, marginTop: 10 }}
     >
@@ -145,10 +148,10 @@ function Sparkline({ values }: { values: number[] }) {
       </div>
       <span
         aria-hidden
-        className="font-serif tabular text-caddie-ink"
-        style={{ fontSize: 13, lineHeight: 1, minWidth: 18, position: 'relative', top: last.y - SPARK_H / 2 }}
+        className="text-caddie-ink-dim"
+        style={{ fontSize: 11, lineHeight: 1, whiteSpace: 'nowrap', position: 'relative', top: last.y - SPARK_H / 2 }}
       >
-        {latest}
+        last <span className="font-serif tabular text-caddie-ink" style={{ fontSize: 13 }}>{latest}{suffix}</span>
       </span>
     </div>
   )

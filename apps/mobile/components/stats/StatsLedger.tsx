@@ -3,7 +3,7 @@ import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
-import Svg, { Circle, Polyline } from 'react-native-svg'
+import Svg, { Polyline } from 'react-native-svg'
 import { formatBandLabel, formatPlayedDate, formatSG, sparkPoints, type ApproachBandStat, type BestRound, type PuttSplit } from '@oga/core'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../ui/PressableTouch'
@@ -98,12 +98,30 @@ export function ApproachBandRow({ band, max, index = 0 }: { band: ApproachBandSt
 }
 
 // The last rounds under a headline tile's number (#1354): no axis, a dot and
-// the exact value on the latest round, no trend words. Empty draws nothing.
+// the latest round's value, labelled 'last' so it doesn't read as another stat
+// (#1649), no trend words. The line draws in once (400 ms) and the end dot pops
+// in after it (120 ms); Reduce Motion: drawn. Empty draws nothing.
 const SPARK_H = 20
 const DOT = 2.5
 
-export function Sparkline({ values }: { values: number[] }) {
+export function Sparkline({ values, suffix = '' }: { values: number[]; suffix?: string }) {
   const [w, setW] = useState(0)
+  const reduce = useReducedMotion()
+  const draw = useSharedValue(reduce ? 1 : 0)
+  const pop = useSharedValue(reduce ? 1 : 0)
+  const measured = w > 0
+  useEffect(() => {
+    if (!measured) return
+    if (reduce) {
+      draw.value = 1
+      pop.value = 1
+      return
+    }
+    draw.value = withTiming(1, { duration: 400, easing: Easing.out(Easing.cubic) })
+    pop.value = withDelay(400, withTiming(1, { duration: 120, easing: Easing.out(Easing.quad) }))
+  }, [measured, reduce, draw, pop])
+  const clip = useAnimatedStyle(() => ({ width: draw.value * w }))
+  const dot = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }))
   if (values.length === 0) return null
   const pts = w > 0 ? sparkPoints(values, w - DOT, SPARK_H) : []
   const last = pts[pts.length - 1]
@@ -111,28 +129,37 @@ export function Sparkline({ values }: { values: number[] }) {
   return (
     <View
       accessible
-      accessibilityLabel={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}.`}
+      accessibilityLabel={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}${suffix}.`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}
     >
       <View style={{ flex: 1, height: SPARK_H + DOT * 2 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {last && (
-          <Svg width={w} height={SPARK_H + DOT * 2}>
-            <Polyline
-              points={pts.map((p) => `${p.x},${p.y + DOT}`).join(' ')}
-              fill="none"
-              stroke={P.inkDim}
-              strokeWidth={1.25}
-              strokeLinejoin="round"
+          <>
+            <Animated.View style={[{ height: SPARK_H + DOT * 2, overflow: 'hidden' }, clip]}>
+              <Svg width={w} height={SPARK_H + DOT * 2}>
+                <Polyline
+                  points={pts.map((p) => `${p.x},${p.y + DOT}`).join(' ')}
+                  fill="none"
+                  stroke={P.inkDim}
+                  strokeWidth={1.25}
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Animated.View>
+            <Animated.View
+              style={[
+                { position: 'absolute', left: last.x - DOT, top: last.y, width: DOT * 2, height: DOT * 2, borderRadius: DOT, backgroundColor: P.ink },
+                dot,
+              ]}
             />
-            <Circle cx={last.x} cy={last.y + DOT} r={DOT} fill={P.ink} />
-          </Svg>
+          </>
         )}
       </View>
       <Text
         maxFontSizeMultiplier={FONT_CAP}
-        style={[TYPE.serif, { color: P.ink, fontSize: 12, minWidth: 16, top: last ? last.y + DOT - (SPARK_H + DOT * 2) / 2 : 0 }]}
+        style={[TYPE.body, { color: P.inkDim, fontSize: 11, top: last ? last.y + DOT - (SPARK_H + DOT * 2) / 2 : 0 }]}
       >
-        {latest}
+        last <Text style={[TYPE.serif, { color: P.ink, fontSize: 12 }]}>{latest}{suffix}</Text>
       </Text>
     </View>
   )
