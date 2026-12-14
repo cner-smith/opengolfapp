@@ -411,7 +411,64 @@ dialog.pat-dialog::backdrop {
 .prac-fill {
   transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* A session finished here: a letterpress stamp presses on, and the week's
+   finish wipes a cream highlight along the bar and fades its line in. */
+.prac-stamp {
+  display: inline-block;
+  border: 1.5px solid #1f3d2c;
+  border-radius: 2px;
+  padding: 1px 7px;
+  color: #1f3d2c;
+  font-size: 15px;
+  line-height: 1.25;
+  font-style: italic;
+  white-space: nowrap;
+  opacity: 0.92;
+  transform: rotate(-4deg);
+}
+.prac-stamp[data-fresh='true'] {
+  animation: prac-stamp 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes prac-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-4deg) scale(1.18);
+  }
+}
+.prac-wipe {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 1px;
+  height: 1px;
+  background: #f2eee5;
+  transform-origin: left center;
+  pointer-events: none;
+}
+.prac-wipe[data-fresh='true'] {
+  animation: prac-wipe 400ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+@keyframes prac-wipe {
+  from {
+    transform: scaleX(0);
+  }
+}
+.prac-done-line[data-fresh='true'] {
+  animation: prac-fade 180ms ease-out both;
+}
+@keyframes prac-fade {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .prac-wipe[data-fresh='true'],
+  .prac-done-line[data-fresh='true'] {
+    animation: none;
+  }
+  .prac-stamp[data-fresh='true'] {
+    animation: prac-fade 120ms ease-out both;
+  }
   .prac-tick,
   .prac-check {
     animation: none;

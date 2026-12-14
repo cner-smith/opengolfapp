@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   generateMaySendToAi,
@@ -10,6 +10,7 @@ import {
   shouldPromptPlanRefresh,
   pastWeekLine,
   todayLocalDate,
+  weekDoneLine,
   weekProgress,
 } from '@oga/core'
 import type { StoredBlock, StoredSession, StoredFocusArea, WeekProgress } from '@oga/core'
@@ -23,6 +24,7 @@ import {
 } from '../../hooks/useDrills'
 import { useRecentSG } from '../../hooks/useRounds'
 import { toUserMessage } from '../../lib/errors'
+import { PencilUnderline } from '../../components/layout/MobileTabBar'
 import {
   BLOCK_TYPE_LABEL,
   CATEGORY_LABEL,
@@ -45,6 +47,19 @@ type ResolvedDrill = {
 }
 
 const LINE = '#D9D2BF'
+
+// True from the render where `done` turns true here (not when it loads true)
+// until it turns false: the finish moments play once, as they happen. Set in
+// render so a stamp never shows settled for a frame first.
+function useFresh(done: boolean): boolean {
+  const [was, setWas] = useState(done)
+  const [fresh, setFresh] = useState(false)
+  if (was !== done) {
+    setWas(done)
+    setFresh(done)
+  }
+  return fresh
+}
 
 // `valid_until` is a date string (YYYY-MM-DD) compared to today's local date,
 // so a plan stays "current" through the whole of its final day.
@@ -264,10 +279,21 @@ function ErrorNotice({ error }: { error: unknown }) {
 
 function WeekBar({ week, past }: { week: WeekProgress; past: boolean }) {
   const { sessions: rows, totalMin, doneMin, doneSessions } = week
+  const done = week.weekDone && !past
+  const fresh = useFresh(done)
   if (rows.length === 0) return null
   return (
     <div style={{ maxWidth: 680, marginBottom: 30 }}>
-      {past ? (
+      {done ? (
+        <p
+          className="prac-done-line font-serif text-caddie-ink"
+          data-fresh={fresh}
+          data-testid="week-sessions"
+          style={{ fontSize: 18, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.35, marginBottom: 10 }}
+        >
+          {weekDoneLine(week)}
+        </p>
+      ) : past ? (
         <div className="text-caddie-ink-dim" style={{ fontSize: 15, marginBottom: 8 }} data-testid="week-sessions">
           {pastWeekLine(week)}
         </div>
@@ -293,8 +319,9 @@ function WeekBar({ week, past }: { week: WeekProgress; past: boolean }) {
         aria-valuemax={totalMin}
         aria-valuenow={doneMin}
         aria-label="Minutes practised this week"
-        style={{ display: 'flex', gap: 3, height: 12, opacity: past ? 0.6 : 1 }}
+        style={{ display: 'flex', gap: 3, height: 12, opacity: past ? 0.6 : 1, position: 'relative' }}
       >
+        {done ? <span aria-hidden className="prac-wipe" data-fresh={fresh} /> : null}
         {rows.map((r, i) => (
           <div key={i} style={{ flex: r.total || 1, background: '#E4DCCA', borderRadius: 1, position: 'relative', overflow: 'hidden' }}>
             <div
@@ -487,6 +514,7 @@ function SessionBlock({
   const blocks = [...(session.blocks ?? [])].sort((a, b) => a.order - b.order)
   const doneCount = blocks.filter((b) => b.id != null && completedIds.has(b.id)).length
   const allDone = blocks.length > 0 && doneCount === blocks.length
+  const fresh = useFresh(allDone)
   return (
     <section
       className="paper-tile"
@@ -497,16 +525,27 @@ function SessionBlock({
         transition: 'border-color 300ms ease',
       }}
     >
-      <div className="flex items-baseline justify-between" style={{ gap: 12, marginBottom: 12 }}>
-        <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontWeight: 500, lineHeight: 1.2 }}>
-          {session.title}
-        </h2>
-        <div
-          className={allDone ? 'text-caddie-accent' : 'text-caddie-ink-dim'}
-          style={{ fontSize: 13, whiteSpace: 'nowrap', fontWeight: allDone ? 600 : 400 }}
-        >
-          {allDone ? 'Done' : doneCount > 0 ? `${doneCount} of ${blocks.length} done` : `${session.total_minutes} min`}
+      <div className="flex items-start justify-between" style={{ gap: 12, marginBottom: 12 }}>
+        <div>
+          <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontWeight: 500, lineHeight: 1.2 }}>
+            {session.title}
+          </h2>
+          {/* Done: the title is underlined by hand. */}
+          {allDone ? (
+            <span style={{ display: 'block', width: 56, height: 13, marginTop: 2 }}>
+              <PencilUnderline width="100%" height="100%" />
+            </span>
+          ) : null}
         </div>
+        {allDone ? (
+          <span className="prac-stamp font-serif" data-fresh={fresh}>
+            Done · {session.total_minutes} min
+          </span>
+        ) : (
+          <div className="text-caddie-ink-dim" style={{ fontSize: 13, whiteSpace: 'nowrap', marginTop: 4 }}>
+            {doneCount > 0 ? `${doneCount} of ${blocks.length} done` : `${session.total_minutes} min`}
+          </div>
+        )}
       </div>
       <div style={{ marginBottom: 14 }}>
         <ModeBar parts={blocks} />
@@ -718,11 +757,21 @@ export function PracticePlanPage() {
   const updateProgress = useUpdatePlanProgress()
   const completedIds = new Set(plan?.completed_drill_ids ?? [])
   const week = weekProgress(sessions, completedIds)
+  // Ticking the week's last drill brings the note for next week into view; a
+  // plan that loads finished stays put.
+  const ticked = useRef(false)
+  const noteRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!week.weekDone || !ticked.current) return
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    noteRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
+  }, [week.weekDone])
 
   // Toggle a block's completion off the current set; the optimistic hook flips
   // the cached plan immediately.
   const onToggleComplete = (blockId: string) => {
     if (!plan) return
+    ticked.current = true
     const next = new Set(completedIds)
     if (next.has(blockId)) next.delete(blockId)
     else next.add(blockId)
@@ -821,7 +870,9 @@ export function PracticePlanPage() {
             aiWritten={isAiWrittenPlan(plan.raw_model_output)}
           />
           <FocusAreas areas={focusAreas} />
-          {plan.id ? <FeedbackSection planId={plan.id} initial={plan.feedback ?? ''} aiReadsNote={mayUseAi} /> : null}
+          <div ref={noteRef}>
+            {plan.id ? <FeedbackSection planId={plan.id} initial={plan.feedback ?? ''} aiReadsNote={mayUseAi} /> : null}
+          </div>
           <Link to="/practice/drills" className="text-caddie-accent hover:opacity-80" style={{ fontSize: 15, fontWeight: 600 }}>
             Browse all drills{' '}
             <span className="font-serif" style={{ fontStyle: 'italic' }}>
