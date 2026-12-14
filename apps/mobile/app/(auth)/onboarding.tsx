@@ -75,7 +75,7 @@ export default function MobileOnboarding() {
   // has already flipped and neither choice can strand the player here.
   const [offerImport, setOfferImport] = useState(false)
   // Bag step starts with all DEFAULT_BAG selected; user untoggles
-  // clubs they don't carry. The "Set up later →" button (issue #156)
+  // clubs they don't carry. "Skip the bag for now" (issue #156)
   // commits with seed=false so no user_clubs rows are inserted from
   // onboarding — auto-seed in useUserBag (issue #152) covers them on
   // first shot log or bag-page visit.
@@ -138,10 +138,10 @@ export default function MobileOnboarding() {
       } catch (e) {
         // Bag seeding is best-effort; let the user know but don't
         // block their onboarding completion. They can rebuild the bag
-        // from Profile → My Bag.
+        // from Profile → My bag.
         Alert.alert(
           'Bag setup skipped',
-          `Could not save bag: ${(e as Error).message}. You can build it from Profile → My Bag.`,
+          `Could not save bag: ${(e as Error).message}. You can build it from Profile → My bag.`,
         )
       }
     }
@@ -312,8 +312,8 @@ export default function MobileOnboarding() {
       <View style={{ marginTop: 4, marginBottom: 18 }}>
         <SectionHead title="Bag (optional)" style={{ marginBottom: 6 }} />
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginBottom: 12 }]}>
-          Select the clubs you carry. You can customize your bag fully in
-          Settings → My Bag later.
+          Select the clubs you carry. You can change them any time in
+          Profile → My bag.
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {DEFAULT_BAG.map((c) => (
@@ -325,9 +325,13 @@ export default function MobileOnboarding() {
             />
           ))}
         </View>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 8 }]}>
-          {bagSelection.size} of {DEFAULT_BAG.length} selected
-        </Text>
+        {/* The count ticks over with every toggle (the Key fires the haptic). */}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 10 }}>
+          <RollingNumber text={String(bagSelection.size)} style={bagCount} />
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>
+            of {DEFAULT_BAG.length} selected
+          </Text>
+        </View>
       </View>
 
       {/* A tap on a key still down for a missing answer lands here (a
@@ -353,13 +357,13 @@ export default function MobileOnboarding() {
 
       <Pressable accessible={false} disabled={ready || saving} onPress={nudgeUnanswered} style={{ marginTop: 12 }}>
         <Key
-          accessibilityLabel="Set up bag later"
+          accessibilityLabel="Skip the bag for now"
           onPress={() => save({ seedBag: false })}
           disabled={!ready || saving || plusToggle.asking}
           faceStyle={{ minHeight: 46 }}
         >
           <KeyText size={14} disabled={!ready || saving || plusToggle.asking}>
-            Set up later →
+            Skip the bag for now
           </KeyText>
         </Key>
       </Pressable>
@@ -481,6 +485,8 @@ function HandicapStepper({
     </View>
   )
 }
+
+const bagCount: TextStyle = { fontFamily: FONT.serif, fontSize: 22, lineHeight: 28, color: P.ink, fontVariant: ['tabular-nums'] }
 
 const bigNumber: TextStyle = {
   fontFamily: FONT.serif,
