@@ -87,14 +87,17 @@ export function HoleModals(props: HoleModalsProps) {
         onCancel={onCancelLeave}
       />
 
+      {/* LIV-12: with nothing logged there is nothing to save, so the
+          dialog offers Delete round instead of saving an empty round. */}
       <ConfirmDialog
         visible={activeDialog === 'end'}
-        title={`End round after hole ${holeNumber}?`}
-        message={`Your round will be saved with ${detailedHoles} hole(s) of detail. SG and totals are computed from what's logged so far.`}
-        confirmLabel="End round"
+        title="End the round here?"
+        message={endRoundMessage(detailedHoles)}
+        confirmLabel={detailedHoles === 0 ? 'Delete round' : 'End round'}
         cancelLabel="Cancel"
-        busy={ending}
-        onConfirm={onConfirmEnd}
+        destructive={detailedHoles === 0}
+        busy={detailedHoles === 0 ? deleting : ending}
+        onConfirm={detailedHoles === 0 ? onConfirmDelete : onConfirmEnd}
         onCancel={onCancelEnd}
       />
 
@@ -140,4 +143,10 @@ export function HoleModals(props: HoleModalsProps) {
       </Modal>
     </>
   )
+}
+
+function endRoundMessage(detailedHoles: number): string {
+  if (detailedHoles === 0) return 'No holes are logged yet, so there is nothing to save.'
+  const logged = detailedHoles === 1 ? '1 hole is logged.' : `${detailedHoles} holes are logged.`
+  return `${logged} Your score and strokes gained count what you played; the rest stay blank.`
 }
