@@ -170,25 +170,32 @@ export function HoleReviewSheet({
 
   // Hydrate rows once per (hole, visible). After hydration the user's edits
   // are the source of truth — the sheet re-hydrates fresh on next open.
-  const hydratedHoleRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!visible) {
-      hydratedHoleRef.current = null
-      return
-    }
-    if (hydratedHoleRef.current === holeNumber) return
-    hydratedHoleRef.current = holeNumber
+  // During render, not in an effect: the sheet's first frame shows the seeded
+  // score, so the headline and numbers don't roll over from 0 as it opens.
+  const [hydratedHole, setHydratedHole] = useState<number | null>(null)
+  if (!visible && hydratedHole != null) setHydratedHole(null)
+  if (visible && hydratedHole !== holeNumber) {
     const next = initialRowsRef.current
     const ids = shotIdsRef.current
+    setHydratedHole(holeNumber)
     setRows(next.map((r, i) => ({ ...r, _shotId: ids[i] })))
     // The caller marks a live OB on its row (shotResult 'ob'), so the seed
     // counts its stroke; without it Save would persist the struck count back
     // over the live chip's bump (#839).
-    const seeded = seedReviewTally(next)
-    setTally(seeded)
-    // A birdie or better is marked once, as the sheet opens; a par is not.
-    if (seeded.score > 0 && seeded.score - par <= -1) haptic('success')
-  }, [visible, holeNumber, par])
+    setTally(seedReviewTally(next))
+  }
+  // A holed birdie or better is marked once, as the sheet opens; a par is not.
+  // Only on a made putt: the seeded score is the shot count, so one Mark on a
+  // par 3 then Finish hole seeds 1 for a ball that may not be in.
+  useEffect(() => {
+    if (hydratedHole == null) return
+    const rows0 = initialRowsRef.current
+    const holed = rows0[rows0.length - 1]?.puttMade === true
+    const seeded = seedReviewTally(rows0)
+    if (holed && seeded.score - par <= -1) haptic('success')
+    // Once per hydration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydratedHole])
 
   // LIV-09 entrance: the scrim fades in (180 ms) while the sheet rises 48 dp
   // (240 ms, out-cubic); closing fades both out in 160 ms, then unmounts.
@@ -296,16 +303,24 @@ export function HoleReviewSheet({
                 </Text>
               )}
             </Swap>
-            {score === 1 ? (
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2 }]}>
-                In one.
-              </Text>
-            ) : null}
-            {score > 0 ? (
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>
-                Hole {holeNumber} · par {par}
-              </Text>
-            ) : null}
+            {/* Both lines always take their room (hidden, not dropped), so a
+                score stepping to or from 1 or 0 never moves the steppers. */}
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              accessibilityElementsHidden={score !== 1}
+              importantForAccessibility={score === 1 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2, opacity: score === 1 ? 1 : 0 }]}
+            >
+              In one.
+            </Text>
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              accessibilityElementsHidden={score <= 0}
+              importantForAccessibility={score > 0 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2, opacity: score > 0 ? 1 : 0 }]}
+            >
+              Hole {holeNumber} · par {par}
+            </Text>
           </View>
           {/* ✕ = back to the map to fix a marker. Disabled while a save is in
               flight: onEditOnMap drops roundState to PLACE_BALL, but an
@@ -328,7 +343,7 @@ export function HoleReviewSheet({
             label="Score"
             value={score}
             onChange={(n) => setTally((t) => ({ ...t, score: n }))}
-            mark={score > 0 ? <GolfMark toPar={score - par} seed={holeNumber} animate /> : null}
+            mark={score > 0 ? (w) => <GolfMark toPar={score - par} seed={holeNumber} animate scale={markFit(score - par, w)} /> : null}
           />
           <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} />
           <Ticker
@@ -430,10 +445,12 @@ function Ticker({
   value: number
   onChange: (n: number) => void
   warn?: boolean
-  /** The scorecard's pencil mark drawn round the number (Score only). */
-  mark?: React.ReactNode
+  /** The scorecard's pencil mark drawn round the number (Score only), given
+   *  the room between the keys. */
+  mark?: ((width: number) => React.ReactNode) | null
 }) {
   const lastDir = useRef(1)
+  const [midW, setMidW] = useState(0)
   const step = (delta: number, disabled: boolean) => (
     <Key
       accessibilityLabel={`${delta < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
@@ -444,7 +461,8 @@ function Ticker({
         lastDir.current = delta
         onChange(Math.max(0, value + delta))
       }}
-      style={{ width: 40, opacity: disabled ? 0.3 : 1 }}
+      style={{ width: 36, opacity: disabled ? 0.3 : 1 }}
+      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       faceStyle={{ height: 38, paddingHorizontal: 0 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22, lineHeight: 26 }]}>{delta < 0 ? '−' : '+'}</Text>
@@ -458,8 +476,11 @@ function Ticker({
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 12, textAlign: 'center', paddingHorizontal: 8 }]}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         {step(-1, value === 0)}
-        <View style={{ alignItems: 'center', justifyContent: 'center', minWidth: 30 }}>
-          {mark}
+        <View
+          onLayout={(e) => setMidW(e.nativeEvent.layout.width)}
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 30 }}
+        >
+          {mark && midW > 0 ? mark(midW) : null}
           <Swap value={value} dist={lastDir.current * 8} duration={140}>
             {(v) => (
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
@@ -470,6 +491,16 @@ function Ticker({
       </View>
     </PaperSurface>
   )
+}
+
+// The pencil marks' widest reach at scale 1, in dp (core marksPath extents
+// over every seed, x the GolfMark box's 1.02): birdie circle, bogey square,
+// eagle double circle, double-bogey double square.
+// Scales the mark down so it stays between the − and + keys (it drew under
+// them at full size), but never below 0.6, where it would cut the digit.
+function markFit(toPar: number, room: number): number {
+  const span = toPar <= -2 ? 49 : toPar === -1 ? 38 : toPar === 1 ? 40 : 54
+  return Math.max(0.6, Math.min(1, (room - 2) / span))
 }
 
 // Swaps `value` with motion: the old one leaves `dist` dp up (a negative dist
