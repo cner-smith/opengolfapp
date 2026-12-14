@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Alert, Modal, PixelRatio, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { captureRef } from 'react-native-view-shot'
 import * as Sharing from 'expo-sharing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { haptic } from '../../../lib/haptics'
 import type { ShareCardModel } from '@oga/core'
 import { TYPE } from '../../../lib/typography'
@@ -112,6 +112,13 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
     nameO.value = withTiming(1, { duration: 140 })
   }, [current.id, reduce, nameO])
   const nameStyle = useAnimatedStyle(() => ({ opacity: nameO.value }))
+
+  // The settled page's preview draws itself on open and after each page
+  // change (PST-14); the captured copy never plays.
+  const [playKey, setPlayKey] = useState(0)
+  useEffect(() => {
+    if (visible && loaded) setPlayKey((k) => k + 1)
+  }, [visible, loaded, current.id])
 
   // Nothing changes the card while it's being captured.
   function choose(next: StyleId, nextTone: ShareTone = tone) {
@@ -243,7 +250,11 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
                         style={{ width: CARD_W * scale, height: CARD_H * scale, borderWidth: 1, borderColor: P.ink, overflow: 'hidden' }}
                       >
                         <View style={{ transform: [{ scale }], transformOrigin: 'left top' }}>
-                          <Preview model={model} tone={tone} />
+                          {id === current.id ? (
+                            <ToneSwap tone={tone} render={(t, top) => <Preview model={model} tone={t} play={top ? undefined : playKey} />} />
+                          ) : (
+                            <Preview model={model} tone={tone} />
+                          )}
                         </View>
                       </View>
                     </View>
@@ -331,6 +342,35 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
           </Animated.View>
         </GestureHandlerRootView>
       </Modal>
+    </>
+  )
+}
+
+// Light ⇄ Dark crossfade (PST-14): the old tone stays on top and fades out
+// over 200 ms (Reduce Motion 120 ms) above the new one.
+function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, top: boolean) => ReactNode }) {
+  const reduce = useReducedMotion()
+  const last = useRef(tone)
+  const [old, setOld] = useState<ShareTone | null>(null)
+  const o = useSharedValue(0)
+  useEffect(() => {
+    if (tone === last.current) return
+    setOld(last.current)
+    last.current = tone
+    o.value = 1
+    o.value = withTiming(0, { duration: reduce ? 120 : 200 }, (done) => {
+      if (done) runOnJS(setOld)(null)
+    })
+  }, [tone, reduce, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <>
+      {render(tone, false)}
+      {old && (
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0 }, style]}>
+          {render(old, true)}
+        </Animated.View>
+      )}
     </>
   )
 }

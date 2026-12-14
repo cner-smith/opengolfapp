@@ -2,7 +2,7 @@ import { View } from 'react-native'
 import Svg, { Line, Rect } from 'react-native-svg'
 import { formatSG, formatToPar, type ShareCardNote } from '@oga/core'
 import { FONT } from '../../../lib/typography'
-import { CardFrame, CourseName, Foot, INNER_W, Kicker, NUM, NUM_IT, T, TeeLine, TONES, type ShareCardProps } from './cardParts'
+import { CardFrame, CourseName, Foot, INNER_W, Kicker, NUM, NUM_IT, T, TeeLine, TONES, usePlayClock, type ShareCardProps } from './cardParts'
 
 // Height budget (dp, line heights from T): the card's inner 621 = 675 − 30 − 24.
 //   kicker 14 · header row 63 (course 10 + 29, tee 7 + 17) · headline 18 + 14 + 1 + 28 = 61
@@ -19,12 +19,17 @@ const BAR_FLOOR = 1.5
 const NOTE_W = 220
 const CAT_W = 250
 const CAT_MAX = 2.5
+// Preview only (PST-14): each hole's bar grows from the zero line, 360 ms
+// ease-out, 18 ms after the one before it.
+const GROW_MS = 360
+const GROW_STAGGER = 18
 
 // Style 5: where the strokes went. Strokes gained per hole as bars about
 // zero, then by category. Only offered when the round has SG (model.sg).
-export function ShareCardStrokesGained({ model, tone }: ShareCardProps) {
+export function ShareCardStrokesGained({ model, tone, play }: ShareCardProps) {
   const c = TONES[tone]
   const { holes, totals, facts, partialLabel } = model
+  const t = usePlayClock(play, GROW_MS + Math.max(0, holes.length - 1) * GROW_STAGGER)
   const sg = model.sg
   if (!sg) return null
   const n = holes.length
@@ -71,7 +76,9 @@ export function ShareCardStrokesGained({ model, tone }: ShareCardProps) {
           <Line x1={0} x2={INNER_W} y1={MID} y2={MID} stroke={c.strong} />
           {holes.map((h, i) => {
             if (h.sg == null) return null
-            const hgt = Math.abs(h.sg) * sc
+            const p = t == null ? 1 : Math.min(1, Math.max(0, (t - i * GROW_STAGGER) / GROW_MS))
+            if (p === 0) return null
+            const hgt = Math.abs(h.sg) * sc * (1 - (1 - p) ** 3)
             return (
               <Rect
                 key={h.number}
