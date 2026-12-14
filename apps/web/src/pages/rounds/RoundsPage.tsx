@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { bestRound, formatHandicapIndex, isPartialRound, parseLocalDate } from '@oga/core'
+import { bestRound, formatHandicapIndex, parseLocalDate, scoreTrend, type ScoreTrend } from '@oga/core'
 import { useDeleteRound, useRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
@@ -13,12 +13,9 @@ export function RoundsPage() {
   // The whole history, as the app's list does (an import can bring years of rounds).
   const { data: rounds, isLoading, error } = useRounds(500)
   const handicap = useProfile().data?.handicap_index
-  // The trend reads whole, scored rounds only, newest 20, oldest first.
-  const trend = (rounds ?? [])
-    .filter((r) => (r.total_score ?? 0) > 0 && !isPartialRound(r.hole_scores, r.hole_count))
-    .slice(0, 20)
-    .reverse()
-    .map((r) => ({ id: r.id, date: r.played_at, score: r.total_score! }))
+  // The trend reads whole, scored rounds only, newest 20, oldest first; the
+  // app's All rounds draws the same (core scoreTrend, #1624).
+  const trend = scoreTrend(rounds ?? [], 20)
   // The best whole round in the trend's window gets a pencil ring (#1723).
   const best = bestRound(rounds ?? [], 20)
   const deleteMutation = useDeleteRound()
@@ -64,7 +61,7 @@ export function RoundsPage() {
         </div>
       </div>
 
-      {trend.length >= 2 && <ScoreTrend points={trend} handicap={handicap ?? null} bestId={best?.id ?? null} />}
+      {trend && <ScoreTrendChart trend={trend} handicap={handicap ?? null} bestId={best?.id ?? null} />}
 
       {isLoading && (
         <div className="text-caddie-ink-mute" style={{ fontSize: 13 }}>
@@ -175,7 +172,9 @@ export function RoundsPage() {
 
 // Score by round above the list: one dot per round (the latest in forest),
 // a three-round average line in ink-dim, and the average beside it.
-function ScoreTrend({ points, handicap, bestId }: { points: { id: string; date: string; score: number }[]; handicap: number | null; bestId: string | null }) {
+function ScoreTrendChart({ trend, handicap, bestId }: { trend: ScoreTrend; handicap: number | null; bestId: string | null }) {
+  const { points, average } = trend
+  const { lo, hi, ticks } = trend.axis
   // Drawn at the box's own width, so the labels stay 11px on any screen.
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(600)
@@ -191,19 +190,12 @@ function ScoreTrend({ points, handicap, bestId }: { points: { id: string; date: 
   const R = 10
   const T = 10
   const B = 24
-  const scores = points.map((p) => p.score)
-  const step = Math.max(...scores) - Math.min(...scores) > 20 ? 10 : 5
-  const lo = Math.floor((Math.min(...scores) - 1) / step) * step
-  const hi = Math.ceil((Math.max(...scores) + 1) / step) * step
   const x = (i: number) => L + (i * (W - L - R)) / (points.length - 1)
   const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo)
-  const ticks = Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step)
   const avg3 = points
-    .map((_, i) => (i < 2 ? null : (scores[i]! + scores[i - 1]! + scores[i - 2]!) / 3))
-    .map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`))
+    .map((p, i) => (p.avg3 == null ? null : `${x(i).toFixed(1)},${y(p.avg3).toFixed(1)}`))
     .filter(Boolean)
     .join(' ')
-  const average = scores.reduce((a, b) => a + b, 0) / scores.length
   const short = (d: string) => parseLocalDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   return (
     <section
