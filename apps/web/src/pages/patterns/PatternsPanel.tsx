@@ -49,6 +49,7 @@ import { ClubLadder } from './components/ClubLadder'
 import { AimPlot } from './components/AimPlot'
 import { TeePlot, teeGeometry } from './components/TeePlot'
 import { useNarrow, type ChartProps, type Ghost } from './components/chartParts'
+import { Rocker } from '../../components/ui/Rocker'
 import { ColourByControl, FOCUS_RING, LAYER_INFO, LayerBar, Legend, rovingKey, type LegendEntry } from './components/LayerControls'
 import { PatternNumbers, ShotTable } from './components/PatternNumbers'
 import { PuttPatterns, type PuttView } from './components/PuttPatterns'
@@ -88,6 +89,7 @@ export function PatternsPanel() {
   const [view, setView] = useState<View>('aim')
   const [scope, setScope] = useState<Scope>('all')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [colourOpen, setColourOpen] = useState(false)
   const [showTable, setShowTable] = useState(false)
   const [layers, setLayers] = useState<Record<Layer, boolean>>(DEFAULT_LAYERS)
   const [colourBy, setColourBy] = useState<ColourBy>('none')
@@ -102,6 +104,7 @@ export function PatternsPanel() {
   const { data: profile } = useProfile()
   const leftHanded = profile?.plays_left_handed === true
   const filtersButton = useRef<HTMLButtonElement | null>(null)
+  const colourButton = useRef<HTMLButtonElement | null>(null)
   const ids = { label: useId(), desc: useId(), panel: useId(), tab: useId() }
 
   const ladder = useClubLadder()
@@ -413,11 +416,8 @@ export function PatternsPanel() {
       <div className="grid grid-cols-1 lg:[grid-template-columns:minmax(0,2fr)_minmax(0,1fr)]" style={{ gap: 28, marginTop: 14 }}>
         <div style={{ maxWidth: 600, minWidth: 0 }}>
           <div role="tabpanel" id={ids.panel} aria-labelledby={`${ids.tab}-${view}`} className="bg-caddie-surface" style={{ border: '1px solid #D9D2BF', borderRadius: 4 }}>
-            <div className="flex flex-wrap items-center justify-between" style={{ gap: 10, padding: '10px 10px 8px', borderBottom: '1px solid #ECE6D8' }}>
-              <LayerBar layers={layers} available={available} disabled={disabled} onToggle={toggleLayer} compact={narrow} />
-              {points.length > 0 && <ColourByControl value={colourBy} onChange={setColourBy} compact={narrow} />}
-              {scopeControl}
-            </div>
+            {/* The chart straight under its tabs; what it shows is set in the
+                band under it (#1642). */}
             <div style={{ padding: '12px 12px 6px' }}>
               <span id={ids.label} className="sr-only">{`${cap(noun)} shots, ${VIEWS.find((v) => v.value === view)!.label.toLowerCase()}`}</span>
               <p id={ids.desc} className="sr-only">{summary}</p>
@@ -427,6 +427,32 @@ export function PatternsPanel() {
                 <AimPlot {...chartProps} />
               ) : (
                 <TeePlot {...chartProps} />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between" style={{ gap: 10, padding: '10px 10px', borderTop: '1px solid #ECE6D8' }}>
+              <LayerBar layers={layers} available={available} disabled={disabled} onToggle={toggleLayer} compact={narrow} />
+              {(points.length > 0 || scopeControl) && (
+                <div className="flex items-center flex-wrap" style={{ gap: 10, flex: narrow ? '1 1 100%' : undefined }}>
+                  {points.length > 0 &&
+                    (narrow ? (
+                      // A phone: one key that opens the options, as on the app.
+                      <button
+                        ref={colourButton}
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-expanded={colourOpen}
+                        aria-label={`Colour by: ${COLOUR_BY.find((o) => o.value === colourBy)!.label.toLowerCase()}`}
+                        onClick={() => setColourOpen(true)}
+                        className="key key-sm"
+                        style={{ flex: 'none', ...(colourBy !== 'none' ? LATCHED : null) }}
+                      >
+                        {colourBy === 'none' ? 'Colour by' : `Colour: ${COLOUR_BY.find((o) => o.value === colourBy)!.label}`}
+                      </button>
+                    ) : (
+                      <ColourByControl value={colourBy} onChange={setColourBy} />
+                    ))}
+                  {scopeControl && <div style={{ flex: narrow ? 1 : undefined }}>{scopeControl}</div>}
+                </div>
               )}
             </div>
             {legend.length > 0 && (
@@ -503,8 +529,32 @@ export function PatternsPanel() {
 
       {!isLoading && clubShots < MIN_SAMPLES_FOR_STATS && <PatternExplainer />}
 
+      {colourOpen && (
+        <FilterSheet
+          title="Colour by"
+          onClose={() => {
+            setColourOpen(false)
+            requestAnimationFrame(() => colourButton.current?.focus())
+          }}
+        >
+          <div className="text-caddie-ink-dim" style={{ fontSize: 13, marginBottom: 10 }}>Mark each shot by what you recorded for it.</div>
+          <Rocker
+            label="Colour the shots by"
+            options={COLOUR_BY}
+            value={colourBy}
+            onChange={(v) => {
+              setColourBy(v)
+              setColourOpen(false)
+              requestAnimationFrame(() => colourButton.current?.focus())
+            }}
+            className="rocker-tight"
+          />
+        </FilterSheet>
+      )}
+
       {sheetOpen && (
         <FilterSheet
+          title="Filters"
           onClose={() => {
             setSheetOpen(false)
             requestAnimationFrame(() => filtersButton.current?.focus())
@@ -771,9 +821,9 @@ function SlopePopover({ summary, children }: { summary: string; children: React.
   )
 }
 
-// The phone's filter sheet: a modal dialog (focus moves in and is held there,
+// The phone's sheets (filters, colour): a modal dialog (focus moves in and is held there,
 // the page behind is inert, Escape closes, focus returns to Filters).
-function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void; done: string; onClear: (() => void) | null; children: React.ReactNode }) {
+function FilterSheet({ title, onClose, done, onClear, children }: { title: string; onClose: () => void; done?: string; onClear?: (() => void) | null; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement | null>(null)
   const heading = useRef<HTMLHeadingElement | null>(null)
   const titleId = useId()
@@ -802,10 +852,10 @@ function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void
       >
         <div aria-hidden style={{ width: 32, height: 4, background: '#D9D2BF', margin: '0 auto 12px' }} />
         <h2 ref={heading} id={titleId} tabIndex={-1} className="font-serif text-caddie-ink" style={{ fontSize: 22, fontStyle: 'italic', fontWeight: 500, marginBottom: 14, outline: 'none' }}>
-          Filters
+          {title}
         </h2>
         {children}
-        <div className="flex" style={{ gap: 12, marginTop: 22 }}>
+        {done && <div className="flex" style={{ gap: 12, marginTop: 22 }}>
           {onClear && (
             <button type="button" onClick={onClear} className="key" style={{ flex: 'none', fontSize: 14 }}>
               Clear filters
@@ -814,7 +864,7 @@ function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void
           <button type="button" onClick={onClose} className="key key-primary" style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>
             {done}
           </button>
-        </div>
+        </div>}
       </div>
     </dialog>
   )

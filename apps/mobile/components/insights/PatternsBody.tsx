@@ -68,7 +68,7 @@ import { ClubLadder, ViewToggle, type ChartView } from '../../components/pattern
 import { AimPlot } from '../../components/patterns/AimPlot'
 import { TeePlot } from '../../components/patterns/TeePlot'
 import { flightOf, type ChartProps } from '../../components/patterns/chartParts'
-import { ColourControl, LAYER_INFO, LayerBar, LegendBand, ScopeControl, type LegendEntry, type Scope } from '../../components/patterns/LayerControls'
+import { ColourKey, ColourSheet, LAYER_INFO, LayerBar, LegendBand, ScopeControl, type LegendEntry, type Scope } from '../../components/patterns/LayerControls'
 import { FilterSheet } from '../../components/patterns/FilterSheet'
 import { PatternNumbers } from '../../components/patterns/PatternNumbers'
 import { PuttPatterns, type MissedPutt, type PuttView } from '../../components/patterns/PuttPatterns'
@@ -162,6 +162,7 @@ export function PatternsBody() {
   const [side, setSide] = useState<LieSlopeSide | null>(null)
   const [view, setView] = useState<ChartView>('aim')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [colourOpen, setColourOpen] = useState(false)
   const [layers, setLayers] = useState<Record<Layer, boolean>>(DEFAULT_LAYERS)
   const [colourBy, setColourBy] = useState<ColourBy>('none')
   const [hidden, setHidden] = useState<Set<string>>(new Set())
@@ -558,12 +559,9 @@ export function PatternsBody() {
                 </Key>
               }
             />
+            {/* The chart straight under its tabs; what it shows is set in the
+                band under it (#1642). */}
             <View style={{ marginTop: 10, backgroundColor: P.raised, borderWidth: 1, borderColor: P.line, borderRadius: 3 }}>
-              <View style={{ padding: 8, gap: 8, borderBottomWidth: 1, borderColor: '#ECE6D8' }}>
-                <LayerBar layers={layers} available={available} disabled={disabled} onToggle={(l) => setLayers((v) => ({ ...v, [l]: !v[l] }))} />
-                {n > 0 && <ColourControl value={colourBy} onChange={setColourBy} />}
-                {rva && <ScopeControl value={scope} onChange={setScope} total={n} latest={RECENT} />}
-              </View>
               <View style={{ padding: 8 }}>
                 {loading ? (
                   <View style={{ height: chartWidth, alignItems: 'center', justifyContent: 'center' }}>
@@ -582,6 +580,19 @@ export function PatternsBody() {
                   <AimPlot {...chartProps} />
                 ) : (
                   <TeePlot key={club} {...chartProps} />
+                )}
+              </View>
+              <View style={{ padding: 8, gap: 8, borderTopWidth: 1, borderColor: '#ECE6D8' }}>
+                <LayerBar layers={layers} available={available} disabled={disabled} onToggle={(l) => setLayers((v) => ({ ...v, [l]: !v[l] }))} />
+                {(n > 0 || rva) && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {n > 0 && <ColourKey value={colourBy} onPress={() => setColourOpen(true)} />}
+                    {rva && (
+                      <View style={{ flex: 1 }}>
+                        <ScopeControl value={scope} onChange={setScope} total={n} latest={RECENT} />
+                      </View>
+                    )}
+                  </View>
                 )}
               </View>
               {recorded && legend.length > 0 && <LegendBand entries={legend} hidden={hidden} focus={focus} onTap={tapGroup} note={recorded.note} />}
@@ -651,6 +662,7 @@ export function PatternsBody() {
         </Entrance>
       </ScrollView>
 
+      <ColourSheet open={colourOpen} value={colourBy} onChange={setColourBy} onClose={() => setColourOpen(false)} bottomInset={insets.bottom} />
       <FilterSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
