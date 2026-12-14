@@ -4,12 +4,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { captureRef } from 'react-native-view-shot'
 import * as Sharing from 'expo-sharing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
+import Animated from 'react-native-reanimated'
 import type { ShareCardModel } from '@oga/core'
 import { TYPE } from '../../../lib/typography'
 import { Key, KeyText, PaperSurface, Rocker } from '../../paper/Paper'
 import { Icon } from '../../paper/icons'
 import { FONT_CAP, P, R } from '../../paper/tokens'
 import { PressableTouch } from '../../ui/PressableTouch'
+import { useSwipeToDismiss } from '../../ui/useSwipeToDismiss'
 import { CARD_H, CARD_W, type ShareCardProps, type ShareTone } from './cardParts'
 import { ShareCardScorecard } from './ShareCardScorecard'
 import { ShareCardYardageBook } from './ShareCardYardageBook'
@@ -102,6 +105,9 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
   function close() {
     if (!sharing) onClose()
   }
+  // Swipe down on the grabber and title to close, as the round's other sheets (PST-16).
+  const { pan, cardStyle } = useSwipeToDismiss(close, visible)
+  pan.enabled(!sharing)
 
   function step(by: number) {
     const next = styles[index + by]
@@ -156,12 +162,13 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
         visible={visible}
         onRequestClose={close}
       >
-        <View style={{ flex: 1, backgroundColor: P.scrim, justifyContent: 'flex-end' }}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: P.scrim, justifyContent: 'flex-end' }}>
           <Pressable
             accessibilityLabel="Close"
             onPress={close}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
           />
+          <Animated.View style={cardStyle}>
           <PaperSurface
             fill={P.raised}
             style={{
@@ -169,19 +176,24 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
               borderColor: P.ink,
               borderTopLeftRadius: R,
               borderTopRightRadius: R,
-              paddingTop: 16,
+              paddingTop: 8,
               paddingHorizontal: 16,
               paddingBottom: insets.bottom + 16,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 27, color: P.ink }]}>
-                Share round
-              </Text>
-              <Key accessibilityLabel="Close" onPress={onClose} disabled={sharing} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>
-                <KeyText disabled={sharing}>Close</KeyText>
-              </Key>
-            </View>
+            <GestureDetector gesture={pan}>
+              <View>
+                <View style={{ alignSelf: 'center', width: 36, height: 3, backgroundColor: P.ink, marginBottom: 8 }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 27, color: P.ink }]}>
+                    Share round
+                  </Text>
+                  <Key accessibilityLabel="Close" onPress={onClose} disabled={sharing} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>
+                    <KeyText disabled={sharing}>Close</KeyText>
+                  </Key>
+                </View>
+              </View>
+            </GestureDetector>
 
             <View onLayout={(e) => setPageW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 14 }}>
               {pageW > 0 && (
@@ -282,7 +294,8 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
               </KeyText>
             </Key>
           </PaperSurface>
-        </View>
+          </Animated.View>
+        </GestureHandlerRootView>
       </Modal>
     </>
   )
