@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
-import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick } from '@oga/core'
+import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick, pencilUnderline } from '@oga/core'
+import Svg, { Path } from 'react-native-svg'
 import Animated, {
   cancelAnimation,
   runOnJS,
@@ -49,7 +50,8 @@ import { TYPE } from '../../lib/typography'
 import { PaperTile, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { PaperSurface } from '../../components/paper/Paper'
-import { PencilDraw } from '../../components/paper/PencilDraw'
+import { PencilDraw, useMarkDraw } from '../../components/paper/PencilDraw'
+import { useCountUp } from '../../hooks/useCountUp'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 
@@ -245,6 +247,11 @@ export default function Home() {
   // x is an ordinal over the kept rounds, so the points sit evenly spaced.
   const trend = useMemo(() => summary.trend.map((t, i) => ({ x: i + 1, y: t.sg, date: t.date })), [summary])
 
+  // The headline figures count up once a session, as on the web Dashboard, and
+  // from the old value when a new round moves them (#1619).
+  const avgShown = useCountUp(summary.avgScore, { delay: 240, onceKey: 'home-avg' })
+  const sgShown = useCountUp(summary.totalSG, { delay: 300, onceKey: 'home-sg' })
+
   const firstName = profile?.username?.split(/\s+/)[0]
   const hour = new Date().getHours()
   const hello = `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}`
@@ -307,9 +314,7 @@ export default function Home() {
 
         {summary.finding != null && (
           <Entrance index={1}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 25, marginBottom: 20 }]}>
-              {summary.finding}
-            </Text>
+            <FindingLede text={summary.finding} />
           </Entrance>
         )}
 
@@ -320,20 +325,22 @@ export default function Home() {
         </Entrance>
 
         {wholeRounds.length > 0 && (
-          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
-            <StatTile style={{ flex: 1 }} label="Average score" value={summary.avgScore != null ? summary.avgScore.toFixed(1) : '—'} />
-            <StatTile
-              style={{ flex: 1 }}
-              label="Strokes gained"
-              value={summary.totalSG == null ? '—' : formatSG(summary.totalSG)}
-              valueColor={summary.totalSG == null ? P.ink : summary.totalSG > 0 ? P.forest : summary.totalSG < 0 ? P.neg : P.ink}
-            />
-          </View>
+          <Entrance index={3}>
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
+              <StatTile style={{ flex: 1 }} label="Average score" value={avgShown != null ? avgShown.toFixed(1) : '—'} />
+              <StatTile
+                style={{ flex: 1 }}
+                label="Strokes gained"
+                value={sgShown == null ? '—' : formatSG(sgShown)}
+                valueColor={summary.totalSG == null ? P.ink : summary.totalSG > 0 ? P.forest : summary.totalSG < 0 ? P.neg : P.ink}
+              />
+            </View>
+          </Entrance>
         )}
 
         <SyncLine pending={pending} />
 
-        <Entrance index={3}>
+        <Entrance index={4}>
         {roundsLoading ? (
           offline && (
             <PaperTile style={{ marginBottom: 28 }} innerStyle={{ padding: 22 }}>
@@ -394,7 +401,7 @@ export default function Home() {
         )}
         </Entrance>
 
-        <Entrance index={4}>
+        <Entrance index={5}>
           {!roundsLoading && <RecentRoundsList
             // Exclude the active round — it already shows as the Resume banner
             // above. Without this it renders in both places, so deleting it
@@ -489,5 +496,71 @@ function SyncLine({ pending }: { pending: number }) {
         {synced && <PencilDraw marks={TICK} width={16} height={16} viewBox="-8 -8 16 16" duration={300} />}
       </View>
     </Animated.View>
+  )
+}
+
+const UNDERLINE = [{ m: pencilUnderline(), at: 0 }]
+// Kept on one line, as the web keeps it nowrap, so one underline fits it.
+const FINDING = /^(.*? costs you )(\d+(?:\.\d+)? strokes a round)(.*)$/
+
+// The coach's line. When a part of the game costs strokes, the pencil
+// underlines that figure (drawn over 380 ms, 500 ms in), as on the web
+// Dashboard (#1619). RN can't place a mark under part of a Text, so two hidden
+// copies measure where the figure ends and how wide it is.
+function FindingLede({ text }: { text: string }) {
+  const m = FINDING.exec(text)
+  const figure = m ? m[2]!.replace(/ /g, '\u00A0') : ''
+  const [end, setEnd] = useState<{ x: number; y: number } | null>(null)
+  const [width, setWidth] = useState(0)
+  const d = useMarkDraw(UNDERLINE, { delay: 500, duration: 380 })
+  const style = [TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 25 }]
+  if (!m) {
+    return (
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[style, { marginBottom: 20 }]}>
+        {text}
+      </Text>
+    )
+  }
+  return (
+    <View style={{ marginBottom: 20 }}>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={style}>
+        {m[1]}
+        {figure}
+        {m[3]}
+      </Text>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} importantForAccessibility="no-hide-descendants">
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          style={style}
+          onTextLayout={(e) => {
+            const last = e.nativeEvent.lines[e.nativeEvent.lines.length - 1]
+            if (last) setEnd({ x: last.x + last.width, y: last.y + last.height })
+          }}
+        >
+          {m[1]}
+          {figure}
+        </Text>
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          numberOfLines={1}
+          style={[style, { position: 'absolute', alignSelf: 'flex-start' }]}
+          onTextLayout={(e) => setWidth(e.nativeEvent.lines[0]?.width ?? 0)}
+        >
+          {figure}
+        </Text>
+      </View>
+      {end != null && width > 0 && d ? (
+        <Svg
+          pointerEvents="none"
+          width={width}
+          height={7}
+          viewBox="-15 -3.5 30 7"
+          preserveAspectRatio="none"
+          style={{ position: 'absolute', left: end.x - width, top: end.y - 5 }}
+        >
+          <Path d={d} fill={P.graphite} opacity={0.9} />
+        </Svg>
+      ) : null}
+    </View>
   )
 }

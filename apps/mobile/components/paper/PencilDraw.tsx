@@ -18,13 +18,17 @@ export function useMarkDraw(
   const reduce = useReducedMotion()
   const total = useMemo(() => marksDuration(marks), [marks])
   const final = useMemo(() => marksPath(marks, 1e9), [marks])
-  const [t, setT] = useState(play && !reduce ? 0 : Infinity)
+  const run = play && !reduce
+  const [t, setT] = useState(run ? 0 : Infinity)
+  // Reset in render, not in the effect, so a mark that starts playing never
+  // shows finished for a frame first.
+  const [was, setWas] = useState(run)
+  if (was !== run) {
+    setWas(run)
+    setT(run ? 0 : Infinity)
+  }
   useEffect(() => {
-    if (!play || reduce) {
-      setT(Infinity)
-      return
-    }
-    setT(0)
+    if (!run) return
     const span = duration ?? total
     let raf = 0
     let t0 = 0
@@ -37,7 +41,7 @@ export function useMarkDraw(
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [play, reduce, delay, duration, total])
+  }, [run, delay, duration, total])
   return t === Infinity ? final : marksPath(marks, t)
 }
 
