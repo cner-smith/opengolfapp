@@ -77,7 +77,7 @@ export function getRecentSGData(client: OgaSupabaseClient, userId: string, limit
   return client
     .from('rounds')
     .select(
-      `id, played_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, courses(name), hole_count, ${HOLE_COUNT_EMBED}`,
+      `id, played_at, completed_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, courses(name), hole_count, ${HOLE_COUNT_EMBED}`,
     )
     .eq('user_id', userId)
     .not('sg_total', 'is', null)
@@ -136,7 +136,7 @@ export function getRecentRounds(client: OgaSupabaseClient, userId: string, limit
 export function getRoundsList(client: OgaSupabaseClient, userId: string, limit = 500) {
   return client
     .from('rounds')
-    .select(`id, played_at, created_at, total_score, sg_total, tee_color, courses(name), hole_count, ${HOLE_COUNT_EMBED}`)
+    .select(`id, played_at, created_at, completed_at, total_score, sg_total, tee_color, courses(name), hole_count, ${HOLE_COUNT_EMBED}`)
     .eq('user_id', userId)
     .order('played_at', { ascending: false })
     .limit(limit)

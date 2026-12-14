@@ -21,7 +21,7 @@ import {
   wholeRoundWindow,
   isStaleEmptyRound,
   isFinishedRound,
-  partialRoundLabel,
+  partialRoundScore,
   savedPuttFt,
   summarizePuttParts,
   summarizeShotParts,
@@ -592,7 +592,7 @@ describe('roundHolesPlayed / isPartialRound', () => {
     const six = rows(Array(6).fill(4))
     expect(roundHolesPlayed(six, 6)).toEqual({ played: 6, of: 6 })
     expect(isPartialRound(six, 6)).toBe(false)
-    expect(partialRoundLabel(six, 6)).toBe('')
+    expect(partialRoundScore({ hole_scores: six, hole_count: 6 })).toBeNull()
     expect(isPartialRound(rows(Array(12).fill(4)), 12)).toBe(false)
   })
 
@@ -606,9 +606,24 @@ describe('roundHolesPlayed / isPartialRound', () => {
     expect(wholeRoundWindow([partial, six, partial], 1)).toEqual([partial, six])
   })
 
-  it('partialRoundLabel names the played count, empty when whole', () => {
-    expect(partialRoundLabel(rows([...Array(6).fill(5), ...Array(12).fill(0)]))).toBe(' · partial · 6 of 18')
-    expect(partialRoundLabel(rows(Array(18).fill(4)))).toBe('')
+  it('partialRoundScore sums only the holes played, never a whole-round total', () => {
+    const six = rows([...Array(6).fill(5), ...Array(12).fill(0)])
+    expect(partialRoundScore({ hole_scores: six })).toEqual({ strokes: 30, thru: 6, ended: false, note: 'in progress' })
+    expect(partialRoundScore({ hole_scores: rows(Array(18).fill(4)) })).toBeNull()
+  })
+
+  it('partialRoundScore says where an Ended round stopped', () => {
+    const two = rows([4, 5, ...Array(16).fill(0)])
+    expect(partialRoundScore({ hole_scores: two, completed_at: '2026-11-30T18:00:00Z' })).toEqual({
+      strokes: 9,
+      thru: 2,
+      ended: true,
+      note: 'ended after 2',
+    })
+  })
+
+  it('partialRoundScore gives 0 strokes when nothing is scored yet', () => {
+    expect(partialRoundScore({ hole_scores: rows(Array(18).fill(0)) })).toMatchObject({ strokes: 0, thru: 0 })
   })
 
   it('no rows (bare total) counts as whole', () => {
