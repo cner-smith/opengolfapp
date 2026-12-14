@@ -93,6 +93,16 @@ export default function Home() {
   // No signal and nothing saved on this phone yet.
   const [offline, setOffline] = useState(false)
   const activeRound = useActiveRound()
+  // Start live round and the Resume banner share one slot: hold it, unseen,
+  // until the active-round check answers, so Resume doesn't pop in over a
+  // Start key already drawn (#1802). At most SLOT_HOLD_MS, so a slow network
+  // never keeps Start away.
+  const [holdSlot, setHoldSlot] = useState(true)
+  useEffect(() => {
+    const t = setTimeout(() => setHoldSlot(false), SLOT_HOLD_MS)
+    return () => clearTimeout(t)
+  }, [])
+  const slotHeld = activeRound === undefined && holdSlot
   const [pending, setPending] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -243,7 +253,7 @@ export default function Home() {
   // live round into a duplicate. Do NOT trigger before rounds load
   // (empty-initial-state != zero rounds), so require the loading flag false.
   const autoShow =
-    tourSeen === false && !roundsLoading && rounds.length === 0 && !activeRound
+    tourSeen === false && !roundsLoading && rounds.length === 0 && activeRound === null
   // Replay (Task 6) navigates here with ?replayTour=1 and bypasses the
   // zero-data gate — an explicit request works for any user. `!pendingDelete`
   // keeps the tour Modal from co-presenting with the delete ConfirmDialog (#293).
@@ -364,8 +374,19 @@ export default function Home() {
         )}
 
         <Entrance index={2}>
-          {activeRound && <ResumeRoundBanner round={activeRound} />}
-          {!activeRound && <StartLiveRoundCTA />}
+          {slotHeld ? (
+            <View
+              style={{ opacity: 0 }}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <StartLiveRoundCTA />
+            </View>
+          ) : (
+            // Fades in when it lands (Entrance: no motion under Reduce Motion).
+            <Entrance>{activeRound ? <ResumeRoundBanner round={activeRound} /> : <StartLiveRoundCTA />}</Entrance>
+          )}
           <LogPastRoundCTA />
         </Entrance>
 
@@ -485,6 +506,8 @@ export default function Home() {
     </PaperSurface>
   )
 }
+
+const SLOT_HOLD_MS = 1200
 
 const TICK = pencilTick(5)
 
