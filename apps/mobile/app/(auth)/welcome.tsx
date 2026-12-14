@@ -4,6 +4,8 @@ import { useNavigation, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { FONT } from '../../lib/typography'
 import { haptic } from '../../lib/haptics'
+import { useAuth } from '../../hooks/useAuth'
+import { prefetchProfileGate } from '../../lib/profileGate'
 import Animated, {
   Easing,
   cancelAnimation,
@@ -31,7 +33,11 @@ const TAGLINE_AT = PERIOD_AT + PERIOD_MS + 40
 const TAGLINE_MS = 420
 const SUPPORT_AT = TAGLINE_AT + TAGLINE_MS
 const SUPPORT_MS = 500
-const HOLD_BEFORE_DISMISS = 3500
+// The splash covers the profile read the app opens on (ONB-11): it holds
+// until that read is back, at least MIN_HOLD (the motion's done) and at most
+// MAX_HOLD.
+const MIN_HOLD = 1800
+const MAX_HOLD = 3500
 const REDUCED_MOTION_HOLD = 1000
 // The brand's forest lifted for contrast on the ink (3.3:1, large text).
 const FOREST_ON_INK = '#4F7A5E'
@@ -43,7 +49,10 @@ export default function Welcome() {
   // A Google/Apple or email-link sign-in arrives as a deep link pushed over the
   // login screen, and replace only swaps the top screen, so login stayed under
   // Home and Back on Home went to it. Reset the root stack to Home instead.
+  const entered = useRef(false)
   const enter = () => {
+    if (entered.current) return
+    entered.current = true
     const root = navigation.getParent()
     if (root) root.reset({ index: 0, routes: [{ name: '(app)' }] })
     else router.replace('/(app)')
@@ -57,6 +66,24 @@ export default function Welcome() {
   const [taglineW, setTaglineW] = useState(0)
   // Guards against a double-arm if the screen re-renders mid-motion.
   const started = useRef(false)
+  const { user } = useAuth()
+  const userId = user?.id
+  const [gateRead, setGateRead] = useState(false)
+  const [minHeld, setMinHeld] = useState(false)
+  useEffect(() => {
+    if (!userId) return
+    let live = true
+    void prefetchProfileGate(userId).finally(() => {
+      if (live) setGateRead(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [userId])
+  useEffect(() => {
+    if (minHeld && gateRead && !reducedMotion) enter()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minHeld, gateRead])
 
   useEffect(() => {
     if (started.current) return
@@ -81,7 +108,8 @@ export default function Welcome() {
     const timers = [
       setTimeout(() => haptic('press'), PRESS_AT + PRESS_MS),
       setTimeout(() => haptic('confirm'), PERIOD_AT + PERIOD_MS),
-      setTimeout(enter, HOLD_BEFORE_DISMISS),
+      setTimeout(() => setMinHeld(true), MIN_HOLD),
+      setTimeout(enter, MAX_HOLD),
     ]
     return () => timers.forEach(clearTimeout)
     // eslint-disable-next-line react-hooks/exhaustive-deps

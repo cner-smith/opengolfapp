@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Tabs, Redirect, router, usePathname } from 'expo-router'
 import Animated, {
   cancelAnimation,
@@ -19,7 +19,7 @@ import Svg, { Path } from 'react-native-svg'
 import { marksPath, pencilUnderline } from '@oga/core'
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { supabase } from '../../lib/supabase'
+import { takeProfileGate } from '../../lib/profileGate'
 import { useAuth } from '../../hooks/useAuth'
 import { ErrorBoundary } from '../../components/errors/ErrorBoundary'
 import { UnitsProvider } from '../../contexts/UnitsContext'
@@ -47,6 +47,8 @@ export default function AppLayout() {
   const { user, loading: authLoading, offline } = useAuth()
   const [profileState, setProfileState] = useState<ProfileState>('loading')
   const [retryNonce, setRetryNonce] = useState(0)
+  // The monogram fades off the app once, as the gate opens onto it.
+  const [cover, setCover] = useState(true)
   const insets = useSafeAreaInsets()
   // Drills and Learn are hidden tabs opened from Practice, so no tab is
   // focused there: keep Practice lit on them, as web does (#1754).
@@ -85,11 +87,7 @@ export default function AppLayout() {
       if (active) fallBack()
     }, PROFILE_FETCH_TIMEOUT_MS)
 
-    supabase
-      .from('profiles')
-      .select('onboarding_completed')
-      .eq('id', userId)
-      .maybeSingle()
+    takeProfileGate(userId)
       .then(({ data, error, status }) => {
         if (!active) return
         clearTimeout(timeoutId)
@@ -113,19 +111,13 @@ export default function AppLayout() {
   }, [userId, authLoading, retryNonce])
 
   if (authLoading || profileState === 'loading') {
-    // Match the native splash screen's dark background so the cold-start
-    // transition into the React tree doesn't flash a white frame.
+    // The splash's monogram at rest (ONB-11), on the native splash's ink, so
+    // the hand-off from the splash is seamless and cold start never flashes
+    // white. No spinner.
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: '#1C211C',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
+      <View style={{ flex: 1, backgroundColor: P.ink, alignItems: 'center', justifyContent: 'center' }}>
         <StatusBar style="light" animated />
-        <ActivityIndicator color="#E8E4DC" />
+        <Monogram />
       </View>
     )
   }
@@ -272,8 +264,42 @@ export default function AppLayout() {
       />
     </Tabs>
     <BackOnlineToast />
+    {cover && <MonogramCover onDone={() => setCover(false)} />}
     </UnitsProvider>
     </ErrorBoundary>
+  )
+}
+
+// The splash's 'oga.' at rest: cream, the period in forest lifted for the ink.
+function Monogram() {
+  return (
+    <Text accessibilityLabel="OGA" style={{ fontFamily: FONT.serifItalic, fontSize: 96, letterSpacing: -2, color: P.raised }}>
+      oga<Text style={{ color: '#4F7A5E' }}>.</Text>
+    </Text>
+  )
+}
+
+// The loading monogram over the app as the gate opens, crossfading to the
+// paper underneath (200 ms). Reduce motion: an instant swap.
+function MonogramCover({ onDone }: { onDone: () => void }) {
+  const reduceMotion = useReducedMotion()
+  const opacity = useSharedValue(1)
+  useEffect(() => {
+    if (reduceMotion) return onDone()
+    opacity.value = withTiming(0, { duration: 200 })
+    const t = setTimeout(onDone, 200)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, [])
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }))
+  if (reduceMotion) return null
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: P.ink, alignItems: 'center', justifyContent: 'center' }, style]}
+    >
+      <Monogram />
+    </Animated.View>
   )
 }
 
