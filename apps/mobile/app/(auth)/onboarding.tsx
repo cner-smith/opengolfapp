@@ -30,6 +30,7 @@ import { openWebImport } from '../../lib/webLinks'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { useShake } from '../../components/ui/useShake'
+import { SlideIn } from '../../components/ui/Entrance'
 
 const SKILL_LABEL: Record<SkillLevel, string> = {
   beginner: 'Just starting out',
@@ -74,6 +75,7 @@ export default function MobileOnboarding() {
   // The import offer comes after the profile save, so the onboarding gate
   // has already flipped and neither choice can strand the player here.
   const [offerImport, setOfferImport] = useState(false)
+  const [opened, setOpened] = useState(false)
   // Bag step starts with all DEFAULT_BAG selected; user untoggles
   // clubs they don't carry. "Skip the bag for now" (issue #156)
   // commits with seed=false so no user_clubs rows are inserted from
@@ -160,7 +162,12 @@ export default function MobileOnboarding() {
       return
     }
     setSaving(false)
-    setOfferImport(true)
+    // The closing beat (ONB-17): the primary holds pressed and says the book
+    // is open, with the success haptic, for 600 ms; then the import offer
+    // slides in. No confetti, no exclamation mark.
+    setOpened(true)
+    haptic('success')
+    setTimeout(() => setOfferImport(true), 600)
   }
 
   if (offerImport) {
@@ -170,6 +177,7 @@ export default function MobileOnboarding() {
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: 16, paddingTop: 14, paddingBottom: insets.bottom + 32 }}
         >
+          <SlideIn>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 28, lineHeight: 34, marginBottom: 8 }]}>
             Coming from another app?
           </Text>
@@ -200,6 +208,7 @@ export default function MobileOnboarding() {
           >
             <KeyText size={14}>Skip</KeyText>
           </Key>
+          </SlideIn>
         </ScrollView>
       </PaperSurface>
     )
@@ -339,14 +348,22 @@ export default function MobileOnboarding() {
       <Pressable accessible={false} disabled={ready || saving} onPress={nudgeUnanswered} style={{ marginTop: 8 }}>
         <Key
           tone="primary"
-          accessibilityLabel="Start tracking"
-          onPress={() => save({ seedBag: true })}
+          accessibilityLabel={opened ? 'Your book is open.' : 'Start tracking'}
+          onPress={() => !opened && save({ seedBag: true })}
           disabled={!ready || saving || plusToggle.asking}
+          latched={opened}
+          pressHaptic={!opened}
           faceStyle={{ minHeight: 50 }}
         >
-          <KeyText tone="primary" bold size={15} disabled={!ready || saving || plusToggle.asking}>
-            {saving ? 'Saving…' : 'Start tracking'}
-          </KeyText>
+          {opened ? (
+            <KeyText tone="primary" size={17} style={{ fontFamily: FONT.serifItalic }}>
+              Your book is open.
+            </KeyText>
+          ) : (
+            <KeyText tone="primary" bold size={15} disabled={!ready || saving || plusToggle.asking}>
+              {saving ? 'Saving…' : 'Start tracking'}
+            </KeyText>
+          )}
         </Key>
       </Pressable>
       {!ready && (
@@ -358,7 +375,7 @@ export default function MobileOnboarding() {
       <Pressable accessible={false} disabled={ready || saving} onPress={nudgeUnanswered} style={{ marginTop: 12 }}>
         <Key
           accessibilityLabel="Skip the bag for now"
-          onPress={() => save({ seedBag: false })}
+          onPress={() => !opened && save({ seedBag: false })}
           disabled={!ready || saving || plusToggle.asking}
           faceStyle={{ minHeight: 46 }}
         >

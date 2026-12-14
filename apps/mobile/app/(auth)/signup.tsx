@@ -15,7 +15,7 @@ import { WebView } from 'react-native-webview'
 import { authErrorWords, isValidUsername, type AuthErrorWords } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
 import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput, SwitchLink } from '../../components/auth/AuthFields'
-import { Entrance } from '../../components/ui/Entrance'
+import { Entrance, SlideIn } from '../../components/ui/Entrance'
 import { WEB_URL } from '../../lib/webLinks'
 import { useShake } from '../../components/ui/useShake'
 import { haptic } from '../../lib/haptics'
@@ -519,21 +519,6 @@ export default function Signup() {
     </KeyboardAvoidingView>
     </PaperSurface>
   )
-}
-
-// The sent tile comes in from the right (24 dp, 220 ms out-cubic) after the
-// form leaves left. Reduce motion: a 120 ms crossfade.
-function SlideIn({ children }: { children: React.ReactNode }) {
-  const reduceMotion = useReducedMotion()
-  const enter = useSharedValue(0)
-  useEffect(() => {
-    enter.value = withTiming(1, { duration: reduceMotion ? 120 : 220, easing: Easing.out(Easing.cubic) })
-  }, [enter, reduceMotion])
-  const style = useAnimatedStyle(() => ({
-    opacity: enter.value,
-    transform: [{ translateX: reduceMotion ? 0 : 24 * (1 - enter.value) }],
-  }))
-  return <Animated.View style={style}>{children}</Animated.View>
 }
 
 // A rubber stamp beside the title: 'in the post', landing 1.08 to 1 in
