@@ -9,12 +9,12 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { Link, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { WebView } from 'react-native-webview'
 import { authErrorWords, isValidUsername, type AuthErrorWords } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput, SwitchLink } from '../../components/auth/AuthFields'
 import { Entrance } from '../../components/ui/Entrance'
 import { WEB_URL } from '../../lib/webLinks'
 import { useShake } from '../../components/ui/useShake'
@@ -256,6 +256,12 @@ export default function Signup() {
     else setResent(true)
   }
 
+  // Back to the sign in under this screen (it slides in from the left), or
+  // to a fresh one if there isn't one.
+  function toLogin() {
+    router.dismissTo('/(auth)/login')
+  }
+
   function backToForm() {
     setConfirmHint(null)
     setResent(false)
@@ -332,13 +338,11 @@ export default function Signup() {
           {resent ? 'Give it a minute, and check spam.' : 'Nothing after a minute? Check spam first.'}
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginTop: 22 }}>
-          <Link
-            href="/(auth)/login"
-            maxFontSizeMultiplier={FONT_CAP}
-            style={[TYPE.body, { color: P.forest, fontSize: 14, textDecorationLine: 'underline' }]}
-          >
-            Back to sign in
-          </Link>
+          <PressableTouch accessibilityRole="button" onPress={toLogin} hitSlop={12}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.forest, fontSize: 14, textDecorationLine: 'underline' }]}>
+              Back to sign in
+            </Text>
+          </PressableTouch>
           <PressableTouch accessibilityRole="button" onPress={backToForm} hitSlop={12}>
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.forest, fontSize: 14, textDecorationLine: 'underline' }]}>
               Use a different email
@@ -506,13 +510,7 @@ export default function Signup() {
           <View style={{ flex: 1, height: 1, backgroundColor: P.line }} />
         </View>
         <OAuthButtons />
-        <Link
-          href="/(auth)/login"
-          maxFontSizeMultiplier={FONT_CAP}
-          style={[TYPE.body, { color: P.forest, fontSize: 13, marginTop: 14, textAlign: 'center' }]}
-        >
-          Have an account? Sign in
-        </Link>
+        <SwitchLink lead="Have an account?" label="Sign in" onPress={toLogin} />
       </PaperTile>
       </Entrance>
       </Animated.View>

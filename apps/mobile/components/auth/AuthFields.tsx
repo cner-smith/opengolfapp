@@ -112,6 +112,23 @@ export function PasswordInput({ ref, marginBottom = 12, invalid = false, ...rest
   )
 }
 
+// The switch between sign in and sign up (ONB-18), styled as web's: the
+// lead in ink-dim, the link in ink, underlined, on a 44 dp target.
+export function SwitchLink({ lead, label, onPress }: { lead: string; label: string; onPress: () => void }) {
+  return (
+    <PressableTouch
+      accessibilityRole="link"
+      accessibilityLabel={`${lead} ${label}`}
+      onPress={onPress}
+      style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 8, marginTop: 6 }}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, textAlign: 'center' }]}>
+        {lead} <Text style={{ color: P.ink, textDecorationLine: 'underline' }}>{label}</Text>
+      </Text>
+    </PressableTouch>
+  )
+}
+
 // Why the primary key is still down (ONB-03): the captcha. 'Checking…' while
 // the widget loads, then the ask.
 export function CaptchaWait({ loaded, then }: { loaded: boolean; then: string }) {

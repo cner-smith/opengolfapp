@@ -9,10 +9,10 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { Link, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput, SwitchLink } from '../../components/auth/AuthFields'
 import { Entrance } from '../../components/ui/Entrance'
 import { useShake } from '../../components/ui/useShake'
 import { haptic } from '../../lib/haptics'
@@ -330,18 +330,7 @@ export default function Login() {
           <View style={{ flex: 1, height: 1, backgroundColor: P.line }} />
         </View>
         <OAuthButtons />
-        <Link
-          href="/(auth)/signup"
-          maxFontSizeMultiplier={FONT_CAP}
-          style={[TYPE.body, {
-            color: P.forest,
-            fontSize: 13,
-            marginTop: 14,
-            textAlign: 'center',
-          }]}
-        >
-          No account? Sign up
-        </Link>
+        <SwitchLink lead="No account?" label="Sign up" onPress={() => router.push('/(auth)/signup')} />
         </>
         )}
       </PaperTile>
