@@ -950,3 +950,25 @@ describe('shortGameStats — puttSplit (#1355)', () => {
     expect(shortGameStats([round]).puttSplit).toBeNull()
   })
 })
+
+describe('computeDetailedStats — best round (#1647)', () => {
+  it('names the best whole round: which, when and where', () => {
+    const rounds = [
+      { ...makeRound({ id: 'new', played_at: '2026-11-20', total_score: 90 }), courses: { name: 'Pebble' } },
+      { ...makeRound({ id: 'low', played_at: '2026-11-12', total_score: 85 }), courses: { name: 'Lake Hefner North' } },
+      makeRound({ id: 'old', played_at: '2026-11-01', total_score: 88 }),
+    ]
+    expect(computeDetailedStats(rounds, 15).best).toEqual({
+      id: 'low',
+      playedAt: '2026-11-12',
+      score: 85,
+      course: 'Lake Hefner North',
+      of: 3,
+      isNewest: false,
+    })
+  })
+
+  it('is null for no rounds', () => {
+    expect(computeDetailedStats([], 15).best).toBeNull()
+  })
+})
