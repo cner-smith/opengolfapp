@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -47,22 +47,25 @@ export function ShotStepperRow({
   onPrev: () => void
   onNext: () => void
 }) {
+  const swap = useSwapIn(pos, 8, 160)
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 8, paddingTop: 8, paddingBottom: 6 }}>
-      <Key accessibilityLabel="Previous shot" onPress={onPrev} disabled={pos <= 0} faceStyle={{ width: 44, height: 44 }}>
+      {/* The step's own tick (PastRoundMap stepTo) replaces the press haptic. */}
+      <Key accessibilityLabel="Previous shot" onPress={onPrev} disabled={pos <= 0} pressHaptic={false} faceStyle={{ width: 44, height: 44 }}>
         <Icon.prev size={20} color={pos <= 0 ? P.ink35 : P.ink} />
       </Key>
-      <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
+      <Animated.View style={[{ flex: 1, minWidth: 0, alignItems: 'center' }, swap]}>
         <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.serif, { fontSize: 18, lineHeight: 22, color: P.ink }]}>
           Shot {pos + 1} of {count}
         </Text>
         <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, lineHeight: 17, color: P.ink, textAlign: 'center' }]}>
           {summary}
         </Text>
-      </View>
+      </Animated.View>
       <Key
         accessibilityLabel="Next shot"
         onPress={onNext}
+        pressHaptic={false}
         disabled={pos >= count - 1}
         faceStyle={{ width: 44, height: 44 }}
       >
@@ -70,6 +73,25 @@ export function ShotStepperRow({
       </Key>
     </View>
   )
+}
+
+// PST-09: when `step` changes, the block fades in over `ms` from `dx` dp on
+// the side it came from (left for a step back). Reduce Motion: a 120 ms fade.
+export function useSwapIn(step: number, dx: number, ms: number) {
+  const reduce = useReducedMotion()
+  const prev = useRef(step)
+  const o = useSharedValue(1)
+  const x = useSharedValue(0)
+  useEffect(() => {
+    if (step === prev.current) return
+    const dir = Math.sign(step - prev.current)
+    prev.current = step
+    o.value = 0
+    o.value = withTiming(1, { duration: reduce ? 120 : ms })
+    x.value = reduce ? 0 : dir * dx
+    x.value = withTiming(0, { duration: reduce ? 0 : ms, easing: Easing.out(Easing.cubic) })
+  }, [step, reduce, dx, ms, o, x])
+  return useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: x.value }] }))
 }
 
 const MODES = [

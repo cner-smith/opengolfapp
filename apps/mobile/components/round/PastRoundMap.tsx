@@ -609,6 +609,7 @@ export function PastRoundMap({
   function stepTo(pos: number) {
     const target = placedReal[pos]
     if (!target) return
+    haptic('tick')
     setActiveIdx(target.i)
   }
 
