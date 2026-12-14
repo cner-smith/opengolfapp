@@ -215,15 +215,17 @@ export function PastControls(p: {
           />
           <ButtonRow>
             <Secondary label="Remove" a11y="Remove this shot" color={P.neg} pressHaptic={false} onPress={onRemove} />
-            {/* Adding is only offered off the last shot (#593). */}
-            {isLast && (
-              <Secondary
-                label="Add shot"
-                a11y="Add another shot"
-                icon={<Icon.plus size={18} />}
-                onPress={onStartAdd}
-              />
-            )}
+            {/* Adding is only offered off the last shot (#593). The key keeps
+                its slot elsewhere so Edit never moves under the thumb (PST-12). */}
+            <Secondary
+              label="Add shot"
+              caption={isLast ? undefined : 'from the last shot'}
+              a11y={isLast ? 'Add another shot' : 'Add shot, from the last shot'}
+              // No glyph while disabled: label and caption then fit the 49 dp row.
+              icon={isLast ? <Icon.plus size={18} /> : undefined}
+              disabled={!isLast}
+              onPress={onStartAdd}
+            />
             <Primary
               label={`Edit shot ${pos + 1}`}
               a11y="Edit this shot's details"

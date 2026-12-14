@@ -93,6 +93,7 @@ export function Secondary({
   icon,
   a11y,
   pressHaptic,
+  caption,
 }: {
   label: string
   onPress: () => void
@@ -102,6 +103,8 @@ export function Secondary({
   icon?: ReactNode
   a11y?: string
   pressHaptic?: boolean
+  /** A small line under the label, e.g. why it's disabled. */
+  caption?: string
 }) {
   return (
     <Key
@@ -114,9 +117,16 @@ export function Secondary({
       faceStyle={{ minHeight: 49, paddingHorizontal: largeText() ? 6 : 10, paddingVertical: 3, flexDirection: 'row', gap: 6 }}
     >
       {icon}
-      <KeyText disabled={disabled} numberOfLines={2} style={color && !disabled ? { color } : undefined}>
-        {label}
-      </KeyText>
+      <View style={{ flexShrink: 1, alignItems: 'center' }}>
+        <KeyText disabled={disabled} numberOfLines={2} style={color && !disabled ? { color } : undefined}>
+          {label}
+        </KeyText>
+        {caption ? (
+          <KeyText disabled={disabled} size={11} numberOfLines={2} style={{ textAlign: 'center' }}>
+            {caption}
+          </KeyText>
+        ) : null}
+      </View>
     </Key>
   )
 }
