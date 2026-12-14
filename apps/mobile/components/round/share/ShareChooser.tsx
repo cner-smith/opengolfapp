@@ -20,7 +20,6 @@ import type { ShareCardModel } from '@oga/core'
 import { TYPE } from '../../../lib/typography'
 import { Key, KeyText, PaperSurface, Rocker } from '../../paper/Paper'
 import { Icon } from '../../paper/icons'
-import { PencilTick } from '../../paper/GolfMark'
 import { FONT_CAP, P, R } from '../../paper/tokens'
 import { PressableTouch } from '../../ui/PressableTouch'
 import { useSwipeToDismiss } from '../../ui/useSwipeToDismiss'
@@ -81,15 +80,9 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
   const [tone, setTone] = useState<ShareTone>(DEFAULT.tone)
   const [pageW, setPageW] = useState(0)
   const [sharing, setSharing] = useState(false)
-  // PST-15: the capture itself (the preview's print sheen), then 'Shared' on
-  // the key for 1.2 s once the share sheet returns.
+  // PST-15: the capture itself (the preview's print sheen). No 'Shared' after:
+  // the sheet resolves the same whether sent or cancelled, so it would lie.
   const [rendering, setRendering] = useState(false)
-  const [shared, setShared] = useState(false)
-  useEffect(() => {
-    if (!shared) return
-    const t = setTimeout(() => setShared(false), 1200)
-    return () => clearTimeout(t)
-  }, [shared])
   // Share waits for the remembered choice, or it could capture the default.
   const [loaded, setLoaded] = useState(false)
   const scroller = useRef<ScrollView>(null)
@@ -166,7 +159,6 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
   async function share() {
     if (sharing || !loaded || !captureTarget.current) return
     haptic('confirm')
-    setShared(false)
     setSharing(true)
     setRendering(true)
     try {
@@ -186,7 +178,6 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
       // completionWithItemsHandler, Android onActivityResult); neither says which.
       await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share round' })
       saveChoice(current.id, tone)
-      setShared(true)
     } catch (err) {
       // console.error is what reaches logcat on a device build.
       // eslint-disable-next-line no-console
@@ -352,7 +343,7 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
             />
 
             <Key
-              accessibilityLabel={shared ? 'Shared' : 'Share'}
+              accessibilityLabel="Share"
               tone="primary"
               pressHaptic={false}
               onPress={share}
@@ -360,15 +351,9 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
               style={{ marginTop: 14 }}
               faceStyle={{ minHeight: 50, paddingHorizontal: 12, flexDirection: 'row', gap: 8 }}
             >
-              {shared ? (
-                <View style={{ width: 18, height: 18, alignItems: 'center', justifyContent: 'center' }}>
-                  <PencilTick seed={7} ink={P.raised} />
-                </View>
-              ) : (
-                <Icon.share size={18} color={sharing || !loaded ? P.ink35 : P.raised} />
-              )}
+              <Icon.share size={18} color={sharing || !loaded ? P.ink35 : P.raised} />
               <KeyText tone="primary" bold size={16} disabled={sharing || !loaded}>
-                {sharing ? 'Rendering…' : shared ? 'Shared' : 'Share'}
+                {sharing ? 'Rendering…' : 'Share'}
               </KeyText>
             </Key>
           </PaperSurface>
