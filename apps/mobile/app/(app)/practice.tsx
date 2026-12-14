@@ -546,27 +546,40 @@ function FeedbackSection({
   aiReadsNote,
 }: {
   initial: string
-  onSave: (feedback: string) => Promise<void> | void
+  /** Resolves true once saved; false (or a throw) leaves the note unsaved. */
+  onSave: (feedback: string) => Promise<boolean>
   aiReadsNote: boolean
 }) {
   const [value, setValue] = useState(initial)
-  // The last persisted value, so only real edits save; refs so the save on
-  // leaving the screen reads the latest text and handler.
-  const [savedValue, setSavedValue] = useState(initial)
   const [saving, setSaving] = useState(false)
-  const latest = useRef({ value, savedValue, onSave })
-  latest.current = { value, savedValue, onSave }
+  // Refs, so the save on leaving the screen reads the latest text and handler.
+  const latest = useRef({ value, onSave })
+  latest.current = { value, onSave }
+  // What is saved, or being saved: set before the await so the timer, blur
+  // and focus loss don't save the same text twice.
+  const claimed = useRef(initial)
   const [savedAt, setSavedAt] = useState(0)
 
   const persist = useCallback(async () => {
-    const { value: v, savedValue: saved, onSave: save } = latest.current
+    const { value: v, onSave: save } = latest.current
     const next = v.trim()
+    const saved = claimed.current
     if (next === saved.trim()) return
-    latest.current.savedValue = next
+    // Handed back on a failure, so the next of them tries again.
+    claimed.current = next
     setSaving(true)
-    await save(next)
-    setSavedValue(next)
-    setSaving(false)
+    let ok = false
+    try {
+      ok = await save(next)
+    } catch {
+      ok = false
+    } finally {
+      setSaving(false)
+    }
+    if (!ok) {
+      if (claimed.current === next) claimed.current = saved
+      return
+    }
     setSavedAt(Date.now())
   }, [])
 
