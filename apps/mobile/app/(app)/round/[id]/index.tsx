@@ -918,7 +918,9 @@ function TabBody({ dir, animate, children }: { dir: 1 | -1; animate: boolean; ch
 }
 
 // Lines that fold away (height 220 ms, out-quad) instead of jumping, so the
-// map below slides up. Reduce Motion: instant.
+// map below slides up. Reduce Motion: instant. Once measured, the lines sit
+// absolutely inside the clip, so the folded (0 dp) box can't squeeze them and
+// report a 0 height that would keep them folded on the way back.
 function CollapseLines({ open, children }: { open: boolean; children: ReactNode }) {
   const reduce = useReducedMotion()
   const [h, setH] = useState(0)
@@ -929,7 +931,15 @@ function CollapseLines({ open, children }: { open: boolean; children: ReactNode 
   const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value, opacity: p.value } : { opacity: p.value }))
   return (
     <Animated.View style={[{ overflow: 'hidden' }, style]} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!open}>
-      <View onLayout={(e) => setH(e.nativeEvent.layout.height)}>{children}</View>
+      <View
+        style={h > 0 ? { position: 'absolute', top: 0, left: 0, right: 0 } : undefined}
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height
+          if (next > 0) setH(next)
+        }}
+      >
+        {children}
+      </View>
     </Animated.View>
   )
 }
