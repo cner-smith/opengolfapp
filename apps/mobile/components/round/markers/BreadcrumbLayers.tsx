@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
-import { plateWidth } from '@oga/core'
+import { nearestCrumb, plateWidth } from '@oga/core'
 import type { LatLng, PlateSide } from '../HoleMap.types'
 import { TYPE } from '../../../lib/typography'
 import { P } from '../../paper/tokens'
-import { MARKER_PRESS_RETENTION } from './Callouts'
 
 // Pixel nudge for the OB disc when a re-hit covers it, matching web's
 // [-20, 0] in useMapLayers.ts. `circle-translate` / `text-translate` are
@@ -41,14 +40,18 @@ interface BreadcrumbLayersProps {
   /** The past round's selected leg, drawn solid. */
   segment?: GeoJSON.Feature | null
   onSelect?: (i: number) => void
+  /** The flag's annotation layer, once it exists: the dots go under it, so the
+   *  flag and the past round's selected shot draw over them (#1755). */
+  belowLayerID?: string
 }
 
 // The paper breadcrumbs (#611 §19.3), live and past alike (#1209): a dotted
 // cream trail through the shot starts, a numbered crumb at each, and the
-// leg distances the live round passes in `segments`. The crumbs are
-// MarkerViews (see PaperCrumb). ponytail: one native view per crumb; a hole
-// rarely has more than six. If a long hole with re-hits stutters on a phone,
-// draw the dots as a CircleLayer and keep views for the plates only.
+// leg distances the live round passes in `segments`. The dots are a
+// CircleLayer under the annotations, tapped through the source's onPress
+// (#1755): as MarkerViews they drew over the selected shot and the flag, and
+// their 44 dp boxes caught a drag meant for the selected shot. The plates stay
+// MarkerViews (see PaperCrumb), touch-through.
 export function BreadcrumbLayers({
   previousShots,
   previousShotsLine,
@@ -62,6 +65,7 @@ export function BreadcrumbLayers({
   clubs,
   segment,
   onSelect,
+  belowLayerID,
 }: BreadcrumbLayersProps) {
   const waypointFeatures = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
     const coords = previousShots.map(toCoord)
@@ -83,7 +87,7 @@ export function BreadcrumbLayers({
         return {
           type: 'Feature',
           properties: {
-            n: i + 1,
+            i,
             ob,
             obShifted: ob && (shareCount.get(`${c[0]},${c[1]}`) ?? 0) > 1,
           },
@@ -142,9 +146,30 @@ export function BreadcrumbLayers({
       </Mapbox.ShapeSource>
       {/* OB badge ring (#839): the re-hit starts on the OB shot's spot, so
           the ring peeks out around whichever crumb ends up on top. */}
-      <Mapbox.ShapeSource id="prevShotsWaypoints" shape={waypointFeatures}>
+      <Mapbox.ShapeSource
+        id="prevShotsWaypoints"
+        shape={waypointFeatures}
+        // The default 44 x 44 hitbox, as the crumb's old tap box. A tap on the
+        // selected shot never gets here: its annotation takes the tap first.
+        onPress={
+          onSelect
+            ? (e) => {
+                const i = nearestCrumb(
+                  { lat: e.coordinates.latitude, lng: e.coordinates.longitude },
+                  e.features.flatMap((f) =>
+                    f.geometry.type === 'Point' && typeof f.properties?.i === 'number'
+                      ? [{ i: f.properties.i, at: { lng: f.geometry.coordinates[0]!, lat: f.geometry.coordinates[1]! } }]
+                      : [],
+                  ),
+                )
+                if (i != null) onSelect(i)
+              }
+            : undefined
+        }
+      >
         <Mapbox.CircleLayer
           id="prevShotsObRing"
+          belowLayerID={belowLayerID}
           filter={['==', ['get', 'ob'], true]}
           style={{
             circleRadius: 15,
@@ -152,6 +177,19 @@ export function BreadcrumbLayers({
             circleStrokeColor: P.neg,
             circleStrokeWidth: 3,
           }}
+        />
+        {/* A 10 dp ink dot (brick for OB) in a 2 dp cream ring. */}
+        <Mapbox.CircleLayer
+          id="prevShotsDot"
+          belowLayerID={belowLayerID}
+          filter={['!=', ['get', 'obShifted'], true]}
+          style={{ circleRadius: 3, circleColor: ['case', ['get', 'ob'], P.neg, P.ink], circleStrokeColor: P.raised, circleStrokeWidth: 2 }}
+        />
+        <Mapbox.CircleLayer
+          id="prevShotsDotShifted"
+          belowLayerID={belowLayerID}
+          filter={['==', ['get', 'obShifted'], true]}
+          style={{ circleRadius: 3, circleColor: P.neg, circleStrokeColor: P.raised, circleStrokeWidth: 2, circleTranslate: OB_NUDGE }}
         />
       </Mapbox.ShapeSource>
       <Mapbox.ShapeSource id="prevShotsSegments" shape={segmentFeatures}>
@@ -178,7 +216,6 @@ export function BreadcrumbLayers({
           club={clubs?.[i] ?? null}
           ob={f.properties?.ob === true}
           shifted={f.properties?.obShifted === true}
-          onPress={onSelect ? () => onSelect(i) : undefined}
         />
       ))}
     </>
@@ -192,9 +229,9 @@ export function BreadcrumbLayers({
 // A past-round plate names the club past a faint divider (#737): "1 | Dr".
 // @oga/core's plate-fan boxes mirror these positions; change both together. MarkerView (not a GL symbol) because the
 // numeral is Fraunces, which the satellite style's glyph server doesn't have.
-// An OB shot keeps its brick dot and plate (#839) and the -20 nudge when a re-hit sits
-// on it. The 44 dp box is the tap target when tappable; otherwise the marker
-// passes touches through to the map.
+// An OB shot keeps its brick plate (#839) and the -20 nudge when a re-hit sits
+// on it. The dot itself is the CircleLayer above; this view is the leader and
+// plate only and passes touches through to the map.
 function PaperCrumb({
   id,
   coordinate,
@@ -203,7 +240,6 @@ function PaperCrumb({
   shifted,
   plate = 'ur',
   club,
-  onPress,
 }: {
   id: string
   coordinate: [number, number]
@@ -212,7 +248,6 @@ function PaperCrumb({
   ob: boolean
   shifted: boolean
   plate?: PlateSide
-  onPress?: () => void
 }) {
   const left = plate === 'ul' || plate === 'dl'
   const down = plate === 'dr' || plate === 'dl'
@@ -224,14 +259,9 @@ function PaperCrumb({
       allowOverlap
       // Off, a crumb near the live round's GPS puck is hidden.
       allowOverlapWithPuck
-      pointerEvents={onPress ? 'auto' : 'none'}
+      pointerEvents="none"
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Shot ${n}`}
-        disabled={!onPress}
-        onPress={onPress}
-        pressRetentionOffset={MARKER_PRESS_RETENTION}
+      <View
         style={{
           width: 44,
           height: 44,
@@ -241,19 +271,6 @@ function PaperCrumb({
         }}
       >
         <View style={{ width: 44, height: 44 }}>
-          <View
-            style={{
-              position: 'absolute',
-              left: 17,
-              top: 17,
-              width: 10,
-              height: 10,
-              borderRadius: 5,
-              backgroundColor: ob ? P.neg : P.ink,
-              borderWidth: 2,
-              borderColor: P.raised,
-            }}
-          />
           <View
             style={{
               position: 'absolute',
@@ -309,7 +326,7 @@ function PaperCrumb({
             )}
           </View>
         </View>
-      </Pressable>
+      </View>
     </Mapbox.MarkerView>
   )
 }

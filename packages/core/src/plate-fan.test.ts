@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fanPlates, plateBox, plateWidth, type ScreenPt } from './plate-fan'
+import { fanPlates, nearestCrumb, plateBox, plateWidth, type ScreenPt } from './plate-fan'
 
 const overlap = (a: number[], b: number[]) => a[0]! < b[2]! && a[2]! > b[0]! && a[1]! < b[3]! && a[3]! > b[1]!
 
@@ -94,5 +94,24 @@ describe('plateWidth', () => {
     // 19 + 9 + 7 * 2 and 19 + 9 + 7 * 6.
     expect(plateWidth(1, 'Dr')).toBe(42)
     expect(plateWidth(3, 'Putter')).toBe(70)
+  })
+})
+
+describe('nearestCrumb (#1755)', () => {
+  // ~1 yd of latitude.
+  const YD = 0.9144 / 111_320
+  const at = (yds: number) => ({ lat: 35 + yds * YD, lng: -97 })
+
+  it('picks the crumb nearest the tap when the hitbox catches more than one', () => {
+    // Shot 4's dot 3 yd past the tap, shot 3's 1 yd short of it.
+    expect(nearestCrumb(at(0), [{ i: 2, at: at(3) }, { i: 1, at: at(-1) }])).toBe(1)
+  })
+
+  it('reads a crumb caught twice (its dot and its OB ring) as one', () => {
+    expect(nearestCrumb(at(0), [{ i: 0, at: at(2) }, { i: 0, at: at(2) }, { i: 3, at: at(5) }])).toBe(0)
+  })
+
+  it('is null when nothing was hit', () => {
+    expect(nearestCrumb(at(0), [])).toBeNull()
   })
 })

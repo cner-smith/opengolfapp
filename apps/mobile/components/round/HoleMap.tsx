@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { haptic } from '../../lib/haptics'
 import { View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
@@ -32,6 +32,7 @@ import { useHoleCamera } from './hooks/useHoleCamera'
 import { useCameraMoves } from './hooks/useCameraMoves'
 import { MapTagsContext, useMapTags, type WayfinderFeed } from './hooks/useWayfinder'
 import { TeeBadge } from './HoleMapOverlays'
+import { BELOW } from './green/GreenMapLayers'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
 
 ensureMapboxInitialized()
@@ -639,6 +640,7 @@ export function HoleMap({
               clubs={pastCrumbs.crumbs.map((c) => c.club)}
               segment={pastSegmentLine}
               onSelect={pastCrumbs.onSelect}
+              belowLayerID={effectivePin ? BELOW : undefined}
             />
           ) : (
             <BreadcrumbLayers
@@ -651,6 +653,7 @@ export function HoleMap({
               obs={previousShotObs}
               numbers={(previousShots ?? []).map((_, i) => i + 1)}
               plates={livePlates}
+              belowLayerID={effectivePin ? BELOW : undefined}
             />
           )}
 
@@ -803,6 +806,7 @@ export function HoleMap({
               the @rnmapbox drag gesture is lost on remount. draggable stays
               gated to PLACE_BALL so the ball can't be dragged mid-aim. */}
           {ball && !hideBall && (
+            <OwnLayer on={pastCrumbs != null} key={`ball-${ballKey}-${pastCrumbs?.selectedN ?? ''}`}>
             <Mapbox.PointAnnotation
               // The selected crumb's numeral is in the same bitmap trap as the flag's
               // (refresh() didn't repaint it), so remount when it changes, as ballKey does.
@@ -847,6 +851,7 @@ export function HoleMap({
               </View>
               )}
             </Mapbox.PointAnnotation>
+            </OwnLayer>
           )}
           {obCallout && lastShot && lastShotArrow == null && (
             <ObCallout at={lastShot} onPress={obCallout.onPress} busy={obCallout.busy} onWidth={setObPillWidth} />
@@ -882,3 +887,11 @@ export function HoleMap({
   )
 }
 
+// The past round's selected shot gets its own annotation layer (#1755). In the
+// default one it ties with the flag (rnmapbox gives every annotation
+// symbol-sort-key 10) and drew under it. A manager's layer goes on top of the
+// style when it is made, so the caller keys it to the selection: remade, as the
+// annotation already was, each time a shot is picked.
+function OwnLayer({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <Mapbox.PointAnnotationManager>{children}</Mapbox.PointAnnotationManager> : <>{children}</>
+}

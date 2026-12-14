@@ -3,6 +3,9 @@
 // green the dots crowd, so each plate takes the side that covers least.
 // Screen space (px/dp), y down. Both apps draw the plate at these boxes.
 
+import type { GeoPoint } from './shot-dispersion-geo'
+import { haversineYards } from './units'
+
 export type PlateSide = 'ur' | 'dr' | 'ul' | 'dl'
 export type ScreenPt = [number, number]
 type Box = [number, number, number, number]
@@ -60,4 +63,15 @@ export function fanPlates(dots: ScreenPt[], others: ScreenPt[], selected?: Scree
     placed.push(plateBox(d, side, w))
     return side
   })
+}
+
+/** The crumb a map tap meant (#1755): the tap's hitbox can catch two crowded
+ *  dots near the green (and a dot's OB ring as well), so take the nearest. */
+export function nearestCrumb(tap: GeoPoint, hits: { i: number; at: GeoPoint }[]): number | null {
+  let best: { i: number; d: number } | null = null
+  for (const h of hits) {
+    const d = haversineYards(tap.lat, tap.lng, h.at.lat, h.at.lng)
+    if (!best || d < best.d) best = { i: h.i, d }
+  }
+  return best?.i ?? null
 }
