@@ -130,6 +130,22 @@ body {
   outline-offset: 2px;
   border-radius: 2px;
 }
+/* A round in a list (Dashboard, Rounds): a tint and a 2px score nudge on hover. */
+.round-row {
+  border-radius: 3px;
+  transition: background-color 150ms ease-out;
+}
+.round-row:hover {
+  background: rgba(251, 248, 241, 0.9);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .round-row .round-row-score {
+    transition: transform 150ms ease-out;
+  }
+  .round-row:hover .round-row-score {
+    transform: translateX(2px);
+  }
+}
 .paper-tile {
   background: #fbf8f1;
   border: 1px solid #1c211c;

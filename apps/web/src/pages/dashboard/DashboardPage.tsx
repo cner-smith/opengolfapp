@@ -1,10 +1,11 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, formatHandicapIndex, formatPlayedDate, formatSG, homeSummary, parseLocalDate, partialRoundLabel } from '@oga/core'
+import { barScale, formatHandicapIndex, formatSG, homeSummary, parseLocalDate } from '@oga/core'
 import { useRecentSG } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
 import { PencilUnderline } from '../../components/layout/MobileTabBar'
+import { RoundRow } from '../../components/rounds/RoundRow'
 import { ResumeRoundBanner, useActiveRound } from './ResumeRound'
 import './dashboard.css'
 
@@ -145,28 +146,8 @@ export function DashboardPage() {
               />
               <ul style={{ marginTop: -6 }}>
                 {recent.map((r, idx) => (
-                  <li key={r.id} style={{ borderTop: idx === 0 ? 'none' : '1px solid #D9D2BF' }}>
-                    <Link
-                      to={`/rounds/${r.id}`}
-                      className="dash-row flex items-center justify-between"
-                      style={{ padding: '12px 10px', margin: '0 -10px', borderRadius: 3, gap: 12 }}
-                    >
-                      <div className="min-w-0">
-                        <div className="font-serif text-caddie-ink truncate" style={{ fontSize: 16, fontWeight: 500 }}>
-                          {r.courses?.name ?? 'Round'}
-                        </div>
-                        <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 2 }}>
-                          {formatPlayedDate(r.played_at)}
-                          {partialRoundLabel(r.hole_scores, r.hole_count)}
-                        </div>
-                      </div>
-                      <div className="dash-row-score flex items-baseline shrink-0" style={{ gap: 12 }}>
-                        <span className="font-serif tabular text-caddie-ink" style={{ fontSize: 22, fontStyle: 'italic', fontWeight: 500 }}>
-                          {r.total_score || '—'}
-                        </span>
-                        <SGValue value={r.sg_total} />
-                      </div>
-                    </Link>
+                  <li key={r.id} className="flex" style={{ borderTop: idx === 0 ? 'none' : '1px solid #D9D2BF' }}>
+                    <RoundRow round={r} />
                   </li>
                 ))}
               </ul>
@@ -331,24 +312,6 @@ function SGBar({ label, value, max, d }: { label: string; value: number | null; 
         {value == null ? '—' : formatSG(value)}
       </div>
     </div>
-  )
-}
-
-function SGValue({ value }: { value: number | null }) {
-  if (value === null)
-    return (
-      <span className="text-caddie-ink-mute font-serif" style={{ fontSize: 15, width: 46, textAlign: 'right' }}>
-        —
-      </span>
-    )
-  const color = value > 0 ? POS : value < 0 ? NEG : '#5C6356'
-  return (
-    <span
-      className="font-serif tabular"
-      style={{ color, fontSize: 15, fontStyle: 'italic', fontWeight: 500, width: 46, textAlign: 'right' }}
-    >
-      {formatSG(value)}
-    </span>
   )
 }
 

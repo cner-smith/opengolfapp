@@ -1,16 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatHandicapIndex, formatPlayedDate, formatSG, isPartialRound, parseLocalDate, partialRoundLabel } from '@oga/core'
+import { formatHandicapIndex, isPartialRound, parseLocalDate } from '@oga/core'
 import { useDeleteRound, useRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { toUserMessage } from '../../lib/errors'
+import { RoundRow } from '../../components/rounds/RoundRow'
 import './rounds.css'
-
-// Tee names are stored as typed ("black", "Blue"); read them in sentence case.
-function teeLabel(tee: string): string {
-  return `${tee.charAt(0).toUpperCase()}${tee.slice(1)} tees`
-}
 
 export function RoundsPage() {
   // The whole history, as the app's list does (an import can bring years of rounds).
@@ -129,43 +125,7 @@ export function RoundsPage() {
                 className="flex items-center"
                 style={{ borderBottom: '1px solid #D9D2BF', gap: 6, ['--i' as string]: Math.min(i, 8) }}
               >
-                <Link
-                  to={`/rounds/${r.id}`}
-                  className="flex min-w-0 flex-1 items-center justify-between transition-colors duration-100 hover:bg-caddie-surface"
-                  style={{ padding: '14px 4px', gap: 12 }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="font-serif text-caddie-ink"
-                      style={{ fontSize: 19, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.25 }}
-                    >
-                      {name}
-                    </div>
-                    <div className="text-caddie-ink-dim truncate" style={{ fontSize: 13, marginTop: 3 }}>
-                      {formatPlayedDate(r.played_at)}
-                      {r.tee_color ? ` · ${teeLabel(r.tee_color)}` : ''}
-                      {partialRoundLabel(r.hole_scores, r.hole_count)}
-                    </div>
-                  </div>
-                  <div className="flex items-baseline" style={{ gap: 14 }}>
-                    <span
-                      className="font-serif tabular text-caddie-ink"
-                      style={{ fontSize: 24, fontWeight: 500, lineHeight: 1 }}
-                    >
-                      {r.total_score ? r.total_score : '—'}
-                    </span>
-                    <span
-                      className="font-serif tabular text-right"
-                      style={{
-                        fontSize: 14,
-                        minWidth: 44,
-                        color: r.sg_total == null ? '#5C6356' : r.sg_total >= 0 ? '#1F3D2C' : '#A33A2A',
-                      }}
-                    >
-                      {r.sg_total == null ? '—' : formatSG(r.sg_total)}
-                    </span>
-                  </div>
-                </Link>
+                <RoundRow round={r} />
                 {/* Desktop only, shown on row hover/focus; on a phone it
                     lives on the round's own page, as in the app. */}
                 <button
