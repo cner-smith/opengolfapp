@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
-import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound } from '@oga/core'
+import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick } from '@oga/core'
+import Animated, {
+  cancelAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { deleteRound, getProfile, getRecentRounds } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -38,9 +46,10 @@ import { LearnPreview } from '../../components/home/LearnPreview'
 import { IntroTour } from '../../components/onboarding/IntroTour'
 import { introTourSeen, markIntroTourSeen } from '../../lib/introTour'
 import { TYPE } from '../../lib/typography'
-import { PaperTile, SectionHead, StatTile } from '../../components/paper/Section'
+import { PaperTile, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { PaperSurface } from '../../components/paper/Paper'
+import { PencilDraw } from '../../components/paper/PencilDraw'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 
@@ -322,14 +331,7 @@ export default function Home() {
           </View>
         )}
 
-        {pending > 0 && (
-          <View style={{ marginBottom: 18 }}>
-            <SectionHead title="Sync queue" style={{ marginBottom: 4 }} />
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.warn, fontSize: 13 }]}>
-              {pending} shot{pending === 1 ? '' : 's'} waiting to sync.
-            </Text>
-          </View>
-        )}
+        <SyncLine pending={pending} />
 
         <Entrance index={3}>
         {roundsLoading ? (
@@ -427,5 +429,65 @@ export default function Home() {
         onCancel={() => setPendingDelete(null)}
       />
     </PaperSurface>
+  )
+}
+
+const TICK = pencilTick(5)
+
+// One status line under the tiles while shots wait to sync (#1632). When the
+// queue empties it says so with a pencil tick, holds 1.5 s, fades and folds
+// away. Reduce Motion: the same words, no drawing and no fold.
+function SyncLine({ pending }: { pending: number }) {
+  const reduce = useReducedMotion()
+  const last = useRef(pending)
+  const [synced, setSynced] = useState(false)
+  const [shown, setShown] = useState(pending > 0)
+  const opacity = useSharedValue(1)
+  const height = useSharedValue(-1)
+  const measured = useSharedValue(0)
+  useEffect(() => {
+    const was = last.current
+    last.current = pending
+    if (pending > 0) {
+      cancelAnimation(opacity)
+      cancelAnimation(height)
+      opacity.value = 1
+      height.value = -1
+      setSynced(false)
+      setShown(true)
+      return
+    }
+    if (was === 0) return
+    setSynced(true)
+    const hold = setTimeout(() => {
+      if (reduce) return setShown(false)
+      opacity.value = withTiming(0, { duration: 250 }, (done) => {
+        if (!done) return
+        height.value = measured.value
+        height.value = withTiming(0, { duration: 200 }, (folded) => {
+          if (folded) runOnJS(setShown)(false)
+        })
+      })
+    }, 300 + 1500)
+    return () => clearTimeout(hold)
+  }, [pending, reduce, opacity, height, measured])
+  const style = useAnimatedStyle(() =>
+    height.value < 0 ? { opacity: opacity.value } : { opacity: opacity.value, height: height.value, overflow: 'hidden' },
+  )
+  if (!shown) return null
+  return (
+    <Animated.View style={style}>
+      <View
+        onLayout={(e) => {
+          measured.value = e.nativeEvent.layout.height
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 18 }}
+      >
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: synced ? P.inkDim : P.warn, fontSize: 13 }]}>
+          {synced ? 'All shots synced' : `${pending} shot${pending === 1 ? '' : 's'} waiting to sync`}
+        </Text>
+        {synced && <PencilDraw marks={TICK} width={16} height={16} viewBox="-8 -8 16 16" duration={300} />}
+      </View>
+    </Animated.View>
   )
 }
