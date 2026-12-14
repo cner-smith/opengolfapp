@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useReducedMotion } from 'react-native-reanimated'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native'
 import { Link } from 'expo-router'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
@@ -16,6 +17,7 @@ import {
 import type { StoredFocusArea, StoredSession } from '@oga/core'
 import { AppBar } from '../../components/ui/AppBar'
 import { haptic } from '../../lib/haptics'
+import { useOnChange } from '../../hooks/useOnChange'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { CATEGORY_LABEL } from '../../components/practice/drillDisplay'
@@ -124,6 +126,20 @@ export default function Practice() {
   const completed = new Set(plan?.completed_drill_ids ?? [])
   const week = weekProgress(sessions, completed)
 
+  // Ticking the week's last drill brings the note for next week into view.
+  const reduce = useReducedMotion()
+  const scroll = useRef<ScrollView>(null)
+  const noteY = useRef(0)
+  // A plan that loads finished stays put: only a tick here moves the page.
+  const ticked = useRef(false)
+  const onToggle = (blockId: string) => {
+    ticked.current = true
+    toggleCompletion(blockId)
+  }
+  useOnChange(week.weekDone, (done) => {
+    if (done && ticked.current) scroll.current?.scrollTo({ y: Math.max(0, noteY.current - 120), animated: !reduce })
+  })
+
   // No-regenerate-within-window: only offer Generate once the plan's date passed,
   // or (#1056) right after the 2nd/3rd round when the plan hasn't seen them.
   const isExpired = !!plan?.valid_until && plan.valid_until < todayLocalDate()
@@ -177,7 +193,7 @@ export default function Practice() {
           </Link>
         }
       />
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 48 }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: 18, paddingBottom: 48 }}>
         {loading ? (
           <View style={{ paddingTop: 48, alignItems: 'center' }}>
             <ActivityIndicator color={ACCENT} />
@@ -235,7 +251,7 @@ export default function Practice() {
                   session={session}
                   drillsById={drillsById}
                   completed={completed}
-                  onToggle={toggleCompletion}
+                  onToggle={onToggle}
                 />
               ))
             )}
@@ -255,6 +271,7 @@ export default function Practice() {
               {focusAreas.length > 0 ? <FocusAreas areas={focusAreas} /> : null}
             </Entrance>
 
+            <View onLayout={(e) => (noteY.current = e.nativeEvent.layout.y)}>
             <Entrance index={3}>
             {plan.id ? (
               <FeedbackSection key={plan.id} initial={plan.feedback ?? ''} onSave={submitFeedback} aiReadsNote={mayUseAi} />
@@ -266,6 +283,7 @@ export default function Practice() {
               </PressableTouch>
             </Link>
             </Entrance>
+            </View>
           </>
         )}
       </ScrollView>

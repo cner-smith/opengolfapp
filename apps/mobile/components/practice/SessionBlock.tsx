@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View, type TextLayoutLine } from 'react-native'
 import Animated, {
   Easing,
@@ -12,11 +12,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
-import type { BlockType, StoredBlock, StoredSession } from '@oga/core'
+import { pencilUnderline, type BlockType, type StoredBlock, type StoredSession } from '@oga/core'
 import { PressableTouch } from '../ui/PressableTouch'
 import { BLOCK_TYPE_LABEL, FACILITY_LABEL, MODE_COLOR, renderInstructions } from './drillDisplay'
 import { OpenMark, Reveal } from './OpenMark'
 import { haptic } from '../../lib/haptics'
+import { useOnChange } from '../../hooks/useOnChange'
+import { PencilDraw } from '../paper/PencilDraw'
 import { TYPE } from '../../lib/typography'
 import { PaperTile } from '../paper/Section'
 import { FONT_CAP, P } from '../paper/tokens'
@@ -80,15 +82,34 @@ export function SessionBlock({
   const blocks = [...(session.blocks ?? [])].sort((a, b) => a.order - b.order)
   const doneCount = blocks.filter((b) => completed.has(b.id)).length
   const allDone = blocks.length > 0 && doneCount === blocks.length
+  // Finished here and now (not loaded finished): the stamp lands, the title is
+  // underlined by hand, and the phone says so.
+  // Set in render, not an effect, so a stamp never shows settled for a frame first.
+  const [wasDone, setWasDone] = useState(allDone)
+  const [fresh, setFresh] = useState(false)
+  if (wasDone !== allDone) {
+    setWasDone(allDone)
+    setFresh(allDone)
+  }
+  useEffect(() => {
+    if (fresh) haptic('success')
+  }, [fresh])
   return (
     <PaperTile style={{ marginBottom: 22 }} innerStyle={{ paddingHorizontal: 14, paddingTop: 16, paddingBottom: 4, borderColor: allDone ? ACCENT : P.ink }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: INK, fontSize: 20, lineHeight: 25, flex: 1 }]}>
-          {session.title}
-        </Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[allDone ? TYPE.bodyBold : TYPE.body, { color: allDone ? ACCENT : INK_DIM, fontSize: 13 }]}>
-          {allDone ? 'Done' : doneCount > 0 ? `${doneCount} of ${blocks.length} done` : `${session.total_minutes} min`}
-        </Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: INK, fontSize: 20, lineHeight: 25 }]}>
+            {session.title}
+          </Text>
+          {allDone ? <TitleUnderline play={fresh} /> : null}
+        </View>
+        {allDone ? (
+          <DoneStamp minutes={session.total_minutes} fresh={fresh} />
+        ) : (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, marginTop: 4 }]}>
+            {doneCount > 0 ? `${doneCount} of ${blocks.length} done` : `${session.total_minutes} min`}
+          </Text>
+        )}
       </View>
       <View style={{ marginBottom: 12 }}>
         <ModeBar parts={blocks} />
@@ -106,24 +127,46 @@ export function SessionBlock({
   )
 }
 
+// A letterpress rubber stamp, 'Done · 70 min', pressed on at a slight angle.
+// Fresh, it lands from 1.18× (220 ms, a small back-out) and settles with a
+// touch of ink bleed; Reduce Motion, it fades in at its final pose (120 ms).
+// Loaded done, it is simply there.
+function DoneStamp({ minutes, fresh }: { minutes: number; fresh: boolean }) {
+  const reduce = useReducedMotion()
+  const land = useSharedValue(fresh ? 0 : 1)
+  // The stamp mounts as the session finishes, so `fresh` at mount says it all.
+  useEffect(() => {
+    if (!fresh) return
+    land.value = withTiming(1, reduce ? { duration: 120 } : { duration: 220, easing: Easing.out(Easing.back(1.4)) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(land.value, 1) * 0.92,
+    transform: [{ rotate: '-4deg' }, { scale: reduce ? 1 : 1.18 - 0.18 * land.value }],
+  }))
+  return (
+    <Animated.View
+      accessible
+      accessibilityLabel={`Done, ${minutes} minutes`}
+      style={[{ borderWidth: 1.5, borderColor: ACCENT, borderRadius: 2, paddingHorizontal: 7, paddingVertical: 2, marginTop: 2 }, style]}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: ACCENT, fontSize: 15, lineHeight: 19 }]}>
+        Done · {minutes} min
+      </Text>
+    </Animated.View>
+  )
+}
+
+const UNDERLINE = [{ m: pencilUnderline(), at: 0 }]
+
+// The session title, underlined by hand once it is done (drawn in when fresh).
+function TitleUnderline({ play }: { play: boolean }) {
+  return <PencilDraw marks={UNDERLINE} width={56} height={13} viewBox="-17 -4 34 8" play={play} delay={120} duration={260} style={{ marginTop: 2 }} />
+}
+
 const AnimatedPath = Animated.createAnimatedComponent(Path)
 const CHECK = 'M2.5 6.2 5 8.7 9.5 3.5'
 const CHECK_LEN = 12
-
-// Runs `onChange` when `value` changes after mount, never for the first value:
-// a row that loads already ticked shows its tick, it doesn't draw it.
-function useOnChange<T>(value: T, onChange: (value: T) => void) {
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
-    onChange(value)
-    // onChange is a fresh closure each render; only the value drives it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
-}
 
 // The tick: the box pops past full size and settles, with a light haptic, and
 // the check draws itself in as web's prac-check does (260 ms after 80 ms).

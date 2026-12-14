@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { Text, View } from 'react-native'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
-import { pastWeekLine, type WeekProgress } from '@oga/core'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { pastWeekLine, weekDoneLine, type WeekProgress } from '@oga/core'
+import { useOnChange } from '../../hooks/useOnChange'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
 
@@ -10,14 +11,25 @@ import { FONT_CAP, P } from '../paper/tokens'
 // last day reads in the past tense, its bar stepped back.
 export function WeekBar({ week, past }: { week: WeekProgress; past: boolean }) {
   const { sessions, totalMin, doneMin, doneSessions } = week
+  const done = week.weekDone && !past
+  const finish = useFinish(done)
   if (sessions.length === 0) return null
   return (
     <View
       style={{ marginBottom: 24 }}
       accessible
-      accessibilityLabel={past ? pastWeekLine(week) : `${doneSessions} of ${sessions.length} sessions done, ${doneMin} of ${totalMin} minutes`}
+      accessibilityLabel={
+        past ? pastWeekLine(week) : done ? weekDoneLine(week) : `${doneSessions} of ${sessions.length} sessions done, ${doneMin} of ${totalMin} minutes`
+      }
     >
-      {past ? (
+      {done ? (
+        <Animated.Text
+          maxFontSizeMultiplier={FONT_CAP}
+          style={[TYPE.serif, { color: P.ink, fontSize: 17, lineHeight: 23, marginBottom: 10 }, finish.line]}
+        >
+          {weekDoneLine(week)}
+        </Animated.Text>
+      ) : past ? (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, marginBottom: 8 }]}>
           {pastWeekLine(week)}
         </Text>
@@ -38,9 +50,36 @@ export function WeekBar({ week, past }: { week: WeekProgress; past: boolean }) {
             <FillBar pct={r.total ? r.done / r.total : 0} />
           </View>
         ))}
+        {/* The week done: a cream highlight wipes along the bar's top edge. */}
+        {done ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[{ position: 'absolute', left: 1, right: 1, top: 1, height: 1, backgroundColor: P.chrome, transformOrigin: 'left' }, finish.wipe]}
+          />
+        ) : null}
       </View>
     </View>
   )
+}
+
+// The week's finish, played when the last session is ticked here (not when a
+// finished week loads): the line fades in (180 ms) and the highlight wipes
+// left to right (400 ms, ease-out). Reduce Motion: both are simply there.
+function useFinish(done: boolean) {
+  const reduce = useReducedMotion()
+  const line = useSharedValue(1)
+  const wipe = useSharedValue(1)
+  useOnChange(done, (on) => {
+    if (!on || reduce) return
+    line.value = 0
+    wipe.value = 0
+    line.value = withTiming(1, { duration: 180 })
+    wipe.value = withTiming(1, { duration: 400, easing: Easing.out(Easing.cubic) })
+  })
+  return {
+    line: useAnimatedStyle(() => ({ opacity: line.value })),
+    wipe: useAnimatedStyle(() => ({ transform: [{ scaleX: wipe.value }] })),
+  }
 }
 
 function FillBar({ pct }: { pct: number }) {
