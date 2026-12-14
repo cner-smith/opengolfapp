@@ -106,6 +106,18 @@ export function PatternsPanel() {
   const filtersButton = useRef<HTMLButtonElement | null>(null)
   const colourButton = useRef<HTMLButtonElement | null>(null)
   const ids = { label: useId(), desc: useId(), panel: useId(), tab: useId() }
+  // A view rocker's change crossfades the chart in 160 ms (#1725); nothing
+  // under reduced motion, and not on the first draw.
+  const chartBox = useRef<HTMLDivElement | null>(null)
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    chartBox.current?.animate?.([{ opacity: 0.25 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })
+  }, [view, scope, colourBy])
 
   const ladder = useClubLadder()
   const { data, isLoading, clubShots } = useShotPatterns({
@@ -337,7 +349,7 @@ export function PatternsPanel() {
   const lieChips = (
     <div role="group" aria-label="Lie" className="flex flex-wrap" style={{ gap: 6 }}>
       {(['', ...LIE_TYPES] as const).map((v) => (
-        <button key={v || 'any'} type="button" aria-pressed={lieType === v} onClick={() => setLieType(v)} className={`pat-tap ${FOCUS_RING}`} style={chipStyle(lieType === v)}>
+        <button key={v || 'any'} type="button" aria-pressed={lieType === v} onClick={() => setLieType(v)} className="key key-sm">
           {v === '' ? 'Any' : cap(v.replace(/_/g, ' '))}
         </button>
       ))}
@@ -353,8 +365,8 @@ export function PatternsPanel() {
           setLieSlopeForward(undefined)
           setLieSlopeSide(undefined)
         }}
-        className={`pat-tap ${FOCUS_RING}`}
-        style={{ ...chipStyle(anySlope), justifySelf: 'start' }}
+        className="key key-sm"
+        style={{ justifySelf: 'start' }}
       >
         Any slope
       </button>
@@ -389,15 +401,15 @@ export function PatternsPanel() {
       {ladderRow}
 
       {/* Tabs left; desktop: lie and slope right; phone: one Filters key. */}
-      <div className="flex items-end flex-wrap" style={{ gap: 18, marginTop: 16, borderBottom: '1px solid #D9D2BF' }}>
+      <div className="flex items-center flex-wrap" style={{ gap: '10px 18px', marginTop: 16 }}>
         <ViewTabs value={view} onChange={setView} tabId={ids.tab} panelId={ids.panel} />
         <div className="flex-1" />
-        <div className="hidden lg:flex items-center" style={{ gap: 12, paddingBottom: 6, flexWrap: 'wrap' }}>
+        <div className="hidden lg:flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
           <span className="text-caddie-ink-dim" style={{ fontSize: 13 }} aria-hidden>Lie</span>
           {lieChips}
           <SlopePopover summary={slopes.map(cap).join(', ') || 'Any'}>{slopeGrid}</SlopePopover>
         </div>
-        <div className="lg:hidden flex items-center" style={{ gap: 8, paddingBottom: 6, minWidth: 0 }}>
+        <div className="lg:hidden flex items-center" style={{ gap: 8, minWidth: 0 }}>
           <button
             ref={filtersButton}
             type="button"
@@ -418,7 +430,7 @@ export function PatternsPanel() {
           <div role="tabpanel" id={ids.panel} aria-labelledby={`${ids.tab}-${view}`} className="bg-caddie-surface" style={{ border: '1px solid #D9D2BF', borderRadius: 4 }}>
             {/* The chart straight under its tabs; what it shows is set in the
                 band under it (#1642). */}
-            <div style={{ padding: '12px 12px 6px' }}>
+            <div ref={chartBox} style={{ padding: '12px 12px 6px' }}>
               <span id={ids.label} className="sr-only">{`${cap(noun)} shots, ${VIEWS.find((v) => v.value === view)!.label.toLowerCase()}`}</span>
               <p id={ids.desc} className="sr-only">{summary}</p>
               {isLoading ? (
@@ -675,11 +687,11 @@ function chartSummary(a: {
   return parts.join(' ')
 }
 
-// Two views of one hero chart, set like a printed tab: the active one inked
-// and underlined, no fill (the accent stays on the club).
+// Two views of one hero chart, as a rocker (#1725): the views on this page
+// are rockers, the filters and toggles keys, the club the one forest fill.
 function ViewTabs({ value, onChange, tabId, panelId }: { value: View; onChange: (v: View) => void; tabId: string; panelId: string }) {
   return (
-    <div role="tablist" aria-label="Chart" className="flex" style={{ gap: 18 }}>
+    <div role="tablist" aria-label="Chart" className="rocker pat-rocker">
       {VIEWS.map((v, j) => {
         const on = v.value === value
         return (
@@ -696,19 +708,6 @@ function ViewTabs({ value, onChange, tabId, panelId }: { value: View; onChange: 
               const k = rovingKey(e, j, VIEWS.length)
               if (k != null) onChange(VIEWS[k]!.value)
             }}
-            className={`pat-tap ${FOCUS_RING}`}
-            style={{
-              background: 'none',
-              border: 'none',
-              borderBottom: on ? '2px solid #1C211C' : '2px solid transparent',
-              marginBottom: -1,
-              padding: '6px 0 8px',
-              fontSize: 14,
-              fontWeight: on ? 600 : 400,
-              color: on ? '#1C211C' : '#5C6356',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
           >
             {v.label}
           </button>
@@ -724,42 +723,7 @@ function ScopeControl({ value, onChange, total }: { value: Scope; onChange: (s: 
     { value: 'all', label: `All ${total}` },
     { value: 'recent', label: `Latest ${RECENT}` },
   ]
-  return (
-    <div role="radiogroup" aria-label="Which shots" className="flex items-center" style={{ gap: 14, paddingBottom: 0 }}>
-      {opts.map((o, j) => {
-        const on = o.value === value
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            tabIndex={on ? 0 : -1}
-            onClick={() => onChange(o.value)}
-            onKeyDown={(e) => {
-              const k = rovingKey(e, j, opts.length)
-              if (k != null) onChange(opts[k]!.value)
-            }}
-            className={`pat-tap ${FOCUS_RING}`}
-            style={{
-              background: 'none',
-              border: 'none',
-              borderBottom: on ? '2px solid #5C6356' : '2px solid transparent',
-              marginBottom: -1,
-              padding: '6px 0 8px',
-              fontSize: 13,
-              fontWeight: on ? 600 : 400,
-              color: on ? '#1C211C' : '#5C6356',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
-  )
+  return <Rocker label="Which shots" options={opts} value={value} onChange={onChange} className="rocker-tight pat-rocker" />
 }
 
 function SlopePopover({ summary, children }: { summary: string; children: React.ReactNode }) {
@@ -801,8 +765,8 @@ function SlopePopover({ summary, children }: { summary: string; children: React.
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
-        className={`pat-tap ${FOCUS_RING}`}
-        style={{ ...chipStyle(summary !== 'Any'), padding: '6px 10px' }}
+        className="key key-sm"
+        style={summary !== 'Any' ? LATCHED : undefined}
       >
         {summary} <span aria-hidden style={{ marginLeft: 4 }}>▾</span>
       </button>
@@ -885,19 +849,4 @@ function SpreadPair({ now, was }: { now: number; was: number }) {
 
 // The phone's Filters key with a filter on, latched like mobile's key.
 const LATCHED: React.CSSProperties = { background: 'var(--key-pressed)', transform: 'translateY(3px)', boxShadow: 'inset 0 0 0 1px var(--key-edge)', fontWeight: 600 }
-
-function chipStyle(active: boolean): React.CSSProperties {
-  return {
-    // Ink, not the accent, for the chosen chip: the accent stays on the club.
-    backgroundColor: active ? '#1C211C' : '#EBE5D6',
-    color: active ? '#F2EEE5' : '#1C211C',
-    border: 'none',
-    borderRadius: 2,
-    padding: '6px 10px',
-    minHeight: 30,
-    fontSize: 13,
-    fontWeight: active ? 500 : 400,
-    cursor: 'pointer',
-  }
-}
 

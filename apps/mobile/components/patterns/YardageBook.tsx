@@ -6,6 +6,7 @@ import { PressableTouch } from '../ui/PressableTouch'
 import { haptic } from '../../lib/haptics'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
+import { Rocker } from '../paper/Paper'
 
 // Shot Patterns drawn like a yardage book: the club row as a gapping chart and
 // the two chart tabs. The charts are in AimPlot.tsx and TeePlot.tsx.
@@ -200,33 +201,24 @@ function GapTip({ notes, open, onToggle }: { notes: { key: string | null; widest
 
 export type ChartView = 'aim' | 'tee'
 
-// Two views of one hero chart, set like printed tabs: the active one inked
-// and underlined, no fill (the accent stays on the club). `trailing` sits at
-// the right of the row (the Filters key).
+// Two views of one hero chart, as a rocker (#1725): the views on this screen
+// are rockers, the filters and toggles keys, the club the one forest fill.
+// `trailing` sits at the right of the row (the Filters key).
 export function ViewToggle({ value, onChange, trailing }: { value: ChartView; onChange: (v: ChartView) => void; trailing?: ReactNode }) {
-  const views: { v: ChartView; label: string }[] = [
-    { v: 'aim', label: 'Around the aim' },
-    { v: 'tee', label: 'From the tee' },
-  ]
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 16, borderBottomWidth: 1, borderColor: P.line }}>
-      {views.map(({ v, label }) => {
-        const on = v === value
-        return (
-          <PressableTouch
-            key={v}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => onChange(v)}
-            style={{ minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, borderColor: on ? P.ink : 'transparent', marginBottom: -1 }}
-          >
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[on ? TYPE.bodyBold : TYPE.body, { fontSize: 14, color: on ? P.ink : P.inkDim }]}>
-              {label}
-            </Text>
-          </PressableTouch>
-        )
-      })}
-      {trailing && <View style={{ marginLeft: 'auto', paddingBottom: 4 }}>{trailing}</View>}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Rocker
+        options={[
+          { value: 'aim' as const, label: 'Around the aim' },
+          { value: 'tee' as const, label: 'From the tee' },
+        ]}
+        value={value}
+        onChange={(v) => v && onChange(v)}
+        height={40}
+        fontSize={14}
+        style={{ flex: 1 }}
+      />
+      {trailing}
     </View>
   )
 }

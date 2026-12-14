@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
-import { PressableTouch } from '../ui/PressableTouch'
 import { haptic } from '../../lib/haptics'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
@@ -52,38 +51,27 @@ function Glyph({ layer }: { layer: Layer }) {
   )
 }
 
+// A toggle is a paper key, latched while on (#1725), the same as the lie
+// filters; "needs five shots" keeps its dashed rim.
 function Toggle({ on, onPress, label, hint, disabled, children }: { on: boolean; onPress: () => void; label: string; hint: string; disabled?: boolean; children: ReactNode }) {
   return (
-    <PressableTouch
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on, disabled }}
+    <Key
+      checkbox
+      latched={on && !disabled}
+      disabled={disabled}
       accessibilityLabel={label}
       accessibilityHint={hint}
-      disabled={disabled}
+      pressHaptic={false}
       onPress={() => {
         haptic(on ? 'toggleOff' : 'toggleOn')
         onPress()
       }}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: 44,
-        paddingHorizontal: 10,
-        borderRadius: 2,
-        borderWidth: 1,
-        borderStyle: disabled ? 'dashed' : 'solid',
-        borderColor: on && !disabled ? P.lineStrong : P.line,
-        backgroundColor: on && !disabled ? ON_FILL : 'transparent',
-      }}
+      faceStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 10, ...(disabled ? { borderStyle: 'dashed' as const } : null) }}
     >
       {children}
-    </PressableTouch>
+    </Key>
   )
 }
-
-// The web toggle's on fill (#EBE5D6).
-const ON_FILL = '#EBE5D6'
 
 const word = (on: boolean, disabled?: boolean) => [TYPE.body, { fontSize: 13, color: disabled ? P.ink35 : on ? P.ink : P.inkDim }]
 
