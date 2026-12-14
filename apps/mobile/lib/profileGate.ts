@@ -13,8 +13,10 @@ export type ProfileGateRead = Awaited<ReturnType<typeof query>>
 
 const inflight = new Map<string, Promise<ProfileGateRead>>()
 
+// Always a fresh read: one left untaken (the splash skipped, sign out before
+// the gate mounted) must not answer a later sign-in with a stale gate.
 export function prefetchProfileGate(userId: string): Promise<ProfileGateRead> {
-  const read = inflight.get(userId) ?? query(userId)
+  const read = query(userId)
   inflight.set(userId, read)
   return read
 }

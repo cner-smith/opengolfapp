@@ -19,6 +19,8 @@ export const P = {
   forest: '#1F3D2C',
   forestEdge: '#0C1A12',
   forestPressed: '#183224',
+  /** Forest lifted for contrast on the ink (3.3:1, large text): the monogram's period. */
+  forestOnInk: '#4F7A5E',
   brass: '#C9A24E',
   brassEdge: '#7A5F24',
   warn: '#A66A1F',

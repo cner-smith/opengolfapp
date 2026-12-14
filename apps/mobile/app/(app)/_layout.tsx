@@ -274,7 +274,7 @@ export default function AppLayout() {
 function Monogram() {
   return (
     <Text accessibilityLabel="OGA" style={{ fontFamily: FONT.serifItalic, fontSize: 96, letterSpacing: -2, color: P.raised }}>
-      oga<Text style={{ color: '#4F7A5E' }}>.</Text>
+      oga<Text style={{ color: P.forestOnInk }}>.</Text>
     </Text>
   )
 }

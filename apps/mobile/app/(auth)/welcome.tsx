@@ -4,6 +4,7 @@ import { useNavigation, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { FONT } from '../../lib/typography'
 import { haptic } from '../../lib/haptics'
+import { P } from '../../components/paper/tokens'
 import { useAuth } from '../../hooks/useAuth'
 import { prefetchProfileGate } from '../../lib/profileGate'
 import Animated, {
@@ -39,9 +40,6 @@ const SUPPORT_MS = 500
 const MIN_HOLD = 1800
 const MAX_HOLD = 3500
 const REDUCED_MOTION_HOLD = 1000
-// The brand's forest lifted for contrast on the ink (3.3:1, large text).
-const FOREST_ON_INK = '#4F7A5E'
-const INK = '#1C211C'
 
 export default function Welcome() {
   const router = useRouter()
@@ -157,14 +155,14 @@ export default function Welcome() {
       >
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline' }, pressStyle]}>
           <Text style={styles.wordmark}>oga</Text>
-          <Animated.Text style={[styles.wordmark, { color: FOREST_ON_INK }, periodStyle]}>.</Animated.Text>
+          <Animated.Text style={[styles.wordmark, { color: P.forestOnInk }, periodStyle]}>.</Animated.Text>
         </Animated.View>
         <View style={{ marginTop: 18, overflow: 'hidden' }} onLayout={(e) => setTaglineW(e.nativeEvent.layout.width)}>
           <Text style={styles.tagline}>Your game, kept like a yardage book.</Text>
           {!reducedMotion && (
             <Animated.View
               pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor: INK }, coverStyle]}
+              style={[StyleSheet.absoluteFill, { backgroundColor: P.ink }, coverStyle]}
             />
           )}
         </View>
@@ -183,7 +181,7 @@ export default function Welcome() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: INK,
+    backgroundColor: P.ink,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
