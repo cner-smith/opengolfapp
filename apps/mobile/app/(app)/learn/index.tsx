@@ -30,7 +30,6 @@ export default function LearnScreen() {
   return (
     <PaperSurface style={{ flex: 1 }}>
       <AppBar
-        eyebrow="Yardage book"
         title="Learn"
         back={
           from === 'home'
@@ -169,9 +168,10 @@ function SectionBlock({
     <View style={{ marginTop: 28 }}>
       <SectionHead
         title={section.title}
+        // A hand-set chapter numeral, as a printed book marks its sections.
         trailing={
-          <Text maxFontSizeMultiplier={FONT_CAP} style={KICKER}>
-            {section.number}
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.inkDim, fontSize: 18 }]}>
+            {LEARN_SECTIONS.findIndex((s) => s.id === section.id) + 1}
           </Text>
         }
       />
