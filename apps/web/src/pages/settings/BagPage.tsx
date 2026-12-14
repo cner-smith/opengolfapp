@@ -4,6 +4,7 @@ import {
   bagGaps,
   clubTypicalDistance,
   distanceUnitAbbr,
+  clubCardMeta,
   formatClubLabel,
   wholeDistance,
   type Club,
@@ -338,7 +339,9 @@ export function BagPage() {
           >
             <span />
             <span>Club</span>
-            <span style={{ textAlign: 'right' }}>Plays</span>
+            <span style={{ textAlign: 'right' }} title="Where two in three of a club's shots finish">
+              Most land
+            </span>
             <span style={{ textAlign: 'right' }}>Typical, {distanceUnitAbbr(unit)}</span>
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -369,7 +372,7 @@ export function BagPage() {
           )}
           <p className="bag-noprint text-caddie-ink-dim" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 10, borderTop: '1px solid #D9D2BF', paddingTop: 10 }}>
             Typical is the middle of your shots once a club has {MIN_SAMPLES_FOR_STATS}; before that, your own estimate in
-            italics. Plays is where two in three of its shots finish. The number on each rule is the gap between the two
+            italics. Most land is where two in three of its shots finish. The number on each rule is the gap between the two
             clubs. Drag ⠿ to set the order of the club wheel; open a club to edit it.
           </p>
         </section>
@@ -481,7 +484,7 @@ export function BagPage() {
   )
 }
 
-// handle | club | plays | typical
+// handle | club | most land | typical
 const CARD_COLS = '18px minmax(0,1fr) auto 64px'
 
 interface SortableClubRowProps {
@@ -522,15 +525,7 @@ const SortableClubRow = memo(function SortableClubRow({
   const sortable = useSortable({ id: club.id })
   const putter = club.club_type === 'putter'
   const estimate = typical?.source === 'estimate'
-  const meta = [
-    formatClubLabel(club, { hasDuplicateType }),
-    club.loft != null && club.club_type !== 'cw' && club.club_type !== 'custom_wedge' && !hasDuplicateType
-      ? `${club.loft}°`
-      : null,
-    typical?.source === 'shots' ? `${shots} shots` : estimate ? 'your estimate' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const meta = clubCardMeta(club, { hasDuplicateType, source: typical?.source ?? null, shots })
 
   return (
     <div

@@ -19,6 +19,7 @@ import {
   bagGaps,
   clubTypicalDistance,
   distanceUnitAbbr,
+  clubCardMeta,
   formatClubLabel,
   MIN_SAMPLES_FOR_STATS,
   wholeDistance,
@@ -320,7 +321,13 @@ export default function BagScreen() {
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>Yardage card</Text>
                 <View style={{ flexDirection: 'row', marginTop: 10, paddingBottom: 5, borderBottomWidth: 1.5, borderColor: P.ink }}>
                   <Text maxFontSizeMultiplier={FONT_CAP} style={[META, { flex: 1, paddingLeft: HANDLE }]}>Club</Text>
-                  <Text maxFontSizeMultiplier={FONT_CAP} style={[META, { width: PLAYS, textAlign: 'right' }]}>Plays</Text>
+                  <Text
+                    maxFontSizeMultiplier={FONT_CAP}
+                    accessibilityHint="Where two in three of a club's shots finish"
+                    style={[META, { width: PLAYS, textAlign: 'right' }]}
+                  >
+                    Most land
+                  </Text>
                   <Text maxFontSizeMultiplier={FONT_CAP} style={[META, { width: TYPICAL, textAlign: 'right' }]}>Typical, {distanceUnitAbbr(unit)}</Text>
                 </View>
               </View>
@@ -349,7 +356,7 @@ export default function BagScreen() {
                 ) : null}
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[META, { lineHeight: 17 }]}>
                   Typical is the middle of your shots once a club has {MIN_SAMPLES_FOR_STATS}; before that, your own estimate in
-                  italics. Plays is where two in three of its shots finish. The number on each rule is the gap between the two
+                  italics. Most land is where two in three of its shots finish. The number on each rule is the gap between the two
                   clubs. Hold ⠿ to set the order of the club wheel; tap a club to edit it.
                 </Text>
               </View>
@@ -621,7 +628,7 @@ interface Reading extends ChartClub {
   shots: number
 }
 
-// The card's columns: drag handle, club, plays, typical.
+// The card's columns: drag handle, club, most land, typical.
 const HANDLE = 26
 const PLAYS = 68
 const TYPICAL = 72
@@ -665,13 +672,7 @@ function ClubRow({
   const estimate = t?.source === 'estimate'
   const plays = reading?.range && club.club_type !== 'putter' ? `${wholeDistance(reading.range.low, unit)}–${wholeDistance(reading.range.high, unit)}` : ''
   const shots = reading?.shots ?? 0
-  const meta = [
-    formatClubLabel(club, { hasDuplicateType }),
-    club.loft != null && club.club_type !== 'cw' && club.club_type !== 'custom_wedge' && !hasDuplicateType ? `${club.loft}°` : null,
-    t?.source === 'shots' ? `${shots} shots` : estimate ? 'your estimate' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const meta = clubCardMeta(club, { hasDuplicateType, source: t?.source ?? null, shots })
   return (
     <View style={[CARD_SIDES, { backgroundColor: isActive ? P.well : P.raised }]}>
       {/* The rule, with the gap set on it (inside the row so a list cell can't clip it). */}

@@ -150,3 +150,28 @@ function headline<T extends BagClub>(
 function listWords(words: string[]): string {
   return words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
 }
+
+// Letters and digits only, to tell whether a label repeats a name.
+const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * The yardage card's line under a club's name (#1628): only what the name
+ * doesn't already say, then its shot count or "your estimate". That is a
+ * custom wedge's loft (or its name), a loft, or, for a type the bag holds
+ * twice, the type in words with its loft. "231 shots", "10.5° · 231 shots",
+ * "7-iron (30°) · your estimate".
+ */
+export function clubCardMeta(
+  c: { club_type: string; name: string; loft: number | null },
+  o: { hasDuplicateType: boolean; source: 'shots' | 'estimate' | null; shots: number },
+): string {
+  const wedge = c.club_type === 'cw' || c.club_type === 'custom_wedge'
+  const loft = c.loft != null && Number.isFinite(c.loft) ? `${c.loft}°` : null
+  let what: string | null
+  if (wedge) what = loft ?? (c.name.trim() || 'wedge')
+  else if (o.hasDuplicateType) what = loft ? `${clubNoun(c.club_type)} (${loft})` : clubNoun(c.club_type)
+  else what = loft
+  if (what && bare(what) === bare(c.name)) what = null
+  const count = o.source === 'shots' ? `${o.shots} shot${o.shots === 1 ? '' : 's'}` : o.source === 'estimate' ? 'your estimate' : null
+  return [what, count].filter(Boolean).join(' · ')
+}
