@@ -306,7 +306,19 @@ export default function ProfileTab() {
 
   return (
     <PaperSurface style={{ flex: 1 }}>
-      <AppBar title="Profile" />
+      <AppBar
+        title="Profile"
+        right={
+          <PressableTouch
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Home"
+            hitSlop={10}
+          >
+            <Text style={[TYPE.body, { color: 'rgba(242,238,229,0.75)', fontSize: 13 }]}>← Back</Text>
+          </PressableTouch>
+        }
+      />
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {/* The one headline number: no tile, just the figure and what it is. */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginBottom: 6 }}>
