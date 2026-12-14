@@ -104,13 +104,13 @@ export default function Welcome() {
         style={styles.screen}
       >
         <Animated.Text style={[styles.wordmark, logoStyle]}>oga.</Animated.Text>
-        <Animated.Text style={[styles.tagline, taglineStyle]}>Track every shot.</Animated.Text>
+        <Animated.Text style={[styles.tagline, taglineStyle]}>Your game, kept like a yardage book.</Animated.Text>
         <Animated.Text style={[styles.support, supportStyle]}>
           {/* iOS drops the Ko-fi mention — App Review 3.1.1 (no donation
               steering). Android keeps it. */}
           {Platform.OS === 'ios'
-            ? 'Free and open source'
-            : 'Free and open source · Ko-fi support appreciated'}
+            ? 'Free and open source.'
+            : 'Free and open source. Ko-fi keeps it that way.'}
         </Animated.Text>
       </Pressable>
     </>
@@ -145,9 +145,10 @@ const styles = StyleSheet.create({
   },
   support: {
     fontFamily: FONT.body,
-    color: 'rgba(242,238,229,0.45)',
-    fontSize: 11,
-    letterSpacing: 1,
+    // 0.6 clears contrast on the ink; sentence case, no tracking: a line,
+    // not a fine-print kicker.
+    color: 'rgba(242,238,229,0.6)',
+    fontSize: 12,
     marginTop: 28,
     textAlign: 'center',
   },
