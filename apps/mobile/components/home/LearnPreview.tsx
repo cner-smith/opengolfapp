@@ -23,7 +23,7 @@ export function LearnPreview() {
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="See all Learn articles"
-            onPress={() => router.push('/(app)/learn')}
+            onPress={() => router.push({ pathname: '/(app)/learn', params: { from: 'home' } })}
             hitSlop={8}
           >
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.forest, fontSize: 13 }]}>
@@ -40,7 +40,7 @@ export function LearnPreview() {
           onSelect={() =>
             router.push({
               pathname: '/(app)/learn/[article]',
-              params: { article: article.id },
+              params: { article: article.id, from: 'home' },
             })
           }
         />
