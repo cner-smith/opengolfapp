@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { pickRoundFocus, roundFocusHeadline, selectNudgeDrills } from './round-nudge'
+import {
+  pickRoundFocus,
+  roundBestWorst,
+  roundFocusHeadline,
+  selectNudgeDrills,
+  strokesInWords,
+} from './round-nudge'
 
 const base = { sg_off_tee: 0, sg_approach: 0, sg_around_green: 0, sg_putting: 0 }
 
@@ -57,5 +63,33 @@ describe('selectNudgeDrills', () => {
   })
   it('returns empty when nothing matches the player facilities', () => {
     expect(selectNudgeDrills([d('a', ['net'])], ['range'])).toEqual([])
+  })
+})
+
+const h = (number: number, score: number, par = 4) => ({ number, score, par })
+
+describe('roundBestWorst', () => {
+  it('picks the best and worst hole by score to par, the first of equals', () => {
+    expect(roundBestWorst([h(1, 5), h(2, 4), h(3, 6), h(4, 3, 3), h(5, 6)])).toEqual({
+      best: { number: 2, toPar: 0 },
+      worst: { number: 3, toPar: 2 },
+    })
+  })
+
+  it('reads par as played: a 4 on a par 5 beats a 3 on a par 3', () => {
+    expect(roundBestWorst([h(1, 3, 3), h(2, 4, 5)])?.best).toEqual({ number: 2, toPar: -1 })
+  })
+
+  it('is null when every hole is the same to par, or none is scored', () => {
+    expect(roundBestWorst([h(1, 5), h(2, 6, 5)])).toBeNull()
+    expect(roundBestWorst([])).toBeNull()
+  })
+})
+
+describe('strokesInWords', () => {
+  it('spells small counts', () => {
+    expect(strokesInWords(1)).toBe('one stroke')
+    expect(strokesInWords(2)).toBe('two strokes')
+    expect(strokesInWords(12)).toBe('12 strokes')
   })
 })

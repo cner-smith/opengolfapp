@@ -72,3 +72,34 @@ export function selectNudgeDrills<T extends { facility: string[] | null }>(
 // Compile-time guard that every NudgeCategory is a real ShotCategory.
 // Errors at build time if the two ever drift apart.
 type _NudgeIsShotCategory = NudgeCategory extends ShotCategory ? true : never
+
+/** One scored hole: its number, the score and the par as played. */
+export interface HoleResult {
+  number: number
+  score: number
+  par: number
+}
+
+// The round's best and worst hole by score to par, for the line under the
+// totals: "Hole 4 was your best (E); hole 6 cost you two strokes." (#1701). The
+// first of equals wins. Null when every hole is the same to par: there is
+// nothing to single out.
+export function roundBestWorst(
+  holes: readonly HoleResult[],
+): { best: { number: number; toPar: number }; worst: { number: number; toPar: number } } | null {
+  let best: HoleResult | undefined
+  let worst: HoleResult | undefined
+  for (const h of holes) {
+    if (!best || h.score - h.par < best.score - best.par) best = h
+    if (!worst || h.score - h.par > worst.score - worst.par) worst = h
+  }
+  if (!best || !worst || worst.score - worst.par <= best.score - best.par) return null
+  return {
+    best: { number: best.number, toPar: best.score - best.par },
+    worst: { number: worst.number, toPar: worst.score - worst.par },
+  }
+}
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+/** "two strokes", "one stroke", "12 strokes". */
+export const strokesInWords = (n: number) => `${WORDS[n] ?? n} stroke${n === 1 ? '' : 's'}`

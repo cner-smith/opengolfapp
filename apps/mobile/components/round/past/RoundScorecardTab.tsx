@@ -8,8 +8,11 @@ import {
   formatSG,
   formatToPar,
   inferHoleStats,
+  roundBestWorst,
   roundFocusHeadline,
   scoredTotals,
+  strokesInWords,
+  type HoleResult,
   type ResolvedHole,
   type RoundFocus,
   type ScoredTotals,
@@ -21,6 +24,7 @@ import { GolfMark, PencilTick } from '../../paper/GolfMark'
 import { Icon } from '../../paper/icons'
 import { FONT_CAP, P } from '../../paper/tokens'
 import { CoachTarget } from '../../help/CoachMarks'
+import { useCountUp } from '../../../hooks/useCountUp'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -78,12 +82,12 @@ export function RoundScorecardTab({
 }) {
   // Edge-to-edge: the system nav bar sits over the end of the scroll.
   const insets = useSafeAreaInsets()
-  const sgRows: { label: string; value: number | null }[] = [
-    { label: 'Off the tee', value: round.sg_off_tee },
-    { label: 'Approach', value: round.sg_approach },
-    { label: 'Around the green', value: round.sg_around_green },
-    { label: 'Putting', value: round.sg_putting },
-  ]
+  const scored: HoleResult[] = []
+  for (const h of holes) {
+    const score = scoresByHoleId.get(h.id)?.score ?? 0
+    if (score > 0) scored.push({ number: h.number, score, par: resolvedHoleByNumber.get(h.number)?.par ?? h.par })
+  }
+  const bestWorst = roundBestWorst(scored)
 
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 40 + insets.bottom }}>
@@ -121,31 +125,21 @@ export function RoundScorecardTab({
         </View>
       </View>
 
-      <View style={{ borderTopWidth: 1, borderColor: P.ink }}>
-        {sgRows.map((row) => (
-          <View
-            key={row.label}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              minHeight: 40,
-              borderBottomWidth: 1,
-              borderColor: P.line,
-            }}
-          >
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 15, color: P.ink }]}>{row.label}</Text>
-            <Text maxFontSizeMultiplier={FONT_CAP}
-              style={[
-                TYPE.kicker,
-                { fontSize: 15, color: row.value == null ? P.ink35 : row.value < 0 ? P.neg : P.ink },
-              ]}
-            >
-              {row.value == null ? '—' : sg(row.value)}
-            </Text>
-          </View>
-        ))}
-      </View>
+      {/* The web's best / worst line, from the same core pick (#1701). */}
+      {bestWorst && (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { fontSize: 17, lineHeight: 25, color: P.ink, marginBottom: 18 }]}>
+          <Text style={TYPE.serif}>Hole {bestWorst.best.number}</Text> was your best ({formatToPar(bestWorst.best.toPar)});{' '}
+          {bestWorst.worst.toPar > 0 ? (
+            <>
+              <Text style={TYPE.serif}>hole {bestWorst.worst.number}</Text> cost you {strokesInWords(bestWorst.worst.toPar)}.
+            </>
+          ) : (
+            'nothing went over par.'
+          )}
+        </Text>
+      )}
+
+      <SGBars round={round} />
       </CoachTarget>
 
       {banner}
@@ -164,6 +158,66 @@ export function RoundScorecardTab({
 
       {children}
     </ScrollView>
+  )
+}
+
+const SG_ROWS = [
+  { key: 'sg_off_tee', label: 'Off the tee' },
+  { key: 'sg_approach', label: 'Approach' },
+  { key: 'sg_around_green', label: 'Around the green' },
+  { key: 'sg_putting', label: 'Putting' },
+] as const
+
+// The four categories as the web's diverging bars (#1701, DESIGN.md "Diverging
+// SG bar"): a 1px track with a centre tick, the bar scaled to the largest
+// value, the figure in Fraunces italic in the bar's colour. The first view of
+// the round this session grows each bar out of the tick as its figure counts
+// up from 0.00, 60 ms down the rows. Reduce Motion: all there, a 150 ms fade.
+function SGBars({ round }: { round: RoundRow }) {
+  const values = SG_ROWS.map((r) => round[r.key])
+  const max = Math.max(1, ...values.map((v) => Math.abs(v ?? 0)))
+  const reduce = useReducedMotion()
+  const fade = useSharedValue(reduce ? 0 : 1)
+  useEffect(() => {
+    if (reduce) fade.value = withTiming(1, { duration: 150 })
+  }, [reduce, fade])
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }))
+  return (
+    <Animated.View style={[{ borderTopWidth: 1, borderColor: P.ink }, fadeStyle]}>
+      {SG_ROWS.map((r, i) => (
+        <SGBarRow key={r.key} label={r.label} value={values[i] ?? null} max={max} delay={i * 60} onceKey={`round-${round.id}-${r.key}`} />
+      ))}
+    </Animated.View>
+  )
+}
+
+const TRACK = 130
+
+function SGBarRow({ label, value, max, delay, onceKey }: { label: string; value: number | null; max: number; delay: number; onceKey: string }) {
+  // The bar is drawn from the counted figure, so it grows with the count and
+  // moves from the old value to the new one when strokes gained is updated.
+  const shown = useCountUp(value, { duration: 420, delay, onceKey })
+  const v = shown ?? 0
+  const w = (Math.min(Math.abs(v) / max, 1) * TRACK) / 2
+  const color = value == null ? P.ink35 : value < 0 ? P.neg : value > 0 ? P.forest : P.ink
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${value == null ? 'no strokes gained' : `${sg(value)} strokes gained`}`}
+      style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10, borderBottomWidth: 1, borderColor: P.line }}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 15, color: P.ink }]}>{label}</Text>
+      <View style={{ width: TRACK, height: 10 }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 4.5, height: 1, backgroundColor: P.line }} />
+        <View style={{ position: 'absolute', left: TRACK / 2, top: -2, bottom: -2, width: 1, backgroundColor: P.lineStrong }} />
+        {value != null && w > 0 && (
+          <View style={{ position: 'absolute', top: 1, bottom: 1, left: v > 0 ? TRACK / 2 : TRACK / 2 - w, width: w, backgroundColor: color }} />
+        )}
+      </View>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { minWidth: 54, textAlign: 'right', fontSize: 17, color, fontVariant: ['tabular-nums'] }]}>
+        {value == null || shown == null ? '—' : sg(shown)}
+      </Text>
+    </View>
   )
 }
 

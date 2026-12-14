@@ -6,9 +6,11 @@ import {
   formatSG,
   formatToPar,
   pickRoundFocus,
+  roundBestWorst,
   roundFocusHeadline,
   scoredTotals,
   selectNudgeDrills,
+  strokesInWords,
   type RoundFocus,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
@@ -35,8 +37,6 @@ const SG_ROWS = [
 const NEG = '#A33A2A'
 const INK35 = 'rgba(28,33,28,.35)'
 const sg = (n: number | null | undefined) => (n == null ? '—' : formatSG(n))
-const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
-const strokes = (n: number) => `${WORDS[n] ?? n} stroke${n === 1 ? '' : 's'}`
 
 // Round totals, flat on the paper as on the phone (#611 §19.7): the score at
 // hero size with to-par beside it and SG on the right, one line on the best
@@ -51,14 +51,8 @@ export function RoundTotals({
   handicap: number | null
 }) {
   const { score, par } = scoredTotals(scored)
-  let best: ScoredHole | undefined
-  let worst: ScoredHole | undefined
-  for (const h of scored) {
-    if (!best || h.score - h.par < best.score - best.par) best = h
-    if (!worst || h.score - h.par > worst.score - worst.par) worst = h
-  }
-  const bestDiff = best ? best.score - best.par : 0
-  const worstDiff = worst ? worst.score - worst.par : 0
+  // The same pick the phone prints (#1701).
+  const bestWorst = roundBestWorst(scored)
   const values = SG_ROWS.map((r) => round[r.key])
   // A measurement, not praise (#1723): the stamp says which rounds it beat.
   const { data: list } = useRounds(500)
@@ -125,12 +119,12 @@ export function RoundTotals({
             </div>
           </div>
         </div>
-        {best && worst && worstDiff > bestDiff && (
+        {bestWorst && (
           <p className="font-serif text-caddie-ink" style={{ fontSize: 18, lineHeight: 1.5, marginTop: 18, maxWidth: 460 }}>
-            <em style={{ fontWeight: 500 }}>Hole {best.number}</em> was your best ({formatToPar(bestDiff)});{' '}
-            {worstDiff > 0 ? (
+            <em style={{ fontWeight: 500 }}>Hole {bestWorst.best.number}</em> was your best ({formatToPar(bestWorst.best.toPar)});{' '}
+            {bestWorst.worst.toPar > 0 ? (
               <>
-                <em style={{ fontWeight: 500 }}>hole {worst.number}</em> cost you {strokes(worstDiff)}.
+                <em style={{ fontWeight: 500 }}>hole {bestWorst.worst.number}</em> cost you {strokesInWords(bestWorst.worst.toPar)}.
               </>
             ) : (
               <>nothing went over par.</>
