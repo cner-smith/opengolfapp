@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { ActivityIndicator, Alert, DeviceEventEmitter, Pressable, StatusBar, Text, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -679,9 +680,16 @@ function RoundScreen() {
             <Icon.back size={24} />
           </Pressable>
           <View style={{ flex: 1, minWidth: 0, paddingLeft: 4, paddingRight: 8 }}>
-            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.serif, { fontSize: 20, lineHeight: 25, color: P.ink }]}>
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              numberOfLines={1}
+              style={[TYPE.serif, view === 'map' ? { fontSize: 18, lineHeight: 23 } : { fontSize: 20, lineHeight: 25 }, { color: P.ink }]}
+            >
               {courseName}
             </Text>
+            {/* PST-08: the Map tab keeps one line; the Scorecard tab and the hole
+                block carry the date and score there. */}
+            <CollapseLines open={view === 'scorecard'}>
             {/* Date on its own line: at 360 dp the text column beside Share and ?
                 is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran. */}
             <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
@@ -700,6 +708,7 @@ function RoundScreen() {
                 )}
               </Text>
             )}
+            </CollapseLines>
           </View>
           {shareModel && (
             <Key
@@ -872,6 +881,23 @@ function RoundScreen() {
       <CoachOverlay steps={coach.steps} onClose={coach.close} />
     </PaperSurface>
     </CoachProvider>
+  )
+}
+
+// Lines that fold away (height 220 ms, out-quad) instead of jumping, so the
+// map below slides up. Reduce Motion: instant.
+function CollapseLines({ open, children }: { open: boolean; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const [h, setH] = useState(0)
+  const p = useSharedValue(open ? 1 : 0)
+  useEffect(() => {
+    p.value = reduce ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
+  }, [open, reduce, p])
+  const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value, opacity: p.value } : { opacity: p.value }))
+  return (
+    <Animated.View style={[{ overflow: 'hidden' }, style]} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!open}>
+      <View onLayout={(e) => setH(e.nativeEvent.layout.height)}>{children}</View>
+    </Animated.View>
   )
 }
 
