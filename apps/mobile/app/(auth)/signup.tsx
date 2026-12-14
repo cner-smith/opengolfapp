@@ -14,7 +14,7 @@ import * as Linking from 'expo-linking'
 import { WebView } from 'react-native-webview'
 import { authErrorWords, isValidUsername, type AuthErrorWords } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, AuthTitle, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
 import { Entrance } from '../../components/ui/Entrance'
 import { WEB_URL } from '../../lib/webLinks'
 import { useShake } from '../../components/ui/useShake'
@@ -58,6 +58,8 @@ export default function Signup() {
   // Turnstile tokens are single-use; remounting the widget (key bump)
   // mints the next one for the next attempt.
   const [captchaNonce, setCaptchaNonce] = useState(0)
+  // The widget page has loaded (a remount for a fresh token starts it again).
+  const [captchaLoaded, setCaptchaLoaded] = useState(false)
   // Refs so the AppState listener and attempt logic never read stale
   // closure state.
   const captchaTokenRef = useRef<string | null>(null)
@@ -72,6 +74,20 @@ export default function Signup() {
 
   const captchaEnabled = Boolean(TURNSTILE_SITE_KEY)
   const canSubmit = !loading && (!captchaEnabled || captchaToken !== null)
+  // ONB-03: the moment the key becomes possible is felt (it rises, Key), and
+  // the first token over an empty form puts the cursor in the name field.
+  const wasReady = useRef(canSubmit)
+  useEffect(() => {
+    if (canSubmit && !wasReady.current) haptic('tick')
+    wasReady.current = canSubmit
+  }, [canSubmit])
+  const focusedOnToken = useRef(false)
+  useEffect(() => {
+    if (submitted || !captchaToken || focusedOnToken.current) return
+    focusedOnToken.current = true
+    if (username === '' && email === '' && password === '') usernameRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the first token only
+  }, [captchaToken])
   const usernameBad = usernameTouched && !isValidUsername(username.trim())
 
   async function tryConfirmSignIn(manual: boolean) {
@@ -345,6 +361,8 @@ export default function Signup() {
         {captchaEnabled && (
           <WebView
             key={captchaNonce}
+            onLoadStart={() => setCaptchaLoaded(false)}
+            onLoadEnd={() => setCaptchaLoaded(true)}
             source={{ uri: `https://oga.golf/captcha.html?siteKey=${encodeURIComponent(TURNSTILE_SITE_KEY ?? '')}` }}
             // about:blank + about:srcdoc required for the Turnstile challenge
             // iframe to load inside iOS WKWebView — without them iOS filters the
@@ -393,6 +411,7 @@ export default function Signup() {
             {loading ? 'Creating…' : 'Create account'}
           </KeyText>
         </Key>
+        {captchaEnabled && !captchaToken && !loading && <CaptchaWait loaded={captchaLoaded} then="create your account" />}
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginTop: 10 }]}>
           No ads. How we handle your data is on the{' '}
           <Text

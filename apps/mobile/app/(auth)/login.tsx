@@ -12,7 +12,7 @@ import {
 import { Link, useLocalSearchParams, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, AuthTitle, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
 import { Entrance } from '../../components/ui/Entrance'
 import { useShake } from '../../components/ui/useShake'
 import { haptic } from '../../lib/haptics'
@@ -55,6 +55,8 @@ export default function Login() {
   // the submit button stays disabled until the screen remounts. Same pattern
   // as signup's check-email screen introduced in #738.
   const [captchaNonce, setCaptchaNonce] = useState(0)
+  // The widget page has loaded (a remount for a fresh token starts it again).
+  const [captchaLoaded, setCaptchaLoaded] = useState(false)
   // 'forgot' asks for the password reset email, 'sent' confirms it (web's
   // LoginPage forgot / sent modes).
   const [mode, setMode] = useState<Mode>('signin')
@@ -77,6 +79,20 @@ export default function Login() {
 
   const captchaEnabled = Boolean(TURNSTILE_SITE_KEY)
   const canSubmit = !loading && (!captchaEnabled || captchaToken !== null) && (mode !== 'forgot' || email.trim() !== '')
+  // ONB-03: the moment the key becomes possible is felt (it rises, Key), and
+  // the first token over empty fields puts the cursor in Email.
+  const wasReady = useRef(canSubmit)
+  useEffect(() => {
+    if (canSubmit && !wasReady.current) haptic('tick')
+    wasReady.current = canSubmit
+  }, [canSubmit])
+  const focusedOnToken = useRef(false)
+  useEffect(() => {
+    if (!captchaToken || focusedOnToken.current) return
+    focusedOnToken.current = true
+    if (mode === 'signin' && email === '' && password === '') emailRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the first token only
+  }, [captchaToken])
 
   function switchTo(next: Mode) {
     setResent(false)
@@ -244,6 +260,8 @@ export default function Login() {
         {captchaEnabled && (
           <WebView
             key={captchaNonce}
+            onLoadStart={() => setCaptchaLoaded(false)}
+            onLoadEnd={() => setCaptchaLoaded(true)}
             source={{ uri: `https://oga.golf/captcha.html?siteKey=${encodeURIComponent(TURNSTILE_SITE_KEY ?? '')}` }}
             // about:blank + about:srcdoc required for the Turnstile challenge
             // iframe to load inside iOS WKWebView — without them iOS filters the
@@ -293,6 +311,9 @@ export default function Login() {
               {mode === 'forgot' ? (loading ? 'Sending…' : 'Send the link') : loading ? 'Signing in…' : 'Sign in'}
             </KeyText>
           </Key>
+        )}
+        {mode !== 'sent' && captchaEnabled && !captchaToken && !loading && (
+          <CaptchaWait loaded={captchaLoaded} then={mode === 'forgot' ? 'send the link' : 'sign in'} />
         )}
         {mode === 'forgot' && (
           <TextLink onPress={() => switchTo('signin')} style={{ marginTop: 18 }}>

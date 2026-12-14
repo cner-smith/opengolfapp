@@ -112,6 +112,16 @@ export function PasswordInput({ ref, marginBottom = 12, invalid = false, ...rest
   )
 }
 
+// Why the primary key is still down (ONB-03): the captcha. 'Checking…' while
+// the widget loads, then the ask.
+export function CaptchaWait({ loaded, then }: { loaded: boolean; then: string }) {
+  return (
+    <Text maxFontSizeMultiplier={FONT_CAP} accessibilityLiveRegion="polite" style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 8 }]}>
+      {loaded ? `Tick the box above, then ${then}.` : 'Checking…'}
+    </Text>
+  )
+}
+
 // An auth error in brick, fading in (160 ms; reduce motion: there at once),
 // announced politely, with the way out as a link when there is one. Key it
 // by the text so a new error fades in again.
