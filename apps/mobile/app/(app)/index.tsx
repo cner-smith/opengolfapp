@@ -24,7 +24,7 @@ import {
 } from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { useActiveRound } from '../../hooks/useActiveRound'
-import { syncPendingShots } from '../../lib/sync'
+import { SYNC_DONE_EVENT, syncPendingShots } from '../../lib/sync'
 import { pendingCount } from '../../lib/db'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
@@ -244,12 +244,31 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (!user) return
-    pendingCount(user.id).then(setPending)
-    syncPendingShots()
-      .then(() => pendingCount(user.id).then(setPending))
-      .catch(() => undefined)
+    if (user) syncPendingShots().catch(() => undefined)
   }, [user?.id])
+
+  // The sync line re-counts on every return to Home and whenever a sync run
+  // ends, so shots logged elsewhere show as waiting and a sync while Home is
+  // open turns the line into "All shots synced" (#1632).
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      const recount = () => {
+        pendingCount(user.id)
+          .then((n) => {
+            if (active) setPending(n)
+          })
+          .catch(() => undefined)
+      }
+      recount()
+      const sub = DeviceEventEmitter.addListener(SYNC_DONE_EVENT, recount)
+      return () => {
+        active = false
+        sub.remove()
+      }
+    }, [user?.id]),
+  )
 
   // The newest 20 whole rounds' summary, shared with the web Dashboard
   // (#1427): ended-early rounds stay out (#911), a missing SG category is not
