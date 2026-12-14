@@ -340,7 +340,7 @@ export default function LiveRoundSession({
   // On the green: putting, or walking to the ball after a missed putt.
   const onGreenLive = finalState.roundState === 'PUTTING' ||
     (!editMode && finalState.roundState === 'PLACE_BALL' && data.lastShotPutt && !data.lastShotHoled)
-  const { ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
+  const { ballToPinYards, puttDistanceFt, hero, heroDistance, handicap } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
     editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: onGreenLive,
   })
@@ -605,6 +605,7 @@ export default function LiveRoundSession({
         heroRollKey={editMode ? `${holeNumber}:pick:${activeShotIdx}` : `${holeNumber}:mark:${actions.stamp.n}`}
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}
+        handicap={handicap}
         onLeave={() => setActiveDialog('leave')}
         onPrev={() => actions.navigateHole(-1)}
         onNext={() => actions.navigateHole(1)}

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { expectedStrokesCaption } from '@oga/core'
 import { Rocker } from '../../ui/Rocker'
 
 // #611 paper chrome for the web round map, ported from mobile's
@@ -101,6 +102,8 @@ export function HoleBlock(p: {
   result: HoleResult
   distance: { value: string; unit: string } | null
   expected: number | null
+  /** The handicap index `expected` is for; null = none set (DEFAULT_HANDICAP). */
+  handicap: number | null
   onPrev: () => void
   onNext: () => void
   /** LIV-08: changes on a discrete event (a picked shot); the hero numbers
@@ -114,6 +117,7 @@ export function HoleBlock(p: {
   ]
     .filter(Boolean)
     .join(' · ')
+  const { caption, label } = expectedStrokesCaption(p.handicap, p.expected)
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 50, padding: '0 2px' }}>
@@ -149,11 +153,11 @@ export function HoleBlock(p: {
           )}
           </span>
         </div>
-        <div style={{ flex: 1, minWidth: 0, padding: '0 8px 3px' }}>
+        <div style={{ flex: 1, minWidth: 0, padding: '0 8px 3px' }} role={label ? 'img' : undefined} aria-label={label ?? undefined}>
           <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '24px', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
           </div>
-          <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink }}>strokes to hole out</div>
+          <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink, whiteSpace: 'pre-line' }}>{caption}</div>
         </div>
         <ResultCorner result={p.result} />
       </div>

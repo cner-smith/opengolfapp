@@ -13,6 +13,7 @@ import type { SkillLevel } from './constants'
 //
 // Pure module — no DB, no React. Used by web + mobile finalize flows
 // and any future server-side handicap recompute.
+import { DEFAULT_HANDICAP } from './constants'
 
 const MAX_HANDICAP_INDEX = 54.0
 const RECENT_WINDOW = 20
@@ -139,6 +140,35 @@ export const HANDICAP_PROVENANCE_LABEL: Record<HandicapProvenance, string> = {
 export function formatHandicapIndex(index: number): string {
   const tenths = Math.round(index * 10) / 10
   return tenths < 0 ? `+${(-tenths).toFixed(1)}` : Math.abs(tenths).toFixed(1)
+}
+
+// The hero's expected-strokes caption (#1804): which handicap the number is
+// for, so a 5.0 off a par-4 tee reads as a 14's typical score. `index` null =
+// no index set, and the engine used DEFAULT_HANDICAP.
+export function expectedStrokesCaption(
+  index: number | null,
+  expected: number | null,
+): { caption: string; label: string | null } {
+  let who: string
+  let spoken: string
+  if (index == null) {
+    who = `for a typical ${DEFAULT_HANDICAP}`
+    spoken = `${who} handicap`
+  } else {
+    const shown = formatHandicapIndex(index)
+    if (shown === '0.0') {
+      who = 'for scratch'
+      spoken = 'for a scratch golfer'
+    } else {
+      // "an 8.0", "an 11.4", "an 18.0" — said with a vowel sound.
+      who = `for ${/^(8|11|18)\./.test(shown) ? 'an' : 'a'} ${shown}`
+      spoken = `${who} handicap`
+    }
+  }
+  return {
+    caption: `${who}\nto hole out`,
+    label: expected == null ? null : `${expected.toFixed(1)} strokes ${spoken} to hole out`,
+  }
 }
 
 // The inverse, for a typed index: "+2.3" is a plus handicap (-2.3), a

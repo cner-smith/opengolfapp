@@ -113,9 +113,9 @@ interface PastRoundMapProps {
   onShotUpserted: (shot: ShotRow) => void
   onShotRemoved: (shotId: string) => void
   onHoleScoreChanged: (holeScore: HoleScoreRow) => void
-  /** Player handicap for the hero's expected strokes; DEFAULT_HANDICAP until
-   *  the parent passes the profile's. */
-  handicap?: number
+  /** Player handicap index for the hero's expected strokes; null = none set
+   *  (or not loaded yet), so DEFAULT_HANDICAP. */
+  handicap: number | null
 }
 
 const OKC_FALLBACK: LatLng = { lat: 35.5, lng: -97.5 }
@@ -137,7 +137,7 @@ export function PastRoundMap({
   onShotUpserted,
   onShotRemoved,
   onHoleScoreChanged,
-  handicap = DEFAULT_HANDICAP,
+  handicap,
 }: PastRoundMapProps) {
 
   // Remove waits 5 s for Undo before delete_shot runs (PST-02). Until then the
@@ -706,7 +706,7 @@ export function PastRoundMap({
     putt: isPuttShot(heroRow?.lie_type ?? null),
     savedPuttFt: heroRow ? savedPuttFt(heroRow) : null,
     teeShot: heroTee,
-    handicap,
+    handicap: handicap ?? DEFAULT_HANDICAP,
   })
   const heroFeet = hero?.puttFt ?? null
   const heroDistance =
@@ -857,6 +857,7 @@ export function PastRoundMap({
         distance={heroDistance}
         emptyLabel={effectivePin ? 'no shot\nplaced yet' : undefined}
         expected={expected}
+        handicap={handicap}
         onPrev={() => goToHole(holeNumber - 1)}
         onNext={() => goToHole(holeNumber + 1)}
       />

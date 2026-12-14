@@ -6,6 +6,7 @@ import {
   calculateHandicapIndex,
   formatHandicapIndex,
   formatWholeHandicap,
+  expectedStrokesCaption,
   handicapIndexEdited,
   handicapIndexField,
   plusHandicapToggle,
@@ -261,6 +262,36 @@ describe('formatWholeHandicap', () => {
     expect(formatWholeHandicap(-2.4)).toBe('+2')
     // Math.round(-0.4) is -0: still scratch, no sign.
     expect(formatWholeHandicap(-0.4)).toBe('0')
+  })
+})
+
+describe('expectedStrokesCaption', () => {
+  // The old caption was "strokes to hole out" for every player (#1804).
+  it('names the handicap the expected strokes are for', () => {
+    expect(expectedStrokesCaption(14.2, 5)).toEqual({
+      caption: 'for a 14.2\nto hole out',
+      label: '5.0 strokes for a 14.2 handicap to hole out',
+    })
+  })
+  it('says the default is a typical 15 when no index is set', () => {
+    expect(expectedStrokesCaption(null, 4.2)).toEqual({
+      caption: 'for a typical 15\nto hole out',
+      label: '4.2 strokes for a typical 15 handicap to hole out',
+    })
+  })
+  it('calls zero scratch and gives a plus handicap its plus', () => {
+    expect(expectedStrokesCaption(0, 3.8).caption).toBe('for scratch\nto hole out')
+    expect(expectedStrokesCaption(-0.04, 3.8).label).toBe('3.8 strokes for a scratch golfer to hole out')
+    expect(expectedStrokesCaption(-2, 3.7).caption).toBe('for a +2.0\nto hole out')
+  })
+  it('says "an" before 8, 11 and 18', () => {
+    expect(expectedStrokesCaption(8, 4).caption).toBe('for an 8.0\nto hole out')
+    expect(expectedStrokesCaption(11.4, 4).caption).toBe('for an 11.4\nto hole out')
+    expect(expectedStrokesCaption(18, 4).caption).toBe('for an 18.0\nto hole out')
+    expect(expectedStrokesCaption(-8, 4).caption).toBe('for a +8.0\nto hole out')
+  })
+  it('has no spoken sentence without a number', () => {
+    expect(expectedStrokesCaption(14, null).label).toBeNull()
   })
 })
 
