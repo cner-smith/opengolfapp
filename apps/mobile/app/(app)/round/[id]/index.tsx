@@ -712,6 +712,7 @@ function RoundScreen() {
             </Text>
             {sortedHoles.length > 0 && (
               <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
+                {round.tee_color ? `${round.tee_color.charAt(0).toUpperCase()}${round.tee_color.slice(1)} tees · ` : ''}
                 {totals.holesPlayed === sortedHoles.length
                   ? `${sortedHoles.length} holes`
                   : `${totals.holesPlayed} of ${sortedHoles.length} holes`}
@@ -785,6 +786,8 @@ function RoundScreen() {
               roundId={round.id}
               userId={user.id}
               currentTeeId={round.course_tee_id}
+              tee={playedTee}
+              differential={round.score_differential}
               onChange={(tee) =>
                 setRound((r) =>
                   r ? { ...r, course_tee_id: tee.id, tee_color: tee.color } : r,

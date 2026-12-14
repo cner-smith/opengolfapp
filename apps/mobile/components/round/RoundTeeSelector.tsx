@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Alert, Text, TextInput, View } from 'react-native'
 import { getCourseTees, updateRound, upsertCourseTees } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
@@ -162,32 +163,46 @@ export function TeePicker({
 // the round (course_tee_id + tee_color) so the finalize pass can compute a
 // WHS score differential. A tee with course rating + slope is the one input
 // the crawler can't supply, so the player records it here.
+// With a tee chosen it is one row (#1716): "Tee played  White · 71.5 / 132 ·
+// differential +14.1", and Change opens the picker (height, 220 ms out-quad;
+// Reduce Motion: instant). The caption shows only when the tee has no rating.
 export function RoundTeeSelector({
   courseId,
   roundId,
   userId,
   currentTeeId,
+  tee,
+  differential,
   onChange,
 }: {
   courseId: string
   roundId: string
   userId: string
   currentTeeId: string | null
+  /** The played tee as resolved for the round (id, then colour). */
+  tee: CourseTeeRow | null
+  /** rounds.score_differential, as last worked out. */
+  differential: number | null
   onChange: (tee: { id: string; color: string }) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  // A new tee's differential is worked out at the next Update strokes gained.
+  const [changed, setChanged] = useState(false)
 
-  async function persist(tee: { id: string; tee_color: string }) {
+  async function persist(next: { id: string; tee_color: string }) {
     setBusy(true)
     try {
       const { error } = await updateRound(
         supabase,
         roundId,
-        { course_tee_id: tee.id, tee_color: tee.tee_color },
+        { course_tee_id: next.id, tee_color: next.tee_color },
         userId,
       )
       if (error) throw error
-      onChange({ id: tee.id, color: tee.tee_color })
+      onChange({ id: next.id, color: next.tee_color })
+      if (next.id !== tee?.id) setChanged(true)
+      setOpen(false)
     } catch (e) {
       Alert.alert('Could not set tee', (e as Error).message)
     } finally {
@@ -195,19 +210,73 @@ export function RoundTeeSelector({
     }
   }
 
+  const rated = tee?.course_rating != null && tee.slope_rating != null
+  const diff = changed
+    ? 'differential at the next update'
+    : differential != null
+      ? `differential ${differential >= 0 ? '+' : ''}${differential.toFixed(1)}`
+      : null
+  const values = tee
+    ? [cap(tee.tee_color), rated ? `${tee.course_rating!.toFixed(1)} / ${tee.slope_rating}` : 'no rating', diff].filter(Boolean).join(' · ')
+    : null
+
   return (
-    <View style={{ marginTop: 8 }}>
-      <SectionHead title="Tee played" style={{ marginBottom: 4 }} />
-      <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, marginBottom: 12 }}>
-        Add the tee's rating and slope to get a handicap differential.
-      </Text>
-      <TeePicker
-        courseId={courseId}
-        selectedTeeId={currentTeeId}
-        onSelect={persist}
-        busy={busy}
-      />
+    <View style={{ marginTop: 8, borderTopWidth: 1, borderColor: P.ink, paddingTop: 10 }}>
+      {tee ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: open ? 12 : 0 }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 13, lineHeight: 20, color: P.ink }]}>
+            {'Tee played  '}
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 16 }]}>{values}</Text>
+          </Text>
+          <Key
+            accessibilityLabel={open ? 'Close the tee list' : 'Change the tee played'}
+            latched={open}
+            onPress={() => setOpen((o) => !o)}
+            faceStyle={{ minHeight: 40, paddingHorizontal: 12 }}
+          >
+            <KeyText size={13}>Change</KeyText>
+          </Key>
+        </View>
+      ) : (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 20, lineHeight: 26, color: P.ink, marginBottom: 4 }]}>Tee played</Text>
+      )}
+      {(!tee || !rated) && (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, marginTop: tee ? 6 : 0, marginBottom: tee && !open ? 0 : 12 }}>
+          Add the tee's rating and slope to get a handicap differential.
+        </Text>
+      )}
+      <Expand open={open || !tee}>
+        <TeePicker
+          courseId={courseId}
+          selectedTeeId={currentTeeId}
+          onSelect={persist}
+          busy={busy}
+        />
+      </Expand>
     </View>
+  )
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+// Opens to its content's height (220 ms, out-quad); Reduce Motion: instant.
+// Closed, it is hidden from screen readers too.
+function Expand({ open, children }: { open: boolean; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const [h, setH] = useState(0)
+  const p = useSharedValue(open ? 1 : 0)
+  useEffect(() => {
+    p.value = reduce ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
+  }, [open, reduce, p])
+  const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value } : open ? {} : { height: 0 }))
+  return (
+    <Animated.View
+      style={[{ overflow: 'hidden' }, style]}
+      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+      accessibilityElementsHidden={!open}
+    >
+      <View onLayout={(e) => setH(e.nativeEvent.layout.height)}>{children}</View>
+    </Animated.View>
   )
 }
 
