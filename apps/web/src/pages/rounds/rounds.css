@@ -89,19 +89,25 @@
   }
 }
 
-/* The end of a round (#1655, #1705): the sign-off lines fade in after the
-   count, the best-yet underline draws under its line. */
+/* The end of a round (#1655, #1705): after the total counts up an ink rule
+   draws under it (380 ms), the sign-off lines fade in at --at, and the
+   best-yet underline draws under its line. */
+.round-rule {
+  stroke-dasharray: 1;
+  animation: rounds-draw 380ms cubic-bezier(0.33, 1, 0.68, 1) 820ms both;
+}
 .round-sign-in {
-  animation: rounds-dot 240ms ease-out 700ms both;
+  animation: rounds-dot 240ms ease-out var(--at, 0ms) both;
 }
 .round-best-line {
   stroke-dasharray: 1;
-  animation: rounds-draw 500ms cubic-bezier(0.45, 0, 0.2, 1) 940ms both;
+  animation: rounds-draw 500ms cubic-bezier(0.45, 0, 0.2, 1) 1400ms both;
 }
 @media (prefers-reduced-motion: reduce) {
   .round-sign-in {
     animation: rounds-dot 150ms ease-out both;
   }
+  .round-rule,
   .round-best-line {
     animation: none;
   }

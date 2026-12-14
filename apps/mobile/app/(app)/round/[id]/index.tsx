@@ -40,7 +40,7 @@ import { ShareChooser } from '../../../../components/round/share/ShareChooser'
 import { RoundTeeSelector } from '../../../../components/round/RoundTeeSelector'
 import { PastHoleShotsSheet } from '../../../../components/round/PastHoleShotsSheet'
 import { PastRoundMap } from '../../../../components/round/PastRoundMap'
-import { RoundScorecardTab, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
+import { RoundScorecardTab, RoundTitle, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
 import type { LatLng } from '../../../../components/round/HoleMap'
 import LiveRoundSession from '../../../../components/round/LiveRoundSession'
 import { GreenFixCard } from '../../../../components/round/green/GreenRedraw'
@@ -695,13 +695,7 @@ function RoundScreen() {
             <Icon.back size={24} />
           </Pressable>
           <View style={{ flex: 1, minWidth: 0, paddingLeft: 4, paddingRight: 8 }}>
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              numberOfLines={1}
-              style={[TYPE.serif, view === 'map' ? { fontSize: 18, lineHeight: 23 } : { fontSize: 20, lineHeight: 25 }, { color: P.ink }]}
-            >
-              {courseName}
-            </Text>
+            <RoundTitle name={courseName} size={view === 'map' ? 18 : 20} />
             {/* PST-08: the Map tab keeps one line; the Scorecard tab and the hole
                 block carry the date and score there. */}
             <CollapseLines open={view === 'scorecard'}>
@@ -762,6 +756,7 @@ function RoundScreen() {
         <TabBody key="scorecard" dir={-1} animate={tabMoved}>
         <RoundScorecardTab
           round={round}
+          courseName={courseName}
           holes={sortedHoles}
           scoresByHoleId={scoresByHoleId}
           shotCountByHoleScoreId={holeScoreShotCount}

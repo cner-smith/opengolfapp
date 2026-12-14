@@ -404,6 +404,7 @@ export function RoundDetailPage() {
         <div role="tabpanel" aria-label="Scorecard">
           <RoundTotals
             round={round.data as unknown as RoundRow}
+            course={round.data.courses?.facilities?.name ?? round.data.courses?.name ?? 'the course'}
             scored={scored}
             holeCount={holeCount}
             handicap={profile.data?.handicap_index ?? null}

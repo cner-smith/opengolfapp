@@ -14,6 +14,7 @@ import {
   roundBestWorst,
   roundFocusHeadline,
   roundHighlight,
+  roundSignOff,
   pencilLine,
   scoredTotals,
   strokesInWords,
@@ -50,6 +51,7 @@ const COL = { hole: 34, par: 34, score: 56, putts: 44, fwy: 36, green: 46 }
 
 export function RoundScorecardTab({
   round,
+  courseName,
   holes,
   scoresByHoleId,
   shotCountByHoleScoreId,
@@ -67,6 +69,8 @@ export function RoundScorecardTab({
   children,
 }: {
   round: RoundRow
+  /** For the sign-off: "Signed for 72 at Lake Hefner North." */
+  courseName: string
   /** Sorted by hole number. */
   holes: HoleRow[]
   scoresByHoleId: Map<string, HoleScoreRow>
@@ -107,8 +111,11 @@ export function RoundScorecardTab({
     if (sgUpdatedAt) scroll.current?.scrollTo({ y: 0, animated: !reduce })
   }, [sgUpdatedAt, reduce])
   const sgTotal = useCountUp(round.sg_total, { duration: 420, onceKey: `round-${round.id}-sg_total` })
-  // The end of a round, once (#1705): its best fact under the hero.
+  // The end of a round, once (#1655, #1705): the card is signed for, and its
+  // best fact goes under the hero.
   const beat = useFinishBeat(round.id, round.completed_at)
+  // The total counts up from 0 on the round's first view this session.
+  const shownScore = useCountUp(totals.holesPlayed === 0 ? null : totals.score, { onceKey: `round-${round.id}-score` })
   const highlight = beat
     ? roundHighlight({
         personal:
@@ -144,15 +151,15 @@ export function RoundScorecardTab({
       <CoachTarget id="past.totals">
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginBottom: 18 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 54, lineHeight: 62, letterSpacing: -1.5, color: totals.holesPlayed === 0 ? P.ink35 : P.ink }]}>
-          {totals.holesPlayed === 0 ? '—' : totals.score}
+          {totals.holesPlayed === 0 || shownScore == null ? '—' : Math.round(shownScore)}
         </Text>
         <View style={{ flex: 1, paddingLeft: 10, paddingBottom: 8 }}>
           {bestOf != null && <BestStamp of={bestOf} />}
           {totals.holesPlayed > 0 && (
-            <>
+            <FadeInAt at={beat ? 600 : null}>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 26, color: P.ink }]}>{formatToPar(totals.toPar)}</Text>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 12, color: P.ink }]}>to par · {totals.par}</Text>
-            </>
+            </FadeInAt>
           )}
         </View>
         <View style={{ alignItems: 'flex-end', paddingBottom: 8 }}>
@@ -174,6 +181,7 @@ export function RoundScorecardTab({
         </View>
       </View>
 
+      {beat && totals.holesPlayed > 0 && <SignOff text={roundSignOff(totals.score, courseName)} />}
       {highlight && <Highlight text={highlight.text} underline={highlight.best} />}
 
       {/* The web's best / worst line, from the same core pick (#1701). */}
@@ -616,6 +624,7 @@ const signed = new Set<string>()
 // finishes while the card is open (a past round's first Update strokes
 // gained). Later Updates restamp completed_at, so it was finished before.
 function useFinishBeat(id: string, completedAt: string | null): boolean {
+  const reduce = useReducedMotion()
   const [beat, setBeat] = useState(() => !signed.has(id) && finishedRecently(completedAt, Date.now()))
   const was = useRef(completedAt)
   useEffect(() => {
@@ -625,9 +634,44 @@ function useFinishBeat(id: string, completedAt: string | null): boolean {
   useEffect(() => {
     if (!beat) return
     signed.add(id)
-    haptic('success')
+    // One haptic, as the ink rule is drawn (Reduce Motion: at once).
+    const t = setTimeout(() => haptic('success'), reduce ? 0 : 620)
+    return () => clearTimeout(t)
+    // Once per beat: a Reduce Motion change mustn't fire it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beat, id])
   return beat
+}
+
+// The signed card (#1655): after the total has counted up, one ink rule draws
+// left to right under the hero (1.5, 380 ms), then the sign-off in serif
+// italic. Reduce Motion: there at once (a 150 ms fade).
+function SignOff({ text }: { text: string }) {
+  const [w, setW] = useState(0)
+  const marks = useMemo(() => (w > 0 ? pencilLine(w, 5, 380, 1.5) : []), [w])
+  return (
+    <View style={{ marginBottom: 10 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <View style={{ height: 8, marginBottom: 8 }}>
+        {w > 0 && <PencilDraw marks={marks} width={w} height={8} viewBox={`${-w / 2} -4 ${w} 8`} delay={620} ink={P.ink} />}
+      </View>
+      <FadeInAt at={900}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 19, lineHeight: 25, color: P.ink }]}>{text}</Text>
+      </FadeInAt>
+    </View>
+  )
+}
+
+// Fades its children in `at` ms after mount (240 ms; Reduce Motion: 150 ms at
+// once). `at` null: simply there.
+function FadeInAt({ at, children }: { at: number | null; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(at == null ? 1 : 0)
+  useEffect(() => {
+    if (at == null) return
+    o.value = reduce ? withTiming(1, { duration: 150 }) : withDelay(at, withTiming(1, { duration: 240 }))
+  }, [at, reduce, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return <Animated.View style={style}>{children}</Animated.View>
 }
 
 // The round's best fact, one plain serif line under the hero (#1705). A
@@ -637,7 +681,7 @@ function Highlight({ text, underline }: { text: string; underline: boolean }) {
   const reduce = useReducedMotion()
   const o = useSharedValue(0)
   useEffect(() => {
-    o.value = reduce ? withTiming(1, { duration: 150 }) : withDelay(700, withTiming(1, { duration: 240 }))
+    o.value = reduce ? withTiming(1, { duration: 150 }) : withDelay(1150, withTiming(1, { duration: 240 }))
   }, [reduce, o])
   const style = useAnimatedStyle(() => ({ opacity: o.value }))
   const [w, setW] = useState(0)
@@ -648,9 +692,33 @@ function Highlight({ text, underline }: { text: string; underline: boolean }) {
         {text}
       </Text>
       {underline && w > 0 && (
-        <PencilDraw marks={marks} width={w} height={8} viewBox={`${-w / 2} -4 ${w} 8`} delay={940} duration={500} />
+        <PencilDraw marks={marks} width={w} height={8} viewBox={`${-w / 2} -4 ${w} 8`} delay={1400} duration={500} />
       )}
     </Animated.View>
+  )
+}
+
+// The round header's course name (#1655): shrinks to fit, down to 0.8 of its
+// size, before it truncates. Measured here rather than with
+// adjustsFontSizeToFit, whose minimumFontScale is iOS only (React Native
+// docs; Android's Fabric text layout reads only minimumFontSize).
+export function RoundTitle({ name, size }: { name: string; size: number }) {
+  const [room, setRoom] = useState(0)
+  const [natural, setNatural] = useState(0)
+  const k = room > 0 && natural > room ? Math.max(0.8, room / natural) : 1
+  const type = [TYPE.serif, { color: P.ink }] as const
+  return (
+    <View onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[...type, { fontSize: size * k, lineHeight: size * 1.25 }]}>
+        {name}
+      </Text>
+      {/* Its full width at full size, measured unseen. */}
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', width: 2000, opacity: 0 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} onLayout={(e) => setNatural(e.nativeEvent.layout.width)} style={[...type, { alignSelf: 'flex-start', fontSize: size }]}>
+          {name}
+        </Text>
+      </View>
+    </View>
   )
 }
 

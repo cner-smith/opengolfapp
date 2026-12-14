@@ -114,6 +114,9 @@ export function finishedRecently(completedAt: string | null | undefined, now: nu
   return Number.isFinite(t) && now - t >= -60_000 && now - t <= withinMs
 }
 
+/** "Signed for 72 at Lake Hefner North." */
+export const roundSignOff = (score: number, course: string) => `Signed for ${score} at ${course}.`
+
 const andList = (ns: number[]) => (ns.length === 1 ? `${ns[0]}` : `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`)
 
 // One plain line under the sign-off, from data the round already has: the

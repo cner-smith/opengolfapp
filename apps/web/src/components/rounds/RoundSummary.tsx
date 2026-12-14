@@ -11,6 +11,7 @@ import {
   roundBestWorst,
   roundFocusHeadline,
   roundHighlight,
+  roundSignOff,
   scoredTotals,
   selectNudgeDrills,
   strokesInWords,
@@ -65,11 +66,14 @@ const seenThisSession = (key: string) => {
 // fades in over 120 ms.
 export function RoundTotals({
   round,
+  course,
   scored,
   holeCount,
   handicap,
 }: {
   round: RoundRow
+  /** For the sign-off: "Signed for 72 at Lake Hefner North." */
+  course: string
   scored: ScoredHole[]
   /** Holes in the round, for "Your best 18 yet." */
   holeCount: number
@@ -160,8 +164,20 @@ export function RoundTotals({
             </div>
           </div>
         </div>
+        {/* The signed card (#1655, as on the phone): an ink rule draws under the
+            hero once the total has counted, then the sign-off. */}
+        {beat && par > 0 && (
+          <>
+            <svg aria-hidden width="100%" height="8" viewBox="0 0 100 8" preserveAspectRatio="none" style={{ display: 'block', marginTop: 14 }}>
+              <path className="round-rule" d="M0.5 4.4 Q35 3.2 70 3.8 T99.5 3.6" pathLength={1} fill="none" stroke="#1C211C" strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+            <p className="round-sign-in font-serif italic text-caddie-ink" style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.3, marginTop: 8, '--at': '1000ms' } as CSSProperties}>
+              {roundSignOff(score, course)}
+            </p>
+          </>
+        )}
         {highlight && (
-          <p className="round-sign-in font-serif italic text-caddie-ink" style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.3, marginTop: 16 }}>
+          <p className="round-sign-in font-serif italic text-caddie-ink" style={{ fontSize: 19, fontWeight: 500, lineHeight: 1.3, marginTop: 10, '--at': '1150ms' } as CSSProperties}>
             <span className="relative inline-block">
               {highlight.text}
               {highlight.best && (
