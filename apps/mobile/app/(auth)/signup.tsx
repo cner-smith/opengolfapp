@@ -14,7 +14,9 @@ import * as Linking from 'expo-linking'
 import { WebView } from 'react-native-webview'
 import { authErrorWords, isValidUsername, type AuthErrorWords } from '@oga/core'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
-import { AuthInput, ErrorLine, FieldLabel, PasswordInput } from '../../components/auth/AuthFields'
+import { AuthInput, AuthTitle, ErrorLine, FieldLabel, Masthead, PasswordInput } from '../../components/auth/AuthFields'
+import { Entrance } from '../../components/ui/Entrance'
+import { WEB_URL } from '../../lib/webLinks'
 import { useShake } from '../../components/ui/useShake'
 import { haptic } from '../../lib/haptics'
 import Animated from 'react-native-reanimated'
@@ -269,16 +271,17 @@ export default function Signup() {
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: 'center',
+          justifyContent: 'flex-start',
           paddingHorizontal: 24,
-          paddingVertical: 24,
+          paddingTop: 48,
+          paddingBottom: 24,
         }}
         keyboardShouldPersistTaps="handled"
       >
+      <Masthead />
+      <Entrance index={1}>
       <PaperTile innerStyle={{ padding: 20 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 26, lineHeight: 32, marginBottom: 16, color: P.ink }]}>
-          Create your OGA account
-        </Text>
+        <AuthTitle sub="Free, open source, and it stays free.">Start your yardage book.</AuthTitle>
         <FieldLabel>What should we call you?</FieldLabel>
         <Animated.View style={error?.field === 'username' ? shake.style : undefined}>
         <AuthInput
@@ -334,8 +337,11 @@ export default function Signup() {
           }}
           value={password}
           onChangeText={setPassword}
-          marginBottom={14}
+          marginBottom={6}
         />
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 14 }]}>
+          At least 8 characters.
+        </Text>
         {captchaEnabled && (
           <WebView
             key={captchaNonce}
@@ -387,6 +393,17 @@ export default function Signup() {
             {loading ? 'Creating…' : 'Create account'}
           </KeyText>
         </Key>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginTop: 10 }]}>
+          No ads. How we handle your data is on the{' '}
+          <Text
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL(`${WEB_URL}/privacy`)}
+            style={{ color: P.ink, textDecorationLine: 'underline' }}
+          >
+            Privacy
+          </Text>{' '}
+          page.
+        </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18 }}>
           <View style={{ flex: 1, height: 1, backgroundColor: P.line }} />
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginHorizontal: 10 }]}>
@@ -403,6 +420,7 @@ export default function Signup() {
           Have an account? Sign in
         </Link>
       </PaperTile>
+      </Entrance>
       </ScrollView>
     </KeyboardAvoidingView>
     </PaperSurface>
