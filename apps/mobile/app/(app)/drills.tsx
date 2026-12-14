@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { getDrills, getLatestPracticePlan } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
@@ -16,6 +18,8 @@ import {
 } from '../../components/practice/drillDisplay'
 import { OpenMark, Reveal } from '../../components/practice/OpenMark'
 import { haptic } from '../../lib/haptics'
+import { useCountUp } from '../../hooks/useCountUp'
+import { useOnChange } from '../../hooks/useOnChange'
 import { TYPE } from '../../lib/typography'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -42,7 +46,6 @@ export default function Drills() {
     CATEGORIES.includes(params.category as PlanCategory) ? (params.category as PlanCategory) : 'all',
   )
   const [mode, setMode] = useState<BlockType | 'all'>('all')
-  const [zToA, setZToA] = useState(false)
   const [planOnly, setPlanOnly] = useState(false)
   const [planIds, setPlanIds] = useState<ReadonlySet<string>>(new Set())
   // expo-router updates params without remounting when Drills is already in the stack.
@@ -86,14 +89,14 @@ export default function Drills() {
         (mode === 'all' || d.drill_type === mode) &&
         (!planOnly || planIds.has(d.id)),
     )
-    const order = (a: Drill, b: Drill) => (zToA ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name))
+    const order = (a: Drill, b: Drill) => a.name.localeCompare(b.name)
     return [
       ...CATEGORIES.map((c) => ({ key: c as string, title: CATEGORY_LABEL[c], drills: shown.filter((d) => d.category === c) })),
       { key: 'other', title: 'Anywhere', drills: shown.filter((d) => !CATEGORIES.includes(d.category as PlanCategory)) },
     ]
       .filter((g) => g.drills.length > 0)
       .map((g) => ({ ...g, drills: g.drills.sort(order) }))
-  }, [drills, category, mode, planOnly, planIds, zToA])
+  }, [drills, category, mode, planOnly, planIds])
 
   const showEvery = () => {
     setCategory('all')
@@ -113,29 +116,26 @@ export default function Drills() {
           </Text>
         </Entrance>
 
-        {/* One compact filter row that scrolls sideways: the plan, part of the game, mode, order. */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ marginHorizontal: -18, marginBottom: 18 }}
-          contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 4, alignItems: 'center', gap: 6 }}
-        >
-          {planIds.size > 0 ? (
-            <>
-              <FilterKey label={`In this week’s plan · ${planIds.size}`} on={planOnly} onPress={() => setPlanOnly((v) => !v)} />
-              <Divider />
-            </>
-          ) : null}
-          {(['all', ...CATEGORIES] as const).map((c) => (
-            <FilterKey key={c} label={c === 'all' ? 'All' : CATEGORY_LABEL[c]} on={category === c} onPress={() => setCategory(c)} />
-          ))}
-          <Divider />
-          {(['all', ...MODES] as const).map((m) => (
-            <FilterKey key={m} label={m === 'all' ? 'Any mode' : BLOCK_TYPE_LABEL[m]} on={mode === m} onPress={() => setMode(m)} />
-          ))}
-          <Divider />
-          <FilterKey label={zToA ? 'Z to A' : 'A to Z'} on={false} onPress={() => setZToA((v) => !v)} />
-        </ScrollView>
+        {/* Two rows, as on the web: part of the game (this week's plan first),
+            then practice mode. Each scrolls sideways under a fade at its edge. */}
+        <View style={{ marginHorizontal: -18, marginBottom: 18, gap: 6 }}>
+          <FilterRow fade="fadeGame">
+            {planIds.size > 0 ? (
+              <>
+                <FilterKey label={`In this week’s plan · ${planIds.size}`} on={planOnly} onPress={() => setPlanOnly((v) => !v)} />
+                <Divider />
+              </>
+            ) : null}
+            {(['all', ...CATEGORIES] as const).map((c) => (
+              <FilterKey key={c} label={c === 'all' ? 'All' : CATEGORY_LABEL[c]} on={category === c} onPress={() => setCategory(c)} />
+            ))}
+          </FilterRow>
+          <FilterRow fade="fadeMode">
+            {(['all', ...MODES] as const).map((m) => (
+              <FilterKey key={m} label={m === 'all' ? 'Any mode' : BLOCK_TYPE_LABEL[m]} on={mode === m} onPress={() => setMode(m)} />
+            ))}
+          </FilterRow>
+        </View>
 
         {loading ? (
           <View style={{ paddingTop: 32, alignItems: 'center' }}>
@@ -160,19 +160,19 @@ export default function Drills() {
           </View>
         ) : (
           <Entrance index={1}>
+            <FilterSwap filter={`${category}|${mode}|${planOnly}`}>
             {groups.map((g) => (
               <View key={g.key} style={{ borderTopWidth: 1, borderColor: P.ink, marginBottom: 22 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: 10, paddingBottom: 4 }}>
                   <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 21 }]}>{g.title}</Text>
-                  <Text maxFontSizeMultiplier={FONT_CAP} style={META}>
-                    {g.drills.length} drill{g.drills.length === 1 ? '' : 's'}
-                  </Text>
+                  <DrillCount n={g.drills.length} />
                 </View>
                 {g.drills.map((d) => (
                   <IndexLine key={d.id} drill={d} inPlan={planIds.has(d.id)} />
                 ))}
               </View>
             ))}
+            </FilterSwap>
           </Entrance>
         )}
       </ScrollView>
@@ -190,6 +190,53 @@ function emptyLine(category: PlanCategory | 'all', mode: BlockType | 'all', plan
     .filter(Boolean)
     .join(' ')
   return planOnly ? `This week’s plan has no ${what}.` : `No ${what} yet.`
+}
+
+function FilterRow({ fade, children }: { fade: string; children: ReactNode }) {
+  return (
+    <View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 4, alignItems: 'center', gap: 6 }}
+      >
+        {children}
+      </ScrollView>
+      {/* 20 dp fade to the page at the right edge: there is more this way. */}
+      <Svg pointerEvents="none" width={20} height="100%" style={{ position: 'absolute', right: 0, top: 0, bottom: 0 }}>
+        <Defs>
+          <LinearGradient id={fade} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={P.chrome} stopOpacity={0} />
+            <Stop offset="1" stopColor={P.chrome} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={20} height="100%" fill={`url(#${fade})`} />
+      </Svg>
+    </View>
+  )
+}
+
+// A filter change dips the list to 0.4 and back (160 ms) with a tick, so the
+// swap reads as one move; Reduce Motion swaps it at once (the tick stays).
+function FilterSwap({ filter, children }: { filter: string; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(1)
+  useOnChange(filter, () => {
+    haptic('tick')
+    if (!reduce) o.value = withSequence(withTiming(0.4, { duration: 60 }), withTiming(1, { duration: 100, easing: Easing.out(Easing.cubic) }))
+  })
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return <Animated.View style={style}>{children}</Animated.View>
+}
+
+// A group's count ticks to its new value as the filter changes.
+function DrillCount({ n }: { n: number }) {
+  const shown = Math.round(useCountUp(n, { duration: 240 }))
+  return (
+    <Text maxFontSizeMultiplier={FONT_CAP} style={META}>
+      {shown} drill{n === 1 ? '' : 's'}
+    </Text>
+  )
 }
 
 function FilterKey({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {

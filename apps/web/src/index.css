@@ -589,10 +589,24 @@ dialog.pat-dialog::backdrop {
   padding-bottom: 4px;
   scrollbar-width: none;
 }
+@media (max-width: 1023px) {
+  /* There is more this way: the row fades out over its last 20 px. */
+  .drl-keys {
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+}
 @media (min-width: 1024px) {
   .drl-keys {
     flex-wrap: wrap;
     overflow: visible;
+  }
+}
+.drl-swap {
+  animation: drl-swap 160ms ease-out both;
+}
+@keyframes drl-swap {
+  from {
+    opacity: 0.4;
   }
 }
 .drl-open {
@@ -607,7 +621,8 @@ dialog.pat-dialog::backdrop {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .drl-open {
+  .drl-open,
+  .drl-swap {
     animation: none;
   }
 }
