@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatSGTick,
   FEET_TO_CM,
   FEET_TO_METERS,
   FEET_TO_YARDS,
@@ -91,6 +92,12 @@ describe('toRadians', () => {
 
   it('negative degrees stay negative', () => {
     expect(toRadians(-90)).toBeCloseTo(-Math.PI / 2, 12)
+  })
+})
+
+describe('formatSGTick', () => {
+  it('signs with + and a true minus, and keeps only the decimals the tick has', () => {
+    expect([-2, -1.5, -0.25, 0, 0.5, 2].map(formatSGTick)).toEqual(['−2', '−1.5', '−0.25', '0', '+0.5', '+2'])
   })
 })
 

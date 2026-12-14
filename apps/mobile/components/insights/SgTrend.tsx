@@ -14,6 +14,7 @@ import Animated, {
 import {
   formatPlayedDate,
   formatSG,
+  formatSGTick,
   parseLocalDate,
   sgTrend,
   symmetricNiceTicks,
@@ -188,7 +189,7 @@ function SgBar({ value, scale, index }: { value: number | null; scale: number; i
 // ---------------------------------------------------------------------------
 
 const CHART_HEIGHT = 260
-const PAD = { top: 16, right: 12, bottom: 28, left: 32 }
+const PAD = { top: 16, right: 12, bottom: 28, left: 40 }
 const PLATE_W = 176
 
 type Pt = { x: number; y: number }
@@ -330,8 +331,8 @@ export function TrendChart({
               <Line key={`g${t}`} x1={PAD.left} x2={width - PAD.right} y1={py(t)} y2={py(t)} stroke="#EBE5D6" strokeWidth={1} />
             ))}
             {axis.ticks.map((t) => (
-              <SvgText key={`l${t}`} x={PAD.left - 6} y={py(t) + 3} fontSize={9} fontFamily={FONT.mono} fill="#8A8B7E" textAnchor="end">
-                {String(t)}
+              <SvgText key={`l${t}`} x={PAD.left - 6} y={py(t) + 4} fontSize={11} fontFamily={FONT.serif} fill={P.inkDim} textAnchor="end">
+                {formatSGTick(t)}
               </SvgText>
             ))}
             <Line x1={PAD.left} x2={width - PAD.right} y1={CHART_HEIGHT - PAD.bottom} y2={CHART_HEIGHT - PAD.bottom} stroke={P.line} strokeWidth={1} />
@@ -341,10 +342,10 @@ export function TrendChart({
             )}
             {drawn && (
               <>
-                <SvgText x={px(xMin)} y={CHART_HEIGHT - PAD.bottom + 14} fontSize={9} fontFamily={FONT.mono} fill="#8A8B7E" textAnchor="start">
+                <SvgText x={px(xMin)} y={CHART_HEIGHT - PAD.bottom + 14} fontSize={11} fontFamily={FONT.body} fill={P.inkDim} textAnchor="start">
                   {new Date(xMin).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </SvgText>
-                <SvgText x={px(xMax)} y={CHART_HEIGHT - PAD.bottom + 14} fontSize={9} fontFamily={FONT.mono} fill="#8A8B7E" textAnchor="end">
+                <SvgText x={px(xMax)} y={CHART_HEIGHT - PAD.bottom + 14} fontSize={11} fontFamily={FONT.body} fill={P.inkDim} textAnchor="end">
                   {new Date(xMax).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </SvgText>
               </>

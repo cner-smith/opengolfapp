@@ -13,6 +13,7 @@ import {
   DEFAULT_HANDICAP,
   formatBandLabel,
   formatSG,
+  formatSGTick,
   formatWholeHandicap,
   sgFinding,
   sgStandouts,
@@ -193,7 +194,7 @@ export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats
                   tick={TICK_STYLE}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(v: number) => (v > 0 ? `+${v}` : `${v}`)}
+                  tickFormatter={formatSGTick}
                 />
                 <ReferenceLine y={0} stroke="#1C211C" strokeWidth={1} />
                 <Tooltip
