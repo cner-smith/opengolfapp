@@ -33,7 +33,7 @@ import { FONT, TYPE } from '../../lib/typography'
 import { PaperTile, SectionHead, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
-import { ApproachBandRow, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
+import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 
 // Short labels for the standout callout, keyed to SGAverages (camelCase);
@@ -458,7 +458,7 @@ export function StatsBody({ n }: { n: number }) {
               <Section title="Scoring">
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
                   <StatTile style={TILE} label="Average score" value={fmtNum(stats.scoring.avgScore, 1)} />
-                  <StatTile style={TILE} label="Best round" value={fmtInt(stats.scoring.bestRound)} />
+                  <BestRoundTile style={TILE} score={fmtInt(stats.scoring.bestRound)} best={stats.best} />
                 </View>
                 <LedgerRow label="Worst round" value={fmtInt(stats.scoring.worstRound)} />
                 <LedgerRow label="Par 3s" value={fmtNum(stats.scoring.avgPar3, 2)} />
