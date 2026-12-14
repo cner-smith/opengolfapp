@@ -1,7 +1,18 @@
-import { useCallback, useMemo, useState } from 'react'
-import { AccessibilityInfo, DeviceEventEmitter, SectionList, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AccessibilityInfo, DeviceEventEmitter, SectionList, Text, useWindowDimensions, View } from 'react-native'
+import Svg, { Circle, Polyline, Text as SvgText } from 'react-native-svg'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { bestRound, isStaleEmptyRound, roundsByMonth, type RoundMonth } from '@oga/core'
+import {
+  bestRound,
+  formatHandicapIndex,
+  isStaleEmptyRound,
+  parseLocalDate,
+  roundsByMonth,
+  scoreTrend,
+  type RoundMonth,
+  type ScoreTrend,
+} from '@oga/core'
+import { useReducedMotion } from 'react-native-reanimated'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { logReadError } from '../../lib/offlineCache'
@@ -16,6 +27,8 @@ import { PaperTile } from '../../components/paper/Section'
 import { ImportHistoryLink } from '../../components/home/RoundCTAs'
 import { RoundRow, type RoundRowData } from '../../components/home/RoundRow'
 import { FONT_CAP, P } from '../../components/paper/tokens'
+import { useCountUp } from '../../hooks/useCountUp'
+import { FONT } from '../../lib/typography'
 
 interface ListedRound extends RoundRowData {
   created_at: string
@@ -100,6 +113,33 @@ export default function RoundsList() {
   const months = useMemo(() => roundsByMonth(rounds), [rounds])
   const firstMonth = months[0]?.key
 
+  // Charts first (#1624): the average and the score by round lead the list,
+  // as on the web Rounds page. A dot scrolls to its round and flashes it.
+  const trend = useMemo(() => scoreTrend(rounds, 20), [rounds])
+  const handicap = getCached<{ handicap_index: number | null }>('home:profile')?.handicap_index ?? null
+  const listRef = useRef<SectionList<ListedRound, RoundMonth<ListedRound>>>(null)
+  const [flash, setFlash] = useState<{ id: string; n: number } | null>(null)
+  // The round a scroll is still on its way to, for one retry.
+  const target = useRef<string | null>(null)
+  const scrollToRound = useCallback(
+    (id: string) => {
+      const sectionIndex = months.findIndex((m) => m.data.some((r) => r.id === id))
+      if (sectionIndex < 0) return
+      const itemIndex = months[sectionIndex]!.data.findIndex((r) => r.id === id)
+      // itemIndex + 1: SectionList counts the section header as an item.
+      listRef.current?.scrollToLocation({ sectionIndex, itemIndex: itemIndex + 1, viewPosition: 0.4 })
+    },
+    [months],
+  )
+  const showRound = useCallback(
+    (id: string) => {
+      target.current = id
+      scrollToRound(id)
+      setFlash((f) => ({ id, n: (f?.n ?? 0) + 1 }))
+    },
+    [scrollToRound],
+  )
+
   const renderRound = useCallback(
     ({ item: r, index, section }: { item: ListedRound; index: number; section: RoundMonth<ListedRound> }) => {
       const row = (
@@ -107,12 +147,13 @@ export default function RoundsList() {
           round={r}
           onRequestDelete={(id, name) => setPendingDelete({ id, name })}
           bestOf={r.id === best?.id ? best.of : undefined}
+          flash={flash?.id === r.id ? flash.n : undefined}
         />
       )
       // Stagger only the first screenful; rows further down mount as they scroll in.
       return section.key === firstMonth && index < 8 ? <Entrance index={index}>{row}</Entrance> : row
     },
-    [best, firstMonth],
+    [best, firstMonth, flash],
   )
 
   return (
@@ -121,7 +162,20 @@ export default function RoundsList() {
       {/* A virtualised list, not a ScrollView: it holds up to 500 rounds, each
           a Swipeable, and only the rows on screen should mount. */}
       <SectionList
+        ref={listRef}
         sections={months}
+        ListHeaderComponent={
+          trend ? <ScoreTrendHeader trend={trend} handicap={handicap} bestId={best?.id ?? null} onDot={showRound} /> : null
+        }
+        // Rows aren't measured ahead: land near the round, then try again.
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: true })
+          setTimeout(() => {
+            const id = target.current
+            target.current = null
+            if (id) scrollToRound(id)
+          }, 250)
+        }}
         keyExtractor={(r) => r.id}
         renderItem={renderRound}
         renderSectionHeader={({ section }) => <MonthHead month={section} />}
@@ -209,6 +263,122 @@ function MonthHead({ month }: { month: RoundMonth<ListedRound> }) {
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, fontVariant: ['tabular-nums'] }]}>
         {meta}
       </Text>
+    </View>
+  )
+}
+
+// The ms since mount, ticking until `until`; Infinity under Reduce Motion, so
+// whatever it times is simply there.
+function useClock(until: number): number {
+  const reduce = useReducedMotion()
+  const [ms, setMs] = useState(reduce ? Infinity : 0)
+  useEffect(() => {
+    if (reduce) return setMs(Infinity)
+    let raf = 0
+    let t0 = 0
+    const step = (now: number) => {
+      if (!t0) t0 = now
+      const e = now - t0
+      setMs(e >= until ? Infinity : e)
+      if (e < until) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [reduce, until])
+  return ms
+}
+
+const CHART_H = 160
+const PAD = { top: 10, right: 10, bottom: 22, left: 30 }
+const DOT_MS = 18
+const LINE_MS = 500
+const GRAPHITE = P.graphite
+
+// The average over the score-by-round chart (#1624), as the web Rounds page
+// leads: Fraunces 40 counting up, the caption, then 3 dp ink dots with the
+// three-round average as a forest line, dates at the ends; the best round's
+// dot ringed in graphite (#1723). The dots ink in left to right (18 ms apart),
+// then the line draws on (500 ms). A dot's 24 dp target scrolls to its round.
+function ScoreTrendHeader({
+  trend,
+  handicap,
+  bestId,
+  onDot,
+}: {
+  trend: ScoreTrend
+  handicap: number | null
+  bestId: string | null
+  onDot: (id: string) => void
+}) {
+  const { width: screen } = useWindowDimensions()
+  const width = screen - 36
+  const { points, average, axis } = trend
+  const shown = useCountUp(average, { onceKey: 'rounds-avg' })
+  const dotsMs = points.length * DOT_MS
+  const ms = useClock(dotsMs + 120 + LINE_MS)
+  const x = (i: number) => PAD.left + (i * (width - PAD.left - PAD.right)) / (points.length - 1)
+  const y = (v: number) => PAD.top + ((axis.hi - v) * (CHART_H - PAD.top - PAD.bottom)) / (axis.hi - axis.lo)
+  const line = points.flatMap((p, i) => (p.avg3 == null ? [] : [[x(i), y(p.avg3)] as const]))
+  const length = line.reduce((sum, p, i) => (i === 0 ? 0 : sum + Math.hypot(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1])), 0)
+  const drawn = Math.min(1, Math.max(0, (ms - dotsMs - 120) / LINE_MS))
+  const short = (d: string) => parseLocalDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const first = points[0]!
+  const last = points[points.length - 1]!
+  return (
+    <View style={{ marginBottom: 22 }}>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 40, lineHeight: 46, fontVariant: ['tabular-nums'] }]}>
+        {shown.toFixed(1)}
+      </Text>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginTop: 2, marginBottom: 10 }]}>
+        Average, last {points.length} rounds{handicap != null ? ` · ${formatHandicapIndex(handicap)} handicap` : ''}
+      </Text>
+      <Svg
+        width={width}
+        height={CHART_H}
+        accessibilityLabel={`Scores from ${short(first.date)} to ${short(last.date)}, averaging ${average.toFixed(1)}`}
+      >
+        {axis.ticks.map((t) => (
+          <SvgText key={t} x={PAD.left - 6} y={y(t) + 3} fontSize={10} fill="#8A8B7E" fontFamily={FONT.body} textAnchor="end">
+            {String(t)}
+          </SvgText>
+        ))}
+        {line.length >= 2 && (
+          <Polyline
+            points={line.map((p) => p.join(',')).join(' ')}
+            fill="none"
+            stroke={P.forest}
+            strokeWidth={1.5}
+            strokeDasharray={[length, length]}
+            strokeDashoffset={length * (1 - drawn)}
+          />
+        )}
+        {points.map((p, i) => {
+          const o = Math.min(1, Math.max(0, (ms - i * DOT_MS) / 120))
+          return (
+            <Circle key={p.id} cx={x(i)} cy={y(p.score)} r={3} fill={P.ink} opacity={o} />
+          )
+        })}
+        {points.map((p, i) =>
+          p.id === bestId ? <Circle key={`b${p.id}`} cx={x(i)} cy={y(p.score)} r={7} fill="none" stroke={GRAPHITE} strokeWidth={1.2} opacity={ms === Infinity ? 0.9 : 0} /> : null,
+        )}
+        {points.map((p, i) => (
+          <Circle
+            key={`t${p.id}`}
+            cx={x(i)}
+            cy={y(p.score)}
+            r={12}
+            fill="transparent"
+            onPress={() => onDot(p.id)}
+            accessibilityLabel={`${short(p.date)}, ${p.score}`}
+          />
+        ))}
+        <SvgText x={PAD.left} y={CHART_H - 6} fontSize={10} fill="#8A8B7E" fontFamily={FONT.body}>
+          {short(first.date)}
+        </SvgText>
+        <SvgText x={width - PAD.right} y={CHART_H - 6} fontSize={10} fill="#8A8B7E" fontFamily={FONT.body} textAnchor="end">
+          {short(last.date)}
+        </SvgText>
+      </Svg>
     </View>
   )
 }

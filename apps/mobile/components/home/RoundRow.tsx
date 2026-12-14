@@ -61,11 +61,14 @@ export function RoundRow({
   onRequestDelete,
   bestOf,
   fresh = false,
+  flash,
 }: {
   round: RoundRowData
   onRequestDelete: (id: string, name: string) => void
   bestOf?: number
   fresh?: boolean
+  /** Bump to flash the row with the well tint for 600 ms (a chart dot was tapped). */
+  flash?: number
 }) {
   const swipe = useRef<Swipeable>(null)
   const reduce = useReducedMotion()
@@ -83,6 +86,13 @@ export function RoundRow({
   }, [fresh])
   const printStyle = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: (1 - shown.value) * 6 }] }))
   const inkStyle = useAnimatedStyle(() => ({ opacity: inked.value }))
+  const tint = useSharedValue(0)
+  useEffect(() => {
+    if (!flash) return
+    tint.value = 1
+    tint.value = withTiming(0, { duration: 600 })
+  }, [flash, tint])
+  const tintStyle = useAnimatedStyle(() => ({ opacity: tint.value }))
   const name = r.courses?.name ?? 'Round'
   const partial = partialRoundScore(r)
   const requestDelete = () => {
@@ -119,6 +129,7 @@ export function RoundRow({
       {/* Opaque paper (grain included) so the Delete stays hidden behind the row. */}
       <Animated.View style={printStyle}>
       <PaperSurface>
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: P.well }, tintStyle]} />
         <Link href={`/(app)/round/${r.id}`} asChild>
           <PressableTouch
             onLongPress={requestDelete}
