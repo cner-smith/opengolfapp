@@ -288,8 +288,21 @@ export default function Signup() {
           <PostStamp />
         </View>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, lineHeight: 20, color: P.inkDim }]}>
-          We sent a confirmation link to <Text style={{ color: P.ink }}>{email.trim()}</Text>. Open it on this device to
-          finish setting up your account — or confirm anywhere and come back here.
+          We sent a confirmation link to
+        </Text>
+        {/* The address on a line of its own, shrinking to fit rather than
+            breaking at a hyphen mid-address. */}
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+          style={[TYPE.body, { fontSize: 14, lineHeight: 20, color: P.ink }]}
+        >
+          {email.trim()}
+        </Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, lineHeight: 20, color: P.inkDim }]}>
+          Open it on this device to finish setting up your account — or confirm anywhere and come back here.
         </Text>
         {captchaEnabled && (
           <WebView
@@ -398,7 +411,11 @@ export default function Signup() {
           submitBehavior="submit"
           onSubmitEditing={() => emailRef.current?.focus()}
           value={username}
-          onChangeText={setUsername}
+          onChangeText={(v) => {
+            setUsername(v)
+            // A taken name's brick clears once the name is changed.
+            if (error?.field === 'username') setError(null)
+          }}
           onBlur={() => setUsernameTouched(username !== '')}
           accessibilityHint="Home greets you by it. 3 to 32 letters or numbers, no spaces."
           marginBottom={6}
