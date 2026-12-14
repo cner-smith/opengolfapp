@@ -265,6 +265,14 @@ export default function Signup() {
   function backToForm() {
     setConfirmHint(null)
     setResent(false)
+    // The check-email widget's token belongs to that screen's attempts: the
+    // form mounts its own widget, so Create account waits for its tick (a
+    // token is single-use and lives 300 s; Cloudflare's Turnstile docs).
+    captchaTokenRef.current = null
+    wantAttemptRef.current = false
+    setCaptchaToken(null)
+    setCaptchaLoaded(false)
+    setCaptchaNonce((n) => n + 1)
     leave.value = 0
     setSubmitted(false)
   }
