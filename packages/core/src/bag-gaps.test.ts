@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOLE_YARDS, bagGapSentence, bagGaps, clubCardMeta, type BagClub } from './bag-gaps'
+import { HOLE_YARDS, bagClubNoun, bagGapSentence, bagGaps, clubCardMeta, type BagClub } from './bag-gaps'
 
 // A club measured from its shots, with its two-in-three range.
 const m = (clubType: string, yards: number, low: number, high: number): BagClub => ({
@@ -196,6 +196,15 @@ describe('clubCardMeta', () => {
     expect(clubCardMeta(club('cw', 'Wedge', 58), { ...shots, shots: 1 })).toBe('58° · 1 shot')
     // A custom wedge named as its loft says nothing new.
     expect(clubCardMeta(club('cw', '58°', 58), shots)).toBe('231 shots')
+  })
+})
+
+describe('bagClubNoun', () => {
+  it('the type in words, or the loft for a custom wedge, or the name for a duplicate', () => {
+    expect(bagClubNoun({ club_type: 'pw', name: 'Pitching Wedge', loft: null }, false)).toBe('pitching wedge')
+    expect(bagClubNoun({ club_type: '5w', name: '5 Wood', loft: null }, false)).toBe('5-wood')
+    expect(bagClubNoun({ club_type: 'cw', name: 'Lob', loft: 60 }, false)).toBe('60° wedge')
+    expect(bagClubNoun({ club_type: '7i', name: 'Old 7', loft: null }, true)).toBe('Old 7')
   })
 })
 

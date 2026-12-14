@@ -177,6 +177,21 @@ export function clubCardMeta(
 }
 
 /**
+ * A club as the gapping chart and its gap sentences name it (#1736): its type
+ * in words ("pitching wedge", "5-wood"), so the chart and the list read the
+ * same; a custom wedge by its loft or name, and a type the bag holds twice by
+ * the player's own name. Lower case, for the middle of a sentence; capFirst it
+ * to start a line.
+ */
+export function bagClubNoun(c: { club_type: string; name: string; loft: number | null }, hasDuplicateType: boolean): string {
+  if (c.club_type === 'cw' || c.club_type === 'custom_wedge') {
+    return c.loft != null && Number.isFinite(c.loft) ? `${c.loft}° wedge` : c.name.trim() || 'wedge'
+  }
+  if (hasDuplicateType) return c.name.trim() || clubNoun(c.club_type)
+  return clubNoun(c.club_type)
+}
+
+/**
  * One hole or overlap as a sentence under the chart (#1630), split so the
  * screen can set the figure apart: "9-iron and pitching wedge overlap by" ·
  * "8 yd" · ".", or "7-iron and pitching wedge leave a" · "33 yd" · " hole.".
