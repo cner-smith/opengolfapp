@@ -7,7 +7,6 @@ import {
   computeDetailedStats,
   DEFAULT_HANDICAP,
   formatClubLabel,
-  formatSG,
   isPartialRound,
   wholeRoundWindow,
   roundHolesPlayed,
@@ -31,12 +30,14 @@ import { getCached, setCached } from '../../lib/screenCache'
 import { useUnits } from '../../hooks/useUnits'
 import { Entrance } from '../../components/ui/Entrance'
 import { FONT, TYPE } from '../../lib/typography'
-import { PaperTile, SectionHead, StatTile } from '../../components/paper/Section'
+import { SectionHead, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
 import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 import { StatsSkeleton } from './InsightsSkeleton'
+import { SERIES, SgTiles } from './SgTrend'
+import { useCountUp } from '../../hooks/useCountUp'
 import { Rocker } from '../paper/Paper'
 import { WEB_URL } from '../../lib/webLinks'
 
@@ -56,12 +57,6 @@ const CHART_BOTTOM = 28
 // a third tile off the line, and grow takes up what the gap leaves.
 const TILE = { flexGrow: 1, flexBasis: '40%' } as const
 
-const SERIES = [
-  { key: 'sg_off_tee', trend: 'offTee', label: 'Off the tee', color: '#1F3D2C', dash: '0' },
-  { key: 'sg_approach', trend: 'approach', label: 'Approach', color: '#A33A2A', dash: '6,3' },
-  { key: 'sg_around_green', trend: 'aroundGreen', label: 'Around the green', color: '#A66A1F', dash: '2,3' },
-  { key: 'sg_putting', trend: 'putting', label: 'Putting', color: '#1C211C', dash: '6,3,2,3' },
-] as const
 
 const N_OPTIONS = ['5', '10', '20'] as const
 
@@ -221,6 +216,9 @@ export function StatsBody() {
         : null,
     [rounds, handicap],
   )
+  // Headline scoring figures count in, as on the web and Home (#1634).
+  const avgScore = useCountUp(stats?.scoring.avgScore ?? null)
+  const bestScore = useCountUp(stats?.scoring.bestRound ?? null)
   const bandMax = Math.max(0.5, ...(stats?.approachByDistance ?? []).map((b) => Math.abs(b.avgSg ?? 0)))
 
   return (
@@ -254,52 +252,7 @@ export function StatsBody() {
                 Per round, last {wholeRounds.length} round{wholeRounds.length === 1 ? '' : 's'}, against a{' '}
                 {formatWholeHandicap(handicap ?? DEFAULT_HANDICAP)}-handicap.
               </Text>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: 14,
-                }}
-              >
-                {avgs.map((s) => (
-                  <PaperTile key={s.key} style={TILE}>
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 8,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 10,
-                          height: 2,
-                          backgroundColor: s.color,
-                        }}
-                      />
-                      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
-                        {s.label}
-                      </Text>
-                    </View>
-                    <Text
-                      maxFontSizeMultiplier={FONT_CAP}
-                      style={[TYPE.serif, {
-                        fontSize: 26,
-                        color:
-                          s.value != null && s.value > 0
-                            ? P.forest
-                            : s.value != null && s.value < 0
-                              ? P.neg
-                              : P.inkDim,
-                        fontVariant: ['tabular-nums'],
-                      }]}
-                    >
-                      {s.value == null ? '—' : formatSG(s.value)}
-                    </Text>
-                  </PaperTile>
-                ))}
-              </View>
+              <SgTiles avgs={avgs} />
             </Section>
             </Entrance>
 
@@ -481,8 +434,8 @@ export function StatsBody() {
               <Entrance index={2}>
               <Section title="Scoring">
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
-                  <StatTile style={TILE} label="Average score" value={fmtNum(stats.scoring.avgScore, 1)} />
-                  <BestRoundTile style={TILE} score={fmtInt(stats.scoring.bestRound)} best={stats.best} />
+                  <StatTile style={TILE} label="Average score" value={fmtNum(avgScore, 1)} />
+                  <BestRoundTile style={TILE} score={fmtInt(bestScore)} best={stats.best} />
                 </View>
                 <LedgerRow label="Worst round" value={fmtInt(stats.scoring.worstRound)} />
                 <LedgerRow label="Par 3s" value={fmtNum(stats.scoring.avgPar3, 2)} />
