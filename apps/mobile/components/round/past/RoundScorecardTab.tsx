@@ -479,11 +479,15 @@ function HoleTable({
                     : `Hole ${h.number}, add shots`
                 }
                 onPress={() => onOpenShots(h)}
-                hitSlop={5}
-                faceStyle={{ minHeight: 34, paddingHorizontal: 10, flexDirection: 'row', gap: 2 }}
+                hitSlop={8}
+                // A margin note, not a wall of keys (#1706): the count, and a
+                // dimmed "+ Add shots" where the hole has none, so gaps show.
+                faceStyle={{ minHeight: 32, paddingHorizontal: 8, flexDirection: 'row', gap: 2 }}
               >
-                <KeyText size={13}>Shots</KeyText>
-                <Icon.next size={14} />
+                <KeyText size={13} numberOfLines={2} disabled={shotCount === 0} style={{ flexShrink: 1, textAlign: 'center' }}>
+                  {shotCount > 0 ? `${shotCount} shot${shotCount === 1 ? '' : 's'}` : '+ Add shots'}
+                </KeyText>
+                <Icon.next size={14} color={shotCount === 0 ? P.ink45 : undefined} />
               </Key>
             </View>
           </View>
