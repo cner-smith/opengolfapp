@@ -516,39 +516,66 @@ const bigNumber: TextStyle = {
 
 // A number that rolls when it changes (web's onb-tick): the old one slides up
 // and out, the new one in from 6 px below, 120 ms. Reduce motion: a swap.
+// The change is caught during render and each roll mounts fresh lines, so the
+// first frame already has the new number hidden and the old one shown (an
+// effect after paint let the new number flash first).
 function RollingNumber({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
   const reduceMotion = useReducedMotion()
-  const [prev, setPrev] = useState<string | null>(null)
-  const last = useRef(text)
-  const t = useSharedValue(1)
-  useEffect(() => {
-    if (last.current === text) return
-    const old = last.current
-    last.current = text
-    if (reduceMotion) return
-    setPrev(old)
-    t.value = 0
-    t.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) })
-    const done = setTimeout(() => setPrev(null), 130)
-    return () => clearTimeout(done)
-  }, [text, reduceMotion, t])
-  const inStyle = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: 6 * (1 - t.value) }] }))
-  const outStyle = useAnimatedStyle(() => ({ opacity: 1 - t.value, transform: [{ translateY: -6 * t.value }] }))
+  const [roll, setRoll] = useState<{ text: string; prev: string | null; n: number }>({ text, prev: null, n: 0 })
+  if (roll.text !== text) setRoll({ text, prev: reduceMotion ? null : roll.text, n: roll.n + 1 })
+  const n = roll.n
+  const settle = () => setRoll((r) => (r.n === n ? { ...r, prev: null } : r))
   return (
     <View style={{ overflow: 'hidden' }}>
-      <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[style, inStyle]}>
-        {text}
-      </Animated.Text>
-      {prev != null && (
-        <Animated.Text
-          maxFontSizeMultiplier={FONT_CAP}
-          importantForAccessibility="no"
-          style={[style, { position: 'absolute', left: 0, right: 0, top: 0 }, outStyle]}
-        >
-          {prev}
-        </Animated.Text>
+      <RollLine key={`in${n}`} rolling={n > 0 && !reduceMotion} style={style}>
+        {roll.text}
+      </RollLine>
+      {roll.prev != null && (
+        <RollLine key={`out${n}`} out rolling style={style} onDone={settle}>
+          {roll.prev}
+        </RollLine>
       )}
     </View>
+  )
+}
+
+// One line of a roll. Its shared value starts where the roll starts, and the
+// first frame paints useAnimatedStyle's initial run of it.
+function RollLine({
+  children,
+  out = false,
+  rolling,
+  style,
+  onDone,
+}: {
+  children: string
+  out?: boolean
+  rolling: boolean
+  style: StyleProp<TextStyle>
+  onDone?: () => void
+}) {
+  const t = useSharedValue(rolling ? 0 : 1)
+  useEffect(() => {
+    if (!rolling) return
+    t.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) })
+    if (!onDone) return
+    const done = setTimeout(onDone, 130)
+    return () => clearTimeout(done)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount (each roll remounts)
+  }, [])
+  const animated = useAnimatedStyle(() =>
+    out
+      ? { opacity: 1 - t.value, transform: [{ translateY: -6 * t.value }] }
+      : { opacity: t.value, transform: [{ translateY: 6 * (1 - t.value) }] },
+  )
+  return (
+    <Animated.Text
+      maxFontSizeMultiplier={FONT_CAP}
+      importantForAccessibility={out ? 'no' : 'auto'}
+      style={[style, out && { position: 'absolute', left: 0, right: 0, top: 0 }, animated]}
+    >
+      {children}
+    </Animated.Text>
   )
 }
 
