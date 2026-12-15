@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readScoreEntry } from '../score-entry'
+import { belowShotsMessage, readScoreEntry } from '../score-entry'
 
 describe('readScoreEntry', () => {
   it('a cleared cell keeps the stored score instead of saving 0 (#1828)', () => {
@@ -22,3 +22,11 @@ describe('readScoreEntry', () => {
   })
 })
 
+
+describe('belowShotsMessage', () => {
+  it('names the count when known, in the right number', () => {
+    expect(belowShotsMessage(1)).toBe("This hole has 1 shot logged, so its score can't be lower than 1.")
+    expect(belowShotsMessage(3)).toBe("This hole has 3 shots logged, so its score can't be lower than 3.")
+    expect(belowShotsMessage()).toBe('That score is lower than the shots logged on this hole.')
+  })
+})
