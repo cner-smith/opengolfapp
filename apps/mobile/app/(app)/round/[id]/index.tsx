@@ -112,6 +112,8 @@ function RoundScreen() {
   const [holes, setHoles] = useState<HoleRow[]>([])
   const [holeScores, setHoleScores] = useState<HoleScoreRow[]>([])
   const [shots, setShotsLoaded] = useState<ShotRow[]>([])
+  // The shots have loaded (cache or fetch), so a hole's count is known.
+  const [shotsReady, setShotsReady] = useState(false)
   // What changed since strokes gained was worked out (#1703). Every setShots
   // below is a player's shot edit; loads go through setShotsLoaded.
   const [sgStale, setSgStale] = useState<SGStale>(null)
@@ -211,8 +213,10 @@ function RoundScreen() {
       setHoles(cached.holes)
       setHoleScores(cached.holeScores)
       setShotsLoaded(cached.shots)
+      setShotsReady(true)
       setLoading(false)
     } else {
+      setShotsReady(false)
       setLoading(true)
     }
     setError(null)
@@ -412,6 +416,7 @@ function RoundScreen() {
         .then(({ data, error }) => {
           if (!active || error) return
           setShotsLoaded(data ?? [])
+          setShotsReady(true)
         })
       return () => {
         active = false
@@ -760,6 +765,8 @@ function RoundScreen() {
           holes={sortedHoles}
           scoresByHoleId={scoresByHoleId}
           shotCountByHoleScoreId={holeScoreShotCount}
+          // No hole scores: no shots to wait for.
+          shotsReady={shotsReady || holeScores.length === 0}
           shotsByHoleScoreId={shotsByHoleScoreId}
           resolvedHoleByNumber={resolvedHoleByNumber}
           totals={totals}

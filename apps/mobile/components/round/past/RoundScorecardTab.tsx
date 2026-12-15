@@ -48,7 +48,9 @@ type DrillRow = Database['public']['Tables']['drills']['Row']
 
 const sg = (n: number) => formatSG(n)
 
-const COL = { hole: 34, par: 34, score: 56, putts: 44, fwy: 36, green: 46 }
+// Narrow enough that the Shots key ('+ Add shots', '3 shots ›') keeps one
+// line on a 360 dp phone (#1706); putts stays 44 for its tap target.
+const COL = { hole: 28, par: 28, score: 50, putts: 44, fwy: 32, green: 40 }
 
 export function RoundScorecardTab({
   round,
@@ -57,6 +59,7 @@ export function RoundScorecardTab({
   scoresByHoleId,
   shotCountByHoleScoreId,
   shotsByHoleScoreId,
+  shotsReady,
   resolvedHoleByNumber,
   totals,
   handicap,
@@ -77,6 +80,8 @@ export function RoundScorecardTab({
   scoresByHoleId: Map<string, HoleScoreRow>
   shotCountByHoleScoreId: Map<string, number>
   shotsByHoleScoreId: Map<string, ShotRow[]>
+  /** The shots have loaded: until then a hole's count isn't known. */
+  shotsReady: boolean
   /** Par for the tee played with the round's override folded in (resolveHole). */
   resolvedHoleByNumber: Map<number, ResolvedHole>
   /** scoredTotals over the round's holes. */
@@ -218,6 +223,7 @@ export function RoundScorecardTab({
         resolvedHoleByNumber={resolvedHoleByNumber}
         shotCountByHoleScoreId={shotCountByHoleScoreId}
         shotsByHoleScoreId={shotsByHoleScoreId}
+        shotsReady={shotsReady}
         onCommit={onCommit}
         onOpenShots={onOpenShots}
       />
@@ -399,6 +405,7 @@ function HoleTable({
   resolvedHoleByNumber,
   shotCountByHoleScoreId,
   shotsByHoleScoreId,
+  shotsReady,
   onCommit,
   onOpenShots,
 }: {
@@ -411,6 +418,7 @@ function HoleTable({
   resolvedHoleByNumber: Map<number, ResolvedHole>
   shotCountByHoleScoreId: Map<string, number>
   shotsByHoleScoreId: Map<string, ShotRow[]>
+  shotsReady: boolean
   onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => void
   onOpenShots: (hole: HoleRow) => void
 }) {
@@ -581,23 +589,29 @@ function HoleTable({
               ),
             )}
             <View style={{ flex: 1, alignItems: 'flex-end' }}>
-              <Key
-                accessibilityLabel={
-                  shotCount > 0
-                    ? `Hole ${h.number}, ${shotCount} shot${shotCount === 1 ? '' : 's'}, edit`
-                    : `Hole ${h.number}, add shots`
-                }
-                onPress={() => onOpenShots(h)}
-                hitSlop={8}
-                // A margin note, not a wall of keys (#1706): the count, and a
-                // dimmed "+ Add shots" where the hole has none, so gaps show.
-                faceStyle={{ minHeight: 32, paddingHorizontal: 8, flexDirection: 'row', gap: 2 }}
-              >
-                <KeyText size={13} numberOfLines={2} disabled={shotCount === 0} style={{ flexShrink: 1, textAlign: 'center' }}>
-                  {shotCount > 0 ? `${shotCount} shot${shotCount === 1 ? '' : 's'}` : '+ Add shots'}
-                </KeyText>
-                <Icon.next size={14} color={shotCount === 0 ? P.ink45 : undefined} />
-              </Key>
+              {/* Blank until the shots load: a '+ Add shots' that turns into
+                  '3 shots' a moment later misreads the hole (#1706). */}
+              {shotsReady && (
+                <Key
+                  accessibilityLabel={
+                    shotCount > 0
+                      ? `Hole ${h.number}, ${shotCount} shot${shotCount === 1 ? '' : 's'}, edit`
+                      : `Hole ${h.number}, add shots`
+                  }
+                  onPress={() => onOpenShots(h)}
+                  hitSlop={8}
+                  // A margin note, not a wall of keys (#1706): the count, and a
+                  // dimmed "+ Add shots" where the hole has none, so gaps show.
+                  // One line: the web's add key has no chevron, and a large font
+                  // shrinks the label rather than wrapping it.
+                  faceStyle={{ minHeight: 32, paddingHorizontal: 7, flexDirection: 'row', gap: 2 }}
+                >
+                  <KeyText size={13} numberOfLines={1} adjustsFontSizeToFit disabled={shotCount === 0} style={{ flexShrink: 1 }}>
+                    {shotCount > 0 ? `${shotCount} shot${shotCount === 1 ? '' : 's'}` : '+ Add shots'}
+                  </KeyText>
+                  {shotCount > 0 && <Icon.next size={14} />}
+                </Key>
+              )}
             </View>
           </View>
         )
