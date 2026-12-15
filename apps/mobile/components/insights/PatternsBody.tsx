@@ -175,8 +175,10 @@ export function PatternsBody() {
     setFocus(null)
   }, [colourBy, club])
   useEffect(() => setHot(null), [club, view, lieType, forward, side])
-  // Rows are kept with the club they belong to, so a new club never shows the
-  // last one's shots, finding or share card while it loads.
+  // Rows are kept with the club they belong to. While a new club loads, the
+  // last club's rows stay on screen so the chart and figures move to the new
+  // values instead of blanking (#1644); every word below names the club the
+  // rows belong to (shownClub), never the picked one before its rows arrive.
   const [loaded, setLoaded] = useState<{ club: Club; rows: ShotRow[]; error: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -236,7 +238,8 @@ export function PatternsBody() {
       }
     }, [user?.id, club, attempt]),
   )
-  const current = loaded?.club === club ? loaded : null
+  const current = loaded && (loaded.club === club || !loaded.error) ? loaded : null
+  const shownClub = current?.club ?? club
   const shots = current?.rows ?? NO_ROWS
   const loading = !current
   const loadError = current?.error ?? false
@@ -367,7 +370,7 @@ export function PatternsBody() {
     )
   }
 
-  const noun = clubNoun(club)
+  const noun = clubNoun(shownClub)
   const pad = 18
   const chartWidth = screenWidth - pad * 2 - 2 - 16
   const n = points.length
@@ -393,7 +396,7 @@ export function PatternsBody() {
   const ghost = recentOn ? { stats: rva.all, label: `all ${n}` } : filtered && allStats ? { stats: allStats, label: 'all lies' } : null
   const recentIds = recentOn ? new Set(newest.recent.map((p) => p.id)) : null
 
-  const finding = shownStats && !loading ? findingLine(shownStats, shown, club, unit, tee) : null
+  const finding = shownStats && !loading ? findingLine(shownStats, shown, shownClub, unit, tee) : null
   // One line, so the chart starts higher: the club is in the finding and the ladder.
   const subline = `${shownN} shot${shownN === 1 ? '' : 's'}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from your aim${shownStats ? `: ${readQuality(shownN)}` : ''}.`
   const recent = rva ? latestParts(rva, RECENT, n, unit) : null
@@ -579,7 +582,7 @@ export function PatternsBody() {
                 ) : view === 'aim' ? (
                   <AimPlot {...chartProps} />
                 ) : (
-                  <TeePlot key={club} {...chartProps} />
+                  <TeePlot key={shownClub} {...chartProps} />
                 )}
               </View>
               <View style={{ padding: 8, gap: 8, borderTopWidth: 1, borderColor: '#ECE6D8' }}>
@@ -637,21 +640,21 @@ export function PatternsBody() {
             <PatternNumbers
               stats={shownStats}
               points={shown}
-              typicalYards={typicalYards(club)}
+              typicalYards={typicalYards(shownClub)}
               unit={unit}
               shotsNote={recentOn ? `Your latest ${shownN} of ${n}` : filtered ? 'With these filters' : 'With an aim, from any lie'}
               filtered={filtered}
               teeShots={tee}
               leftHanded={leftHanded}
               onColour={setColourBy}
-              practice={practiceCategory(club, shown)}
+              practice={practiceCategory(shownClub, shown)}
               onExport={handleShare}
               sharing={sharing}
             />
           ) : !loading && !loadError ? (
             <View style={{ marginTop: 26 }}>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 16, lineHeight: 24 }]}>
-                {n === 0 ? 'None' : `Only ${n}`} of your {aimed(club)} {noun} shots {n === 1 ? 'was' : 'were'} {filterPhrase}. A pattern needs five.
+                {n === 0 ? 'None' : `Only ${n}`} of your {aimed(shownClub)} {noun} shots {n === 1 ? 'was' : 'were'} {filterPhrase}. A pattern needs five.
                 {compare}
               </Text>
               <Key accessibilityLabel="See every lie" onPress={clearFilters} style={{ alignSelf: 'flex-start', marginTop: 12 }} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>

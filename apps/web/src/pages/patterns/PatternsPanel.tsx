@@ -200,7 +200,7 @@ export function PatternsPanel() {
       if (!node) throw new Error('share card not ready')
       const blob = await toBlob(node, { width: SHARE_CARD_W, height: SHARE_CARD_H, cacheBust: true, backgroundColor: '#FBF8F1' })
       if (!blob) throw new Error('empty blob')
-      const filename = `oga-${club}-pattern.png`
+      const filename = `oga-${shownClub}-pattern.png`
       const file = new File([blob], filename, { type: 'image/png' })
       if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
         try {
@@ -278,7 +278,9 @@ export function PatternsPanel() {
     )
   }
 
-  const noun = clubNoun(club)
+  // The club the shown shots belong to: the last club's until the picked one's arrive.
+  const shownClub = data?.club ?? club
+  const noun = clubNoun(shownClub)
   const emptyNote = clubShots === 0 ? `No aimed ${noun} shots yet` : filtered ? `No ${noun} shots ${filterPhrase}` : undefined
 
   // The legend: each group of shots under the chosen colour, with its count.
@@ -327,7 +329,7 @@ export function PatternsPanel() {
     hidden,
     focus,
     leftHanded,
-    club,
+    club: shownClub,
     labelId: ids.label,
     descId: ids.desc,
     empty: emptyNote,
@@ -343,7 +345,7 @@ export function PatternsPanel() {
   ]
   const conflicts = points.filter((p) => kinds.get(p.id) === 'conflict').length
   const caption = chartCaption({ view, stats, ghost, recentOn, colourBy, shownLayers, points, older, unit, narrow, noun, conflicts, hiddenWords, legendHidden: hidden.size > 0 })
-  const finding = stats ? findingLine(stats, points, club, unit, teeShots) : null
+  const finding = stats ? findingLine(stats, points, shownClub, unit, teeShots) : null
   const summary = chartSummary({ stats, points, unit, legend, colourBy, hiddenWords })
 
   const lieChips = (
@@ -490,7 +492,7 @@ export function PatternsPanel() {
             <PatternNumbers
               stats={stats}
               points={points}
-              typicalYards={typicalYards(club)}
+              typicalYards={typicalYards(shownClub)}
               unit={unit}
               shotsNote={recentOn ? `Your latest ${points.length} of ${filteredPoints.length}` : filtered ? `With an aim, ${filterPhrase}` : 'With an aim, from any lie'}
               filtered={filtered}
@@ -499,7 +501,7 @@ export function PatternsPanel() {
               onColour={setColourBy}
             />
           ) : !isLoading && clubShots < MIN_SAMPLES_FOR_STATS ? (
-            <PatternProgress club={club} shots={clubShots} />
+            <PatternProgress club={shownClub} shots={clubShots} />
           ) : !isLoading ? (
             <p className="font-serif text-caddie-ink" style={{ fontSize: 17, lineHeight: 1.55 }}>
               {points.length === 0 ? 'None' : `Only ${points.length}`} of your {clubShots} shots with the {noun} {points.length === 1 ? 'was' : 'were'} {filterPhrase}.{' '}
@@ -513,7 +515,7 @@ export function PatternsPanel() {
           {/* The web library can't open on a category yet, so this lands on all drills. */}
           {stats && (
             <Link to="/practice/drills" className={`flex items-center text-caddie-ink ${FOCUS_RING}`} style={{ minHeight: 48, borderBottom: '1px solid #D9D2BF', fontSize: 15, textDecoration: 'none' }}>
-              <span style={{ flex: 1 }}>Practise it: {CATEGORY_LABEL[practiceCategory(club, points)].toLowerCase()} drills</span>
+              <span style={{ flex: 1 }}>Practise it: {CATEGORY_LABEL[practiceCategory(shownClub, points)].toLowerCase()} drills</span>
               <span className="font-serif" aria-hidden style={{ fontSize: 20 }}>→</span>
             </Link>
           )}
@@ -588,7 +590,7 @@ export function PatternsPanel() {
             <ShotPatternsShareCard
               points={points}
               stats={stats}
-              club={club}
+              club={shownClub}
               finding={finding!}
               shape={tallyWords(shapeTally(points, leftHanded), SHOT_SHAPE_LABELS, points.length).value}
               toDisplay={toDisplay}
