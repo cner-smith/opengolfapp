@@ -16,7 +16,9 @@ import { P } from '../../paper/tokens'
 const toCoord = (p: LatLng): [number, number] => [p.lng, p.lat]
 
 // Lets the new coordinate reach the map (the MarkerView's native update and
-// the camera's first frame) before the stamp starts, so its first frames show.
+// the camera's first frame) before the stamp starts, so its first frames show
+// at the new spot. The disc waits too: shown at once, it painted a frame at the
+// previous ball before the view annotation moved.
 const START_MS = 80
 const LAND_MS = 220
 const LAND_FADE_MS = 160
@@ -37,8 +39,12 @@ const DISC = 18
 // for onLayoutChange), and a ShapeSource/LineLayer is added to the style
 // asynchronously, so a stamp mounted at the Mark spent most of its life
 // invisible. A MarkerView, not the ball's PointAnnotation: Android rasterises
-// a PointAnnotation's view, so it can't animate. Touches pass through; reduce
-// motion draws nothing.
+// a PointAnnotation's view, so it can't animate. A Mark is made where the
+// player stands, so the stamp sits on the GPS puck: Mapbox hides a view
+// annotation that collides with the puck unless allowOverlapWithPuck is set
+// (default false; RNMBXMarkerView passes it to ViewAnnotationOptions), which
+// hid the whole stamp at the new spot. Touches pass through; reduce motion
+// draws nothing.
 export function MarkStamp({ at, from, play, styleLoaded }: { at: LatLng; from: LatLng | null; play: number; styleLoaded: boolean }) {
   const reduce = useReducedMotion()
   const ring = useSharedValue(1)
@@ -57,9 +63,10 @@ export function MarkStamp({ at, from, play, styleLoaded }: { at: LatLng; from: L
     ring.value = withDelay(START_MS, withTiming(1, { duration: RING_MS, easing: Easing.out(Easing.cubic) }))
     land.value = 0
     land.value = withDelay(START_MS, withTiming(1, { duration: LAND_MS, easing: Easing.out(Easing.cubic) }))
+    landOpacity.value = 0
     landOpacity.value = withSequence(
-      withTiming(1, { duration: 0 }),
-      withDelay(START_MS + LAND_MS, withTiming(0, { duration: LAND_FADE_MS })),
+      withDelay(START_MS, withTiming(1, { duration: 0 })),
+      withDelay(LAND_MS, withTiming(0, { duration: LAND_FADE_MS })),
     )
     if (!from) return
     let raf = 0
@@ -98,7 +105,7 @@ export function MarkStamp({ at, from, play, styleLoaded }: { at: LatLng; from: L
           <Mapbox.LineLayer id="markStampLegLine" style={{ lineColor: P.raised, lineWidth: 2, lineOpacity: legOpacity, lineCap: 'round' }} />
         </Mapbox.ShapeSource>
       ) : null}
-      <Mapbox.MarkerView coordinate={toCoord(at)} anchor={{ x: 0.5, y: 0.5 }} allowOverlap pointerEvents="none">
+      <Mapbox.MarkerView coordinate={toCoord(at)} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck pointerEvents="none">
         <View pointerEvents="none" style={{ width: RING_R * 2 + 4, height: RING_R * 2 + 4, alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View
             style={[
