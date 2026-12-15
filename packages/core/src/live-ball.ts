@@ -216,6 +216,9 @@ export interface LiveShotRow {
   /** Optional: offline caches written before #1483 lack them. */
   aim_lat?: number | null
   aim_lng?: number | null
+  /** Where it finished. Optional: offline caches written before #1811 lack them. */
+  end_lat?: number | null
+  end_lng?: number | null
 }
 
 /** A shot on the live hole: where it was played from and what the round stored for it. */
@@ -244,6 +247,11 @@ export interface LiveHoleShots {
   lastHoled: boolean
   /** The hole's latest row was played from the green. */
   lastPutt: boolean
+  /** The id of the hole's latest row when it is stored with no end, and isn't a made
+   *  putt: the next Mark is where it finished. A row read without the end columns
+   *  doesn't count (unknown, not empty). Lets a hole resumed after an app kill end
+   *  the shot played before it (#1811). */
+  awaitingEnd: string | null
 }
 
 /** A shot added after another one that the server's insert_shot hasn't run for yet. */
@@ -285,6 +293,8 @@ export function liveHoleShots(
       putt_distance_ft: p.putt_distance_ft ?? null,
       aim_lat: p.aim_lat ?? null,
       aim_lng: p.aim_lng ?? null,
+      end_lat: p.end_lat,
+      end_lng: p.end_lng,
     })
   }
   const fromServer = new Set(rows.slice(0, remoteCount))
@@ -329,6 +339,8 @@ export function liveHoleShots(
     putts: rows.filter((r) => isPuttShot(r.lie_type)).length,
     lastHoled: last?.putt_result === 'made',
     lastPutt: !!last && isPuttShot(last.lie_type),
+    awaitingEnd:
+      last?.id && last.end_lat === null && last.end_lng === null && last.putt_result !== 'made' ? last.id : null,
   }
 }
 

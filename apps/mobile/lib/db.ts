@@ -241,6 +241,29 @@ export async function setPendingShotEnd(
   return { status: row.status, remote_id: row.remote_id }
 }
 
+// Where a shot finished, on its local row by client id (#1811): the shot a
+// resumed hole ends, which the in-memory local id didn't survive an app kill
+// to find. 'queued': the row is still pending, so the sync carries the end (a
+// drain that sent the old payload leaves it pending: markShotSynced matches the
+// payload it sent). 'synced' or 'none' (synced in an earlier session and
+// purged): the server row needs the write too.
+export async function setLocalShotEnd(
+  clientId: string,
+  lat: number,
+  lng: number,
+): Promise<'queued' | 'synced' | 'none'> {
+  await mirrorLocalShot(clientId, { end_lat: lat, end_lng: lng })
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ status: PendingShot['status'] }>(
+    `SELECT status FROM pending_shots
+     WHERE json_extract(payload, '$.id') = ?
+       AND status IN ('pending', 'synced')`,
+    clientId,
+  )
+  if (!row) return 'none'
+  return row.status === 'pending' ? 'queued' : 'synced'
+}
+
 /**
  * Rewrites BOTH out-of-bounds representations on a locally-queued shot —
  * pending OR already synced — keyed on the client-generated payload id.
