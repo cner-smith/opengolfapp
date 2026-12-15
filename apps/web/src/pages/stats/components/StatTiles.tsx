@@ -7,7 +7,8 @@ const sgTone = (v: number | null) =>
   v == null || Math.abs(v) < 0.005 ? '#5C6356' : v > 0 ? '#1F3D2C' : '#A33A2A'
 
 // SG headline tile: the category's key, the figure counting in, then a small
-// diverging bar on the shared scale so the four compare at a glance.
+// diverging bar on the shared scale so the four compare at a glance. The tile
+// is also the trend's selector (#1726): pressed in = that line brought forward.
 export function SgTile({
   label,
   color,
@@ -15,6 +16,8 @@ export function SgTile({
   value,
   scale = 2,
   index = 0,
+  pressed,
+  onPress,
 }: {
   label: string
   color: string
@@ -22,43 +25,55 @@ export function SgTile({
   value: number | null
   scale?: number
   index?: number
+  pressed: boolean
+  onPress: () => void
 }) {
   const shown = useCountUp(value, { delay: index * 60 })
   const half = value == null ? 0 : Math.min(1, Math.abs(value) / scale) * 50
   return (
-    <div className="paper-tile st-rise" style={{ padding: '16px 18px 18px', animationDelay: `${index * 60}ms` }}>
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onPress}
+      className="paper-tile st-tile st-rise flex flex-col"
+      style={{ padding: '16px 18px 18px', animationDelay: `${index * 60}ms` }}
+    >
       <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
         <svg width="16" height="8" aria-hidden style={{ flexShrink: 0 }}>
           <line x1="0" y1="4" x2="16" y2="4" stroke={color} strokeWidth="2" strokeDasharray={dash} />
         </svg>
         <span className="text-caddie-ink-dim" style={{ fontSize: 13 }}>{label}</span>
       </div>
-      <div
-        className="font-serif tabular"
-        style={{ fontSize: 'clamp(30px, 2.9vw, 42px)', fontStyle: 'italic', fontWeight: 500, color: sgTone(value), lineHeight: 1.05 }}
-      >
-        {shown == null ? '—' : formatSG(shown)}
+      {/* Number and bar sit at the tile's foot, so a label that wraps never
+          lifts one bar off its row's line (#1737). */}
+      <div style={{ marginTop: 'auto' }}>
+        <div
+          className="font-serif tabular"
+          style={{ fontSize: 'clamp(30px, 2.9vw, 42px)', fontStyle: 'italic', fontWeight: 500, color: sgTone(value), lineHeight: 1.05 }}
+        >
+          {shown == null ? '—' : formatSG(shown)}
+        </div>
+        <div aria-hidden style={{ position: 'relative', height: 8, marginTop: 14 }}>
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, background: '#D9D2BF' }} />
+          <div style={{ position: 'absolute', left: '50%', top: -1, height: 10, width: 1, background: '#1C211C' }} />
+          {value != null && half > 0 && (
+            <div
+              className="st-grow"
+              style={{
+                position: 'absolute',
+                top: 1,
+                height: 7,
+                background: value >= 0 ? '#1F3D2C' : '#A33A2A',
+                left: value >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                transformOrigin: value >= 0 ? 'left' : 'right',
+                animationDelay: `${120 + index * 60}ms`,
+              }}
+            />
+          )}
+        </div>
       </div>
-      <div aria-hidden style={{ position: 'relative', height: 8, marginTop: 14 }}>
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, background: '#D9D2BF' }} />
-        <div style={{ position: 'absolute', left: '50%', top: -1, height: 10, width: 1, background: '#1C211C' }} />
-        {value != null && half > 0 && (
-          <div
-            className="st-grow"
-            style={{
-              position: 'absolute',
-              top: 1,
-              height: 7,
-              background: value >= 0 ? '#1C211C' : '#A33A2A',
-              left: value >= 0 ? '50%' : `${50 - half}%`,
-              width: `${half}%`,
-              transformOrigin: value >= 0 ? 'left' : 'right',
-              animationDelay: `${120 + index * 60}ms`,
-            }}
-          />
-        )}
-      </div>
-    </div>
+    </button>
   )
 }
 
@@ -67,12 +82,15 @@ export function StatTile({
   value,
   subtle,
   spark,
+  sparkSuffix = '',
 }: {
   label: string
   value: string
   subtle?: string
   /** Per-round values, oldest → newest (#1354); empty draws nothing. */
   spark?: number[]
+  /** The latest value's unit ('%'), so it reads as the same stat. */
+  sparkSuffix?: string
 }) {
   return (
     <div className="paper-tile" style={{ padding: '16px 18px' }}>
@@ -87,24 +105,24 @@ export function StatTile({
           {subtle}
         </div>
       )}
-      {spark && spark.length > 0 && <Sparkline values={spark} />}
+      {spark && spark.length > 0 && <Sparkline values={spark} suffix={sparkSuffix} />}
     </div>
   )
 }
 
-// The last rounds under a tile's number: no axis, a dot and the exact value
-// on the latest round, no trend words (#1354).
+// The last rounds under a tile's number: no axis, a dot and the latest
+// round's value, labelled 'last' (#1649, as mobile), no trend words (#1354).
 const SPARK_W = 100
 const SPARK_H = 22
 
-function Sparkline({ values }: { values: number[] }) {
+function Sparkline({ values, suffix }: { values: number[]; suffix: string }) {
   const pts = sparkPoints(values, SPARK_W, SPARK_H)
   const last = pts[pts.length - 1]!
   const latest = Math.round(values[values.length - 1]!)
   return (
     <div
       role="img"
-      aria-label={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}.`}
+      aria-label={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}${suffix}.`}
       className="flex items-center"
       style={{ gap: 8, marginTop: 10 }}
     >
@@ -130,10 +148,10 @@ function Sparkline({ values }: { values: number[] }) {
       </div>
       <span
         aria-hidden
-        className="font-serif tabular text-caddie-ink"
-        style={{ fontSize: 13, lineHeight: 1, minWidth: 18, position: 'relative', top: last.y - SPARK_H / 2 }}
+        className="text-caddie-ink-dim"
+        style={{ fontSize: 11, lineHeight: 1, whiteSpace: 'nowrap', position: 'relative', top: last.y - SPARK_H / 2 }}
       >
-        {latest}
+        last <span className="font-serif tabular text-caddie-ink" style={{ fontSize: 13 }}>{latest}{suffix}</span>
       </span>
     </div>
   )

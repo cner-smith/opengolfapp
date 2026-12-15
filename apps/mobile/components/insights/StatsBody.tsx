@@ -1,13 +1,19 @@
-import { useCallback, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
+import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import Svg, { Circle, Line as SvgLine, Polyline, Text as SvgText } from 'react-native-svg'
+// The gesture-handler ScrollView, so the trend's hold-to-read takes over from
+// scrolling once it activates (a plain RN ScrollView can still steal it).
+import { ScrollView } from 'react-native-gesture-handler'
 import {
   clubDistanceStats,
   computeDetailedStats,
   DEFAULT_HANDICAP,
-  formatClubLabel,
-  formatSG,
+  formatClubName,
+  formatShotCount,
+  formatEnumLabel,
+  formatMissLabel,
+  resultQualityWord,
   isPartialRound,
   wholeRoundWindow,
   roundHolesPlayed,
@@ -15,14 +21,11 @@ import {
   sgFinding,
   formatWholeHandicap,
   sgStandouts,
-  sgTrend,
-  symmetricNiceTicks,
   YARDS_TO_METERS,
   type ApproachBandStat,
   type DetailedRound,
   type DetailedStats,
   type SGAverages,
-  parseLocalDate,
 } from '@oga/core'
 import { getProfile, getRoundsWithDetails } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -30,12 +33,18 @@ import { useAuth } from '../../hooks/useAuth'
 import { getCached, setCached } from '../../lib/screenCache'
 import { useUnits } from '../../hooks/useUnits'
 import { Entrance } from '../../components/ui/Entrance'
-import { FONT, TYPE } from '../../lib/typography'
-import { PaperTile, SectionHead, StatTile } from '../../components/paper/Section'
+import { TYPE } from '../../lib/typography'
+import { SectionHead, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
 import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
+import { StatsSkeleton } from './InsightsSkeleton'
+import { SERIES, SgTiles, TrendChart, type SeriesKey } from './SgTrend'
+import { haptic } from '../../lib/haptics'
+import { useCountUp } from '../../hooks/useCountUp'
+import { Rocker } from '../paper/Paper'
+import { WEB_URL } from '../../lib/webLinks'
 
 // Short labels for the standout callout, keyed to SGAverages (camelCase);
 // kept identical to the web stats page so the prose reads the same. #522
@@ -45,27 +54,22 @@ const SG_STANDOUT_LABEL: Record<keyof SGAverages, string> = {
   aroundGreen: 'Around the green',
   putting: 'Putting',
 }
-// Pin x-axis to chart bottom regardless of where y=0 falls in domain.
-const CHART_HEIGHT = 260
-const CHART_BOTTOM = 28
-
 // Two stat tiles per row, filling it edge to edge: a basis over a third keeps
 // a third tile off the line, and grow takes up what the gap leaves.
 const TILE = { flexGrow: 1, flexBasis: '40%' } as const
 
-const SERIES = [
-  { key: 'sg_off_tee', trend: 'offTee', label: 'Off the tee', color: '#1F3D2C', dash: '0' },
-  { key: 'sg_approach', trend: 'approach', label: 'Approach', color: '#A33A2A', dash: '6,3' },
-  { key: 'sg_around_green', trend: 'aroundGreen', label: 'Around the green', color: '#A66A1F', dash: '2,3' },
-  { key: 'sg_putting', trend: 'putting', label: 'Putting', color: '#1C211C', dash: '6,3,2,3' },
-] as const
 
-// The Scoring side of Insights (#1535). The rounds window `n` lives in the
-// Insights header (StatsHeaderControls), so the screen owns it.
-export function StatsBody({ n }: { n: number }) {
+const N_OPTIONS = ['5', '10', '20'] as const
+
+// The Scoring side of Insights (#1535). It owns the rounds window: a rocker at
+// the top of the body, as on the web phone layout (#1640).
+export function StatsBody() {
   const { user } = useAuth()
-  // The trend opens on all four; picking one brings it forward.
-  const [focus, setFocus] = useState<(typeof SERIES)[number]['key'] | null>(null)
+  const [n, setN] = useState(10)
+  // The trend opens on the headline's weakest category, so the chart tells
+  // the sentence above it (#1635, as the web #1726); a tile brings its own
+  // line forward and 'Show all four' levels them. undefined = not picked yet.
+  const [picked, setPicked] = useState<SeriesKey | null | undefined>(undefined)
   // Fetch the max window (L20) once and slice client-side per toggle — the
   // L5/L10/L20 chips used to refire the whole nested query (#599). Seeded
   // from the screen cache so a revisit renders instantly.
@@ -151,53 +155,6 @@ export function StatsBody({ n }: { n: number }) {
     return SERIES.map((s) => ({ ...s, value: breakdown.find((b) => b.key === s.key)?.value ?? null }))
   }, [wholeRounds])
 
-  // Each category's line is its raw per-round SG from core sgTrend, built once
-  // per rounds change. A round with no value in a category is a gap in that
-  // line, never a 0 (owner ruling, 2026-11-09), so a series is a list of
-  // unbroken runs; `data` is every point, for the axes.
-  const chartSeries = useMemo(() => {
-    const points = sgTrend(wholeRounds)
-    return SERIES.map((s) => {
-      const runs: { x: number; y: number }[][] = []
-      let run: { x: number; y: number }[] = []
-      for (const p of points) {
-        const y = p[s.trend]
-        if (y == null) {
-          if (run.length > 0) runs.push(run)
-          run = []
-        } else {
-          run.push({ x: parseLocalDate(p.date).getTime(), y })
-        }
-      }
-      if (run.length > 0) runs.push(run)
-      return { key: s.key, color: s.color, dash: s.dash, runs, data: runs.flat() }
-    })
-  }, [wholeRounds])
-
-  // Symmetric Y domain + ticks scaled to the actual data peak, so the axis
-  // labels always match the plotted lines (a fixed [-1.5..1.5] tick set got
-  // crammed into the middle once an outlier round blew out the auto-domain).
-  const sgAxis = useMemo(
-    () => symmetricNiceTicks(chartSeries.flatMap((s) => s.data.map((d) => d.y))),
-    [chartSeries],
-  )
-
-  // Chart plot geometry. X domain spans every series' data — a series has
-  // gaps where a round lacks its category, so first/last x differ per series
-  // and a single-series domain would clip the others.
-  const chartWidth = screenWidth - 36
-  const chartPad = { top: 16, right: 12, bottom: CHART_BOTTOM, left: 32 }
-  const chartPlotW = chartWidth - chartPad.left - chartPad.right
-  const chartPlotH = CHART_HEIGHT - chartPad.top - chartPad.bottom
-  const chartAllX = chartSeries.flatMap((s) => s.data.map((d) => d.x))
-  const chartXMin = chartAllX.length ? Math.min(...chartAllX) : 0
-  const chartXMax = chartAllX.length ? Math.max(...chartAllX) : 1
-  const chartXSpan = chartXMax - chartXMin || 1
-  const chartYMax = sgAxis.max || 1
-  const chartPx = (x: number) => chartPad.left + ((x - chartXMin) / chartXSpan) * chartPlotW
-  const chartPy = (y: number) =>
-    chartPad.top + (1 - (y + chartYMax) / (2 * chartYMax)) * chartPlotH
-
   // Per-club total distance (max/min/avg), from every tracked shot's
   // start→end across the loaded rounds.
   const clubDistances = useMemo(
@@ -215,13 +172,27 @@ export function StatsBody({ n }: { n: number }) {
         : null,
     [rounds, handicap],
   )
+  const weakest = stats ? sgStandouts(stats.sg).weakest : null
+  const focus = picked === undefined ? (SERIES.find((s) => s.trend === weakest?.key)?.key ?? null) : picked
+
+  // Headline scoring figures count in, as on the web and Home (#1634).
+  const avgScore = useCountUp(stats?.scoring.avgScore ?? null)
+  const bestScore = useCountUp(stats?.scoring.bestRound ?? null)
   const bandMax = Math.max(0.5, ...(stats?.approachByDistance ?? []).map((b) => Math.abs(b.avgSg ?? 0)))
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
+        <Rocker
+          options={N_OPTIONS.map((v) => ({ value: v, label: `Last ${v}`, accessibilityLabel: `Last ${v} rounds` }))}
+          value={String(n) as (typeof N_OPTIONS)[number]}
+          onChange={(v) => v && setN(Number(v))}
+          height={40}
+          fontSize={13}
+          style={{ marginBottom: 22 }}
+        />
         {loading || handicap === undefined ? (
-          <Text style={[TYPE.body, { color: '#8A8B7E', fontSize: 13 }]}>Loading…</Text>
+          <StatsSkeleton />
         ) : rounds.length === 0 ? (
           <StatsEmpty />
         ) : wholeRounds.length === 0 ? (
@@ -233,230 +204,46 @@ export function StatsBody({ n }: { n: number }) {
           />
         ) : (
           <>
-            <Entrance index={0}>
+            {/* Drawn in the skeleton's place in the same frame: a fade here
+                left the page blank for ~0.3 s between the two (INS-13). The
+                figures count in and the bars grow instead. */}
             <Section title="Strokes gained">
               {stats && <StandoutCallout sg={stats.sg} />}
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginBottom: 12 }]}>
                 Per round, last {wholeRounds.length} round{wholeRounds.length === 1 ? '' : 's'}, against a{' '}
                 {formatWholeHandicap(handicap ?? DEFAULT_HANDICAP)}-handicap.
               </Text>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: 14,
-                }}
-              >
-                {avgs.map((s) => (
-                  <PaperTile key={s.key} style={TILE}>
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 8,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 10,
-                          height: 2,
-                          backgroundColor: s.color,
-                        }}
-                      />
-                      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
-                        {s.label}
-                      </Text>
-                    </View>
-                    <Text
-                      maxFontSizeMultiplier={FONT_CAP}
-                      style={[TYPE.serif, {
-                        fontSize: 26,
-                        color:
-                          s.value != null && s.value > 0
-                            ? P.forest
-                            : s.value != null && s.value < 0
-                              ? P.neg
-                              : P.inkDim,
-                        fontVariant: ['tabular-nums'],
-                      }]}
-                    >
-                      {s.value == null ? '—' : formatSG(s.value)}
-                    </Text>
-                  </PaperTile>
-                ))}
-              </View>
+              <SgTiles avgs={avgs} focus={focus} onFocus={setPicked} />
             </Section>
-            </Entrance>
 
             <Entrance index={1}>
             <View style={{ marginBottom: 28 }}>
-              <SubHead>Round by round</SubHead>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                {[{ key: null, label: 'All four' }, ...SERIES].map((s) => {
-                  const on = focus === s.key
-                  return (
-                    <Pressable
-                      key={s.label}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      onPress={() => setFocus(s.key)}
-                      style={{ paddingHorizontal: 10, paddingVertical: 7, backgroundColor: on ? P.ink : '#EBE5D6' }}
-                    >
-                      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, color: on ? '#FBF8F1' : P.ink }]}>
-                        {s.label}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
-              <Svg width={chartWidth} height={CHART_HEIGHT}>
-                {/* Y gridlines + tick labels */}
-                {sgAxis.ticks.map((t) => (
-                  <SvgLine
-                    key={`g${t}`}
-                    x1={chartPad.left}
-                    x2={chartWidth - chartPad.right}
-                    y1={chartPy(t)}
-                    y2={chartPy(t)}
-                    stroke="#EBE5D6"
-                    strokeWidth={1}
-                  />
-                ))}
-                {sgAxis.ticks.map((t) => (
-                  <SvgText
-                    key={`l${t}`}
-                    x={chartPad.left - 6}
-                    y={chartPy(t) + 3}
-                    fontSize={9}
-                    fontFamily={FONT.mono}
-                    fill="#8A8B7E"
-                    textAnchor="end"
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <SubHead>Round by round</SubHead>
+                {focus != null && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      haptic('tick')
+                      setPicked(null)
+                    }}
+                    hitSlop={10}
                   >
-                    {String(t)}
-                  </SvgText>
-                ))}
-                {/* axes */}
-                <SvgLine
-                  x1={chartPad.left}
-                  x2={chartWidth - chartPad.right}
-                  y1={CHART_HEIGHT - chartPad.bottom}
-                  y2={CHART_HEIGHT - chartPad.bottom}
-                  stroke="#D9D2BF"
-                  strokeWidth={1}
-                />
-                <SvgLine
-                  x1={chartPad.left}
-                  x2={chartPad.left}
-                  y1={chartPad.top}
-                  y2={CHART_HEIGHT - chartPad.bottom}
-                  stroke="#D9D2BF"
-                  strokeWidth={1}
-                />
-                {/* Zero reference line */}
-                {chartSeries.some((s) => s.data.length >= 2) && (
-                  <SvgLine
-                    x1={chartPad.left}
-                    x2={chartWidth - chartPad.right}
-                    y1={chartPy(0)}
-                    y2={chartPy(0)}
-                    stroke="#9F9580"
-                    strokeWidth={1}
-                    strokeDasharray="3,3"
-                  />
-                )}
-                {/* first/last date ticks, across the combined X domain */}
-                {chartSeries.some((s) => s.data.length >= 2) && (
-                  <>
-                    <SvgText
-                      x={chartPx(chartXMin)}
-                      y={CHART_HEIGHT - chartPad.bottom + 14}
-                      fontSize={9}
-                      fontFamily={FONT.mono}
-                      fill="#8A8B7E"
-                      textAnchor="start"
+                    <Text
+                      maxFontSizeMultiplier={FONT_CAP}
+                      style={[TYPE.body, { color: P.inkDim, fontSize: 13, textDecorationLine: 'underline' }]}
                     >
-                      {new Date(chartXMin).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </SvgText>
-                    <SvgText
-                      x={chartPx(chartXMax)}
-                      y={CHART_HEIGHT - chartPad.bottom + 14}
-                      fontSize={9}
-                      fontFamily={FONT.mono}
-                      fill="#8A8B7E"
-                      textAnchor="end"
-                    >
-                      {new Date(chartXMax).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </SvgText>
-                  </>
-                )}
-                {/* SG lines, one per category */}
-                {chartSeries.map(
-                  (s) =>
-                    s.data.length >= 2 &&
-                    s.runs.map((run, i) => {
-                      const opacity = focus == null || focus === s.key ? 1 : 0.15
-                      // A value with a gap on both sides is a dot.
-                      return run.length === 1 ? (
-                        <Circle
-                          key={`${s.key}-${i}`}
-                          cx={chartPx(run[0]!.x)}
-                          cy={chartPy(run[0]!.y)}
-                          r={2.5}
-                          fill={s.color}
-                          fillOpacity={opacity}
-                        />
-                      ) : (
-                        <Polyline
-                          key={`${s.key}-${i}`}
-                          points={run.map((d) => `${chartPx(d.x)},${chartPy(d.y)}`).join(' ')}
-                          fill="none"
-                          stroke={s.color}
-                          strokeOpacity={opacity}
-                          strokeWidth={focus === s.key ? 2.5 : 1.5}
-                          strokeDasharray={focus === s.key ? undefined : s.dash}
-                        />
-                      )
-                    }),
-                )}
-              </Svg>
-              {focus == null && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: 14,
-                  marginTop: 8,
-                }}
-              >
-                {SERIES.map((s) => (
-                  <View
-                    key={s.key}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                  >
-                    <Svg width={16} height={4}>
-                      <SvgLine
-                        x1={0}
-                        y1={2}
-                        x2={16}
-                        y2={2}
-                        stroke={s.color}
-                        strokeWidth={1.5}
-                        strokeDasharray={s.dash}
-                      />
-                    </Svg>
-                    <Text style={[TYPE.body, { color: '#5C6356', fontSize: 12 }]}>
-                      {s.label}
+                      Show all four
                     </Text>
-                  </View>
-                ))}
+                  </Pressable>
+                )}
               </View>
-              )}
+              <TrendChart rounds={wholeRounds} focus={focus} width={screenWidth - 36} revealKey={n} />
               {stats && (
                 <>
                   <SubHead style={{ marginTop: 22 }}>Approach by distance</SubHead>
-                  {stats.approachByDistance.map((b) => (
-                    <ApproachBandRow key={b.key} band={b} max={bandMax} />
+                  {stats.approachByDistance.map((b, i) => (
+                    <ApproachBandRow key={b.key} band={b} max={bandMax} index={i} />
                   ))}
                 </>
               )}
@@ -467,8 +254,8 @@ export function StatsBody({ n }: { n: number }) {
               <Entrance index={2}>
               <Section title="Scoring">
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
-                  <StatTile style={TILE} label="Average score" value={fmtNum(stats.scoring.avgScore, 1)} />
-                  <BestRoundTile style={TILE} score={fmtInt(stats.scoring.bestRound)} best={stats.best} />
+                  <StatTile style={TILE} label="Average score" value={fmtNum(avgScore, 1)} />
+                  <BestRoundTile style={TILE} score={fmtInt(bestScore)} best={stats.best} />
                 </View>
                 <LedgerRow label="Worst round" value={fmtInt(stats.scoring.worstRound)} />
                 <LedgerRow label="Par 3s" value={fmtNum(stats.scoring.avgPar3, 2)} />
@@ -489,8 +276,8 @@ export function StatsBody({ n }: { n: number }) {
               <Entrance index={3}>
               <Section title="Ball striking">
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
-                  <StatTile style={TILE} label="Fairways hit" value={fmtPct(stats.ballStriking.fairwayPct)}><Sparkline values={stats.sparklines.fairwayPct} /></StatTile>
-                  <StatTile style={TILE} label="Greens in regulation" value={fmtPct(stats.ballStriking.girPct)}><Sparkline values={stats.sparklines.girPct} /></StatTile>
+                  <StatTile style={TILE} label="Fairways hit" value={fmtPct(stats.ballStriking.fairwayPct)}><Sparkline values={stats.sparklines.fairwayPct} suffix="%" /></StatTile>
+                  <StatTile style={TILE} label="Greens in regulation" value={fmtPct(stats.ballStriking.girPct)}><Sparkline values={stats.sparklines.girPct} suffix="%" /></StatTile>
                 </View>
                 <LedgerRow
                   label="Drive"
@@ -510,7 +297,7 @@ export function StatsBody({ n }: { n: number }) {
               <Section title="Short game">
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
                   <StatTile style={TILE} label="Putts a round" value={fmtNum(stats.shortGame.puttsPerRound, 1)}><Sparkline values={stats.sparklines.puttsPerRound} /></StatTile>
-                  <StatTile style={TILE} label="Up and down" value={fmtPct(stats.shortGame.upAndDownPct)}><Sparkline values={stats.sparklines.upAndDownPct} /></StatTile>
+                  <StatTile style={TILE} label="Up and down" value={fmtPct(stats.shortGame.upAndDownPct)}><Sparkline values={stats.sparklines.upAndDownPct} suffix="%" /></StatTile>
                 </View>
                 <LedgerRow label="Putts per green hit" value={fmtNum(stats.shortGame.puttsPerGir, 2)} />
                 <PuttStrip split={stats.shortGame.puttSplit} />
@@ -522,17 +309,19 @@ export function StatsBody({ n }: { n: number }) {
 
             {stats && (
               <Entrance index={5}>
-              <Section title="Patterns">
+              {/* Not 'Patterns': the switch above already has a Patterns side
+                  (#1639). Measurements of the player's game, never advice. */}
+              <Section title="Misses and lies">
                 <SubHead>Miss tendency</SubHead>
                 {stats.missTendency.length === 0 ? (
-                  <Insufficient note="Need shot results logged to detect a tendency." />
+                  <Insufficient note="Log how your shots went and the miss that comes up most shows here." />
                 ) : (
                   <View style={{ borderTopWidth: 1, borderColor: P.line }}>
                     {stats.missTendency.map((e) => (
                       <StatRow
                         key={e.result}
-                        label={e.result.replace(/_/g, ' ')}
-                        sub={`${e.count} shots`}
+                        label={formatMissLabel(e.result)}
+                        sub={formatShotCount(e.count)}
                         value={`${e.pct.toFixed(0)}%`}
                       />
                     ))}
@@ -541,24 +330,18 @@ export function StatsBody({ n }: { n: number }) {
 
                 <SubHead style={{ marginTop: 18 }}>Most costly lies</SubHead>
                 {stats.costlyLies.length === 0 ? (
-                  <Insufficient note="Need ≥5 shots per lie type with results." />
+                  <Insufficient note="Five shots from a lie and it shows up here." />
                 ) : (
                   <View style={{ borderTopWidth: 1, borderColor: P.line }}>
-                    {stats.costlyLies.slice(0, 5).map((e) => (
-                      <StatRow
-                        key={e.lie}
-                        label={e.lie.replace(/_/g, ' ')}
-                        sub={`${e.shots} shots`}
-                        value={e.avgQuality.toFixed(2)}
-                        valueColor={e.avgQuality < 0 ? P.neg : P.inkDim}
-                      />
+                    {stats.costlyLies.slice(0, 5).map((e, i) => (
+                      <QualityRow key={e.lie} label={formatEnumLabel(e.lie)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
                     ))}
                   </View>
                 )}
 
                 <SubHead style={{ marginTop: 18 }}>Club accuracy</SubHead>
                 {stats.clubAccuracy.length === 0 ? (
-                  <Insufficient note="Need shots with start, aim, and end coords (≥3 per club)." />
+                  <Insufficient note="Mark where three shots with a club start, aim and finish, and how far off line they go shows here." />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 14 }}>
                     <View style={{ flex: 1 }}>
@@ -567,8 +350,8 @@ export function StatsBody({ n }: { n: number }) {
                         {stats.clubAccuracy.slice(0, 5).map((e) => (
                           <StatRow
                             key={e.club}
-                            label={e.club.toUpperCase()}
-                            sub={`${e.shots} shots`}
+                            label={formatClubName(e.club)}
+                            sub={formatShotCount(e.shots)}
                             value={toDisplay(e.avgLateralYards, 1)}
                           />
                         ))}
@@ -581,8 +364,8 @@ export function StatsBody({ n }: { n: number }) {
                           {[...stats.clubAccuracy].reverse().slice(0, 5).map((e) => (
                             <StatRow
                               key={e.club}
-                              label={e.club.toUpperCase()}
-                              sub={`${e.shots} shots`}
+                              label={formatClubName(e.club)}
+                              sub={formatShotCount(e.shots)}
                               value={toDisplay(e.avgLateralYards, 1)}
                             />
                           ))}
@@ -594,21 +377,15 @@ export function StatsBody({ n }: { n: number }) {
 
                 <SubHead style={{ marginTop: 18 }}>Slope impact</SubHead>
                 {stats.slopeImpact.forward.length === 0 && stats.slopeImpact.side.length === 0 ? (
-                  <Insufficient note="Need shots with slope logged (≥3 per type)." />
+                  <Insufficient note="Three shots from a slope and how they finish shows up here." />
                 ) : (
-                  <View style={{ flexDirection: 'row', gap: 14 }}>
+                  <View style={{ gap: 14 }}>
                     {stats.slopeImpact.forward.length > 0 && (
                       <View style={{ flex: 1 }}>
                         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 8 }]}>Forward</Text>
                         <View style={{ borderTopWidth: 1, borderColor: P.line }}>
-                          {stats.slopeImpact.forward.map((e) => (
-                            <StatRow
-                              key={e.slope}
-                              label={e.slope.replace(/_/g, ' ')}
-                              sub={`${e.shots} shots`}
-                              value={e.avgQuality.toFixed(2)}
-                              valueColor={e.avgQuality < 0 ? P.neg : P.inkDim}
-                            />
+                          {stats.slopeImpact.forward.map((e, i) => (
+                            <QualityRow key={e.slope} label={formatEnumLabel(e.slope)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
                           ))}
                         </View>
                       </View>
@@ -617,14 +394,8 @@ export function StatsBody({ n }: { n: number }) {
                       <View style={{ flex: 1 }}>
                         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 8 }]}>Side</Text>
                         <View style={{ borderTopWidth: 1, borderColor: P.line }}>
-                          {stats.slopeImpact.side.map((e) => (
-                            <StatRow
-                              key={e.slope}
-                              label={e.slope.replace(/_/g, ' ')}
-                              sub={`${e.shots} shots`}
-                              value={e.avgQuality.toFixed(2)}
-                              valueColor={e.avgQuality < 0 ? P.neg : P.inkDim}
-                            />
+                          {stats.slopeImpact.side.map((e, i) => (
+                            <QualityRow key={e.slope} label={formatEnumLabel(e.slope)} shots={e.shots} quality={e.avgQuality} worst={i === 0} />
                           ))}
                         </View>
                       </View>
@@ -634,7 +405,7 @@ export function StatsBody({ n }: { n: number }) {
 
                 <SubHead style={{ marginTop: 18 }}>Recovery from rough</SubHead>
                 {stats.recovery.totalRoughShots === 0 ? (
-                  <Insufficient note="Need rough shots logged to compute recovery rate." />
+                  <Insufficient note="Play a shot from the rough and how often you recover shows here." />
                 ) : (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
                     <StatTile style={TILE} label="Recovery rate" value={fmtPct(stats.recovery.recoveryPct)} />
@@ -672,11 +443,10 @@ export function StatsBody({ n }: { n: number }) {
                             flex: 1,
                             color: '#1C211C',
                             fontSize: 14,
-                            textTransform: 'capitalize',
                           }]}
                           numberOfLines={1}
                         >
-                          {formatClubLabel({ club_type: c.club })}
+                          {formatClubName(c.club)}
                         </Text>
                         <Text
                           style={[TYPE.serif, {
@@ -724,6 +494,17 @@ export function StatsBody({ n }: { n: number }) {
             )}
           </>
         )}
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Open the full dashboard on the web at oga.golf"
+          onPress={() => Linking.openURL(WEB_URL)}
+          hitSlop={12}
+          style={{ alignSelf: 'flex-start', marginTop: 8 }}
+        >
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
+            Full dashboard on oga.golf ↗
+          </Text>
+        </Pressable>
       </ScrollView>
     </View>
   )
@@ -758,54 +539,93 @@ function StatRow({
   label,
   sub,
   value,
-  valueColor = P.ink,
 }: {
   label: string
   sub: string
   value: string
-  valueColor?: string
 }) {
   return (
     <View
       style={{
         flexDirection: 'row',
-        alignItems: 'baseline',
+        alignItems: 'center',
         justifyContent: 'space-between',
         borderBottomWidth: 1,
         borderColor: P.line,
         paddingVertical: 10,
+        gap: 10,
       }}
     >
-      <Text
-        maxFontSizeMultiplier={FONT_CAP}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        style={[TYPE.body, {
-          color: P.ink,
-          fontSize: 15,
-          textTransform: 'capitalize',
-          flex: 1,
-        }]}
-      >
-        {label}
-      </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>{sub}</Text>
+      {/* The count sits under the label, as in the lie rows, so a narrow
+          Club accuracy column at large text never runs '5w' into '13 shots'. */}
+      <View style={{ flex: 1 }}>
         <Text
           maxFontSizeMultiplier={FONT_CAP}
-          style={[TYPE.serif, {
-            color: valueColor,
-            fontSize: 20,
-          }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[TYPE.body, { color: P.ink, fontSize: 15 }]}
         >
-          {value}
+          {label}
         </Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>{sub}</Text>
+      </View>
+      <Text
+        maxFontSizeMultiplier={FONT_CAP}
+        style={[TYPE.serif, {
+          color: P.ink,
+          fontSize: 20,
+        }]}
+      >
+        {value}
+      </Text>
+    </View>
+  )
+}
+
+// A lie or slope row: how its shots tend to finish, as a word on a small
+// diverging bar (the result-quality average, -1 bad … 1 solid), never a bare
+// decimal that reads as strokes gained (#1639).
+function QualityRow({ label, shots, quality, worst }: { label: string; shots: number; quality: number; worst: boolean }) {
+  const half = Math.min(1, Math.abs(quality)) * 50
+  const color = quality <= -0.15 ? P.neg : quality >= 0.15 ? P.forest : P.inkDim
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${formatShotCount(shots)}, ${resultQualityWord(quality, worst)}`}
+      style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: P.line, paddingVertical: 10, gap: 10 }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.ink, fontSize: 15 }]}>{label}</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>{formatShotCount(shots)}</Text>
+      </View>
+      {/* Sized to the word, so 'mostly solid' never wraps at large text. */}
+      <View style={{ flexShrink: 0, alignItems: 'flex-end' }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.serif, { color, fontSize: 16 }]}>{resultQualityWord(quality, worst)}</Text>
+        <View style={{ width: 56, height: 8, marginTop: 4 }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, backgroundColor: P.line }} />
+          <View style={{ position: 'absolute', left: '50%', top: -1, width: 1, height: 10, backgroundColor: P.ink }} />
+          {half > 0 && (
+            <View
+              style={{
+                position: 'absolute',
+                top: 1,
+                height: 7,
+                left: quality >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                backgroundColor: quality >= 0 ? P.forest : P.neg,
+              }}
+            />
+          )}
+        </View>
       </View>
     </View>
   )
 }
 
+// Scoring distribution as one strip in PuttStrip's family (square, 1 px
+// lineStrong), the % under it in serif rather than cream text on the slices,
+// which failed contrast on par and eagle (#1638). Slices grow in from the left.
 function ScoringDistBar({
   slices,
   total,
@@ -813,42 +633,57 @@ function ScoringDistBar({
   slices: import('@oga/core').ScoringDistributionSlice[]
   total: number
 }) {
-  if (total === 0) return <Insufficient note="Need scored holes to plot the distribution." />
+  if (total === 0) return <Insufficient note="Score a few holes and how they finish shows up here." />
   const visible = slices.filter((s) => s.count > 0)
   return (
-    <View>
-      <View
-        style={{
-          flexDirection: 'row',
-          height: 44,
-          borderWidth: 1,
-          borderColor: '#D9D2BF',
-          borderRadius: 4,
-          overflow: 'hidden',
-          marginBottom: 10,
-        }}
-      >
-        {visible.map((s) => (
-          <View key={s.key} style={{ flex: s.count, backgroundColor: s.color, justifyContent: 'center', alignItems: 'center' }}>
-            {s.pct >= 8 && (
-              <Text style={[TYPE.bodyBold, { color: '#F2EEE5', fontSize: 11, fontVariant: ['tabular-nums'] }]}>
-                {s.pct.toFixed(0)}%
-              </Text>
-            )}
-          </View>
+    <View
+      accessible
+      accessibilityLabel={visible.map((s) => `${s.label}: ${Math.round(s.pct)}%, ${s.count} holes`).join('; ')}
+    >
+      <View style={{ flexDirection: 'row', height: 16, borderWidth: 1, borderColor: P.lineStrong, marginBottom: 10 }}>
+        {visible.map((s, i) => (
+          <GrowSlice key={s.key} flex={s.count} color={s.color} index={i} first={i === 0} />
         ))}
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 }}>
         {slices.map((s) => (
-          <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 8, height: 8, backgroundColor: s.color, borderRadius: 2 }} />
-            <Text style={[TYPE.body, { color: '#5C6356', fontSize: 11 }]}>
-              {s.label} {s.count} · {s.pct.toFixed(1)}%
+          <View key={s.key} style={{ width: '33.33%', paddingRight: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 8, height: 8, backgroundColor: s.color }} />
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 18, fontVariant: ['tabular-nums'] }]}>
+                {Math.round(s.pct)}%
+              </Text>
+            </View>
+            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>
+              {s.label} · {s.count}
             </Text>
           </View>
         ))}
       </View>
     </View>
+  )
+}
+
+// One slice, growing from its left edge (420 ms out-cubic, 40 ms stagger).
+// Reduce Motion: drawn.
+function GrowSlice({ flex, color, index, first }: { flex: number; color: string; index: number; first: boolean }) {
+  const reduce = useReducedMotion()
+  const k = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (reduce) {
+      k.value = 1
+      return
+    }
+    k.value = withDelay(index * 40, withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }))
+  }, [reduce, index, k])
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: k.value }] }))
+  return (
+    <Animated.View
+      style={[
+        { flex, backgroundColor: color, transformOrigin: 'left', borderLeftWidth: first ? 0 : 1, borderColor: P.chrome },
+        style,
+      ]}
+    />
   )
 }
 

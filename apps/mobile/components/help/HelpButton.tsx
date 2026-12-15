@@ -5,9 +5,8 @@ import { getHelpTopic, type HelpTopicId } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { HardShadow, Key, KeyText, PaperSurface } from '../paper/Paper'
 import { FONT_CAP, P, R } from '../paper/tokens'
-import { PressableTouch } from '../ui/PressableTouch'
 
-// Pull-only contextual help. A "?" pill opens a centered fade Modal with the
+// Pull-only contextual help. A "?" key opens a centered fade Modal with the
 // topic body + optional Learn link. Never auto-opens; dismiss via backdrop or
 // Close. topicId is the HelpTopicId union (compile-checked, not a bare string).
 export function HelpButton({ topicId }: { topicId: HelpTopicId }) {
@@ -18,17 +17,16 @@ export function HelpButton({ topicId }: { topicId: HelpTopicId }) {
 
   return (
     <>
-      <PressableTouch
-        accessibilityRole="button"
+      {/* A 28 dp paper key on its ledge, so it reads as pressable, not as an
+          empty field (#1641); the slop takes the target to 44. */}
+      <Key
         accessibilityLabel={`Help: ${topic.title}`}
         onPress={() => setOpen(true)}
-        style={{
-          width: 30, height: 30, borderRadius: R, borderWidth: 1,
-          borderColor: P.line, alignItems: 'center', justifyContent: 'center',
-        }}
+        hitSlop={8}
+        faceStyle={{ width: 28, height: 28 }}
       >
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 15 }]}>?</Text>
-      </PressableTouch>
+        <KeyText size={15} bold>?</KeyText>
+      </Key>
 
       <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
         <Pressable
