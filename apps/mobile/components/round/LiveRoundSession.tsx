@@ -18,7 +18,8 @@ import {
   type ScreenBox,
   FEET_PER_YARD,
 } from '@oga/core'
-import { supabase } from '../../lib/supabase'
+import { enqueueHoleScorePatch } from '../../lib/db'
+import { syncPendingShots } from '../../lib/sync'
 import { useAuth } from '../../hooks/useAuth'
 import { useClubDispersion } from './hole/useClubDispersion'
 import { useClubWheel } from './hole/useClubWheel'
@@ -895,24 +896,21 @@ export default function LiveRoundSession({
           // hole's hole_scores row is batch-created at round start.
           const hs = data.holeScores.find((s) => s.hole_id === holeId)
           if (!hs) return
-          // Optimistic update so the cell reflects the tap immediately.
-          // Roll back if the DB write fails so the UI doesn't lie.
-          const prev = hs.par
-          data.setHoleScores((cur) =>
-            cur.map((s) => (s.id === hs.id ? { ...s, par: newPar } : s)),
-          )
-          const { data: updated, error: parErr } = await supabase
-            .from('hole_scores')
-            .update({ par: newPar })
-            .eq('id', hs.id)
-            .select('id')
-          // 0 returned rows = RLS filtered the write while reporting
-          // success — the exact failure mode from #710. Treat as failure.
-          if (parErr || !updated || updated.length === 0) {
-            data.setHoleScores((cur) =>
-              cur.map((s) => (s.id === hs.id ? { ...s, par: prev } : s)),
-            )
+          // Through the hole-score queue like score and pin, so a par change
+          // made with no signal lands once the phone reconnects (#1823).
+          const setPar = (par: number | null) =>
+            data.setHoleScores((cur) => cur.map((s) => (s.id === hs.id ? { ...s, par } : s)))
+          setPar(newPar)
+          try {
+            await enqueueHoleScorePatch(hs, { par: newPar })
+          } catch (e) {
+            // Nothing queued: show the par that's stored, not the tap.
+            setPar(hs.par)
+            // eslint-disable-next-line no-console
+            console.warn('[hole/par-queue]', (e as Error).message)
+            return
           }
+          syncPendingShots().catch(() => undefined)
         }}
         setScorecardOpen={setScorecardOpen}
         activeDialog={activeDialog}

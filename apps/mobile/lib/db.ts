@@ -71,6 +71,17 @@ function getDb(): Promise<SQLite.SQLiteDatabase> {
           created_at INTEGER NOT NULL
         );
       `)
+      // Where a shot finished, for a shot whose local row is gone or already
+      // synced (#1827): the next Mark came with no signal, so the server row
+      // can't be written yet. One row per shot, the latest end wins.
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS pending_shot_ends (
+          shot_id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          end_lat REAL NOT NULL,
+          end_lng REAL NOT NULL
+        );
+      `)
       // On-device diagnostic log (#1105), exported from Profile.
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS diag_log (
@@ -591,6 +602,49 @@ export async function deleteHoleScorePatches(
     `DELETE FROM pending_hole_score_patches WHERE hole_score_id = ? AND local_id <= ?`,
     holeScoreId,
     throughLocalId,
+  )
+}
+
+export interface QueuedShotEnd {
+  id: string
+  end_lat: number
+  end_lng: number
+}
+
+export async function queueShotEnd(shotId: string, userId: string, lat: number, lng: number): Promise<void> {
+  const db = await getDb()
+  await db.runAsync(
+    `INSERT OR REPLACE INTO pending_shot_ends (shot_id, user_id, end_lat, end_lng) VALUES (?, ?, ?, ?)`,
+    shotId,
+    userId,
+    lat,
+    lng,
+  )
+}
+
+// `sendable`: leaves out a shot whose local row is pending again (the review's
+// save re-queued it). Its upload, which sends the whole row, goes first.
+export async function listShotEnds(userId: string, sendable = false): Promise<QueuedShotEnd[]> {
+  const db = await getDb()
+  return db.getAllAsync<QueuedShotEnd>(
+    `SELECT shot_id AS id, end_lat, end_lng FROM pending_shot_ends
+     WHERE user_id = ?
+       AND (? = 0 OR shot_id NOT IN (
+         SELECT json_extract(payload, '$.id') FROM pending_shots
+         WHERE status = 'pending' AND json_extract(payload, '$.id') IS NOT NULL))`,
+    userId,
+    sendable ? 1 : 0,
+  )
+}
+
+// Only the end that was sent: a newer one queued while it was in flight stays.
+export async function deleteShotEnd(end: QueuedShotEnd): Promise<void> {
+  const db = await getDb()
+  await db.runAsync(
+    `DELETE FROM pending_shot_ends WHERE shot_id = ? AND end_lat = ? AND end_lng = ?`,
+    end.id,
+    end.end_lat,
+    end.end_lng,
   )
 }
 

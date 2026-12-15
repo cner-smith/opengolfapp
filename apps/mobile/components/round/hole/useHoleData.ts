@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { inferHoleCount, liveHoleShots, overlayLocalEdits, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
+import { inferHoleCount, liveHoleShots, overlayLocalEdits, overlayQueuedEnds, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
 import { getHoleTeesForCourse } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
   logDiag,
   allShotsForHoleScore,
   listHoleScorePatches,
+  listShotEnds,
   shotInsertsForHoleScore,
   type PendingShot,
   type ShotPayload,
@@ -470,6 +471,10 @@ export function useHoleData(
         // transaction, and Add refetches after.
         const inserts = await shotInsertsForHoleScore(currentHoleScore.id).catch(() => null)
         if (myNonce !== fetchNonceRef.current) return
+        // Ends queued for shots the server has (#1827), read before the queue
+        // for the same reason as the adds.
+        const ends = userId ? await listShotEnds(userId).catch(() => []) : []
+        if (myNonce !== fetchNonceRef.current) return
         let local = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
         if (myNonce !== fetchNonceRef.current) return
         if (local === null) {
@@ -521,6 +526,9 @@ export function useHoleData(
         // mid-sync shot counts once, not twice (#714).
         // A still-pending local edit of a shot the server already has (the
         // review's Made → Missed, unholeLastPutt) is newer than the server row.
+        // So is an end queued for a server shot (#1827): without it the shot
+        // reads as awaiting its end and the next Mark ends it again.
+        shots = overlayQueuedEnds(shots, ends)
         shots = overlayLocalEdits(shots, local.flatMap((p) => (p.status === 'pending' ? payloadOf(p) ?? [] : [])))
         const remoteIds = new Set(shots.map((s) => s.id))
         const dedupedLocal = local.filter((p) => {

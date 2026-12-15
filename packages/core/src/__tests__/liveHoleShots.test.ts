@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveHoleShots, overlayLocalEdits, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
+import { liveHoleShots, overlayLocalEdits, overlayQueuedEnds, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -53,6 +53,17 @@ describe('liveHoleShots: the shot the next Mark ends (#1811)', () => {
     expect(holed.awaitingEnd).toBeNull()
     expect(liveHoleShots(HS, server(row('s1', TEE)), []).awaitingEnd).toBeNull()
     expect(liveHoleShots(HS, null, []).awaitingEnd).toBeNull()
+  })
+
+  it('none when the server shot\'s end is still queued on the phone (#1827): a reopened hole is not ended twice', () => {
+    const remote = [row('s1', TEE, ended), row('s2', FAIRWAY, open)]
+    const ends = [{ id: 's2', end_lat: DROP.lat, end_lng: DROP.lng }, { id: 'elsewhere', end_lat: 1, end_lng: 2 }]
+    const overlaid = overlayQueuedEnds(remote, ends)
+    expect(liveHoleShots(HS, server(...overlaid), []).awaitingEnd).toBeNull()
+    expect(overlaid[1]).toEqual({ ...remote[1], end_lat: DROP.lat, end_lng: DROP.lng })
+    expect(overlaid[0]).toBe(remote[0])
+    // Nothing queued: the open shot still awaits its end.
+    expect(liveHoleShots(HS, server(...overlayQueuedEnds(remote, [])), []).awaitingEnd).toBe('s2')
   })
 })
 

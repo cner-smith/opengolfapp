@@ -361,6 +361,23 @@ export function overlayLocalEdits<T extends { id: string; putt_result: string | 
   })
 }
 
+/**
+ * A shot end still queued for a shot the server already has (#1827: the next Mark came
+ * with no signal) is newer than the server row's empty end. Without it, a hole reopened
+ * before the end syncs reads that shot as still awaiting its end, and the next Mark
+ * writes it again from a different spot.
+ */
+export function overlayQueuedEnds<T extends { id: string; end_lat?: number | null; end_lng?: number | null }>(
+  remote: readonly T[],
+  ends: ReadonlyArray<{ id: string; end_lat: number; end_lng: number }>,
+): T[] {
+  const byId = new Map(ends.map((e) => [e.id, e]))
+  return remote.map((s) => {
+    const e = byId.get(s.id)
+    return e ? { ...s, end_lat: e.end_lat, end_lng: e.end_lng } : s
+  })
+}
+
 type QueuedPayload = Partial<LiveShotRow> & { hole_score_id?: string; id?: string }
 
 function parseQueued(raw: string): QueuedPayload | null {
