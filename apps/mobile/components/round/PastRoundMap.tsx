@@ -188,8 +188,11 @@ export function PastRoundMap({
           (ht) => ht.hole_id === currentHole.id && ht.course_tee_id === resolvedCourseTeeId,
         ) ?? null
       : null
-    return resolveHole(currentHole, teeOverride, { par: currentHoleScore?.par })
-  }, [currentHole, currentHoleScore?.par, holeTees, resolvedCourseTeeId])
+    return resolveHole(currentHole, teeOverride, {
+      par: currentHoleScore?.par,
+      stroke_index: currentHoleScore?.stroke_index,
+    })
+  }, [currentHole, currentHoleScore?.par, currentHoleScore?.stroke_index, holeTees, resolvedCourseTeeId])
 
   const storedPin: LatLng | null = useMemo(
     () =>

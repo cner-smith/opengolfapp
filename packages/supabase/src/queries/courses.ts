@@ -207,11 +207,11 @@ const DEFAULT_PAR_72: Array<{ number: number; par: number }> = [
 ]
 
 export function defaultHolesForCourse(courseId: string): HoleInsert[] {
-  return DEFAULT_PAR_72.map((h, idx) => ({
+  return DEFAULT_PAR_72.map((h) => ({
     course_id: courseId,
     number: h.number,
     par: h.par,
-    stroke_index: idx + 1,
+    stroke_index: null,
   }))
 }
 

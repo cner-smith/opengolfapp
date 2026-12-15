@@ -208,7 +208,7 @@ export function useHoleData(
         number: num,
         par: 4,
         yards: null,
-        stroke_index: num,
+        stroke_index: null,
         tee_lat: null,
         tee_lng: null,
         pin_lat: null,
@@ -248,9 +248,10 @@ export function useHoleData(
       currentHole
         ? resolveHole(currentHole, holeTeeByHoleId.get(currentHole.id) ?? null, {
             par: currentHoleScore?.par,
+            stroke_index: currentHoleScore?.stroke_index,
           })
         : null,
-    [currentHole, holeTeeByHoleId, currentHoleScore?.par],
+    [currentHole, holeTeeByHoleId, currentHoleScore?.par, currentHoleScore?.stroke_index],
   )
 
   // Same resolution for every hole (no live drag override — that only
@@ -262,7 +263,7 @@ export function useHoleData(
     for (const h of effectiveHoles) {
       const teeOverride = holeTeeByHoleId.get(h.id) ?? null
       const hs = holeScores.find((s) => s.hole_id === h.id)
-      m.set(h.number, resolveHole(h, teeOverride, { par: hs?.par }))
+      m.set(h.number, resolveHole(h, teeOverride, { par: hs?.par, stroke_index: hs?.stroke_index }))
     }
     return m
   }, [effectiveHoles, holeTeeByHoleId, holeScores])
