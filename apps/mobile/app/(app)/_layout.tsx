@@ -258,11 +258,15 @@ export default function AppLayout() {
 }
 
 // The splash's 'oga.' at rest: cream, the period in forest lifted for the ink.
+// Built like the splash's mark (two Texts in a baseline row, not one Text with
+// a nested '.') so the two lay out to the same pixels at the hand-off.
 function Monogram() {
+  const mark = { fontFamily: FONT.serifItalic, fontSize: 96, letterSpacing: -2, color: P.raised }
   return (
-    <Text accessibilityLabel="OGA" style={{ fontFamily: FONT.serifItalic, fontSize: 96, letterSpacing: -2, color: P.raised }}>
-      oga<Text style={{ color: P.forestOnInk }}>.</Text>
-    </Text>
+    <View accessible accessibilityLabel="OGA" style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+      <Text style={mark}>oga</Text>
+      <Text style={[mark, { color: P.forestOnInk }]}>.</Text>
+    </View>
   )
 }
 

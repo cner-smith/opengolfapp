@@ -92,7 +92,13 @@ function RootLayoutContent() {
       <ErrorBoundary>
         {/* Paper under every screen: the navigator's default (#F2F2F2 grey)
             showed between the splash and onboarding, and on sign out. */}
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: P.chrome } }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: P.chrome } }}>
+          {/* The splash resets the stack to (app), and a reset plays the new
+              screen's push animation. Android's default slides the app's
+              monogram in over the splash's; a crossfade of the same mark in
+              the same place is still (ONB-11). */}
+          <Stack.Screen name="(app)" options={{ animation: 'fade' }} />
+        </Stack>
       </ErrorBoundary>
       {gateMounted && (
         <Animated.View
