@@ -24,6 +24,8 @@ export function useCountUp<T extends number | null>(
   const from = useRef(0)
   useEffect(() => {
     if (target == null || skip) {
+      // Gone: the next value counts from 0 again, as on mobile.
+      if (target == null) from.current = 0
       setShown(target)
       return
     }
