@@ -235,7 +235,9 @@ export function RoundDetailPage() {
     )
   }
   // Plain words and a retry, never the raw fetch error (#1837, mobile parity).
-  if (round.error) {
+  // getRound uses .single(), so a missing round is PGRST116, not a load failure.
+  if (round.error && (round.error as { code?: string }).code !== 'PGRST116') {
+    console.error('[RoundDetailPage/load]', round.error)
     return (
       <div role="alert" style={{ fontSize: 13 }}>
         <p className="font-serif text-caddie-ink" style={{ fontSize: 24, margin: '0 0 6px' }}>
