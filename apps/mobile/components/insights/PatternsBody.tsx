@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { captureRef } from 'react-native-view-shot'
 import * as Sharing from 'expo-sharing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import {
   CLUBS,
   DEFAULT_BAG,
@@ -130,7 +130,7 @@ export function PatternsBody() {
     if (club !== 'putter' && clubOptions.length && !clubOptions.includes(club)) setClub(clubOptions[0]!)
   }, [clubOptions, club])
   // Per-club shot counts with start + aim + finish, the wheel's count (#1076).
-  const { byClub, loading: countsLoading, error: countsError } = useClubDispersion(user?.id)
+  const { byClub, loading: countsLoading, error: countsError, retry: retryCounts } = useClubDispersion(user?.id)
   const aimed = (c: Club) => byClub.get(c)?.points.length ?? 0
   const anyAimed = clubOptions.some((c) => aimed(c) > 0)
   // Open on the club with the most aimed shots when the 7i has none, so a
@@ -178,54 +178,62 @@ export function PatternsBody() {
   const [loaded, setLoaded] = useState<{ club: Club; rows: ShotRow[]; error: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
-  // Missed putts for the Putter stop, fetched once.
+  // Missed putts for the Putter stop, refetched on each focus of the tab
+  // (#1800); a failed refetch keeps the putts already shown.
   const [putts, setPutts] = useState<{ rows: MissedPutt[]; error: boolean } | null>(null)
   const [puttView, setPuttView] = useState<PuttView>('length')
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    getMissedPutts(supabase, user.id).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error
-        console.error('[patterns/getMissedPutts]', error.message)
-      }
-      const rows = (data ?? []).map((r) => {
-        const hs = r.hole_scores as unknown as { round_id: string; rounds: { played_at: string; courses: { name: string } | null } | null; holes: { number: number } | null } | null
-        return {
-          id: r.id,
-          puttDistanceResult: (r.putt_distance_result as MissedPutt['puttDistanceResult'] | null) ?? undefined,
-          puttDirectionResult: (r.putt_direction_result as MissedPutt['puttDirectionResult'] | null) ?? undefined,
-          puttDistanceFt: r.putt_distance_ft ?? undefined,
-          playedAt: hs?.rounds?.played_at ?? null,
-          course: hs?.rounds?.courses?.name ?? null,
-          hole: hs?.holes?.number ?? null,
-          roundId: hs?.round_id ?? null,
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      getMissedPutts(supabase, user.id).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error
+          console.error('[patterns/getMissedPutts]', error.message)
         }
+        const rows = (data ?? []).map((r) => {
+          const hs = r.hole_scores as unknown as { round_id: string; rounds: { played_at: string; courses: { name: string } | null } | null; holes: { number: number } | null } | null
+          return {
+            id: r.id,
+            puttDistanceResult: (r.putt_distance_result as MissedPutt['puttDistanceResult'] | null) ?? undefined,
+            puttDirectionResult: (r.putt_direction_result as MissedPutt['puttDirectionResult'] | null) ?? undefined,
+            puttDistanceFt: r.putt_distance_ft ?? undefined,
+            playedAt: hs?.rounds?.played_at ?? null,
+            course: hs?.rounds?.courses?.name ?? null,
+            hole: hs?.holes?.number ?? null,
+            roundId: hs?.round_id ?? null,
+          }
+        })
+        setPutts((cur) => (error && cur && !cur.error ? cur : { rows, error: !!error }))
       })
-      setPutts({ rows, error: !!error })
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
+      return () => {
+        active = false
+      }
+    }, [user?.id]),
+  )
   const puttTally = useMemo(() => puttMissTally(putts?.rows ?? []), [putts])
 
-  useEffect(() => {
-    if (!user || club === 'putter') return
-    let active = true
-    getShotsByClub(supabase, user.id, club).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error below
-        console.error('[patterns/getShotsByClub]', error.message)
+  // On focus too (#1800): the chart keeps the club's shown rows while it
+  // refetches, and a failed refetch leaves them up.
+  useFocusEffect(
+    useCallback(() => {
+      if (!user || club === 'putter') return
+      let active = true
+      getShotsByClub(supabase, user.id, club).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error below
+          console.error('[patterns/getShotsByClub]', error.message)
+        }
+        const next = { club, rows: (data as unknown as ShotRow[] | null) ?? [], error: !!error }
+        setLoaded((cur) => (error && cur?.club === club && !cur.error ? cur : next))
+      })
+      return () => {
+        active = false
       }
-      setLoaded({ club, rows: (data as unknown as ShotRow[] | null) ?? [], error: !!error })
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id, club, attempt])
+    }, [user?.id, club, attempt]),
+  )
   const current = loaded?.club === club ? loaded : null
   const shots = current?.rows ?? NO_ROWS
   const loading = !current
@@ -330,9 +338,14 @@ export function PatternsBody() {
         {countsLoading ? (
           <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13, padding: 18 }]}>Loading…</Text>
         ) : countsError ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, padding: 18 }]}>
-            Couldn't load your shots — go back and try again.
-          </Text>
+          <View style={{ padding: 18, alignItems: 'flex-start', gap: 12 }}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13 }]}>
+              Couldn't load your shots. Check your connection and try again.
+            </Text>
+            <Key accessibilityLabel="Try again" onPress={retryCounts} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>
+              <KeyText size={13}>Try again</KeyText>
+            </Key>
+          </View>
         ) : !anyAimed ? (
           <PatternsEmpty />
         ) : (

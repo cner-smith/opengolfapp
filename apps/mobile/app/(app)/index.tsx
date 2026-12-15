@@ -64,7 +64,7 @@ interface RecentRound extends RecentRoundRow {
 }
 
 export default function Home() {
-  const { user } = useAuth()
+  const { user, offline: authOffline } = useAuth()
   const router = useRouter()
   const { replayTour } = useLocalSearchParams<{ replayTour?: string }>()
   // Seed from the screen cache so a revisit renders instantly; the focus
@@ -93,6 +93,17 @@ export default function Home() {
   // No signal and nothing saved on this phone yet.
   const [offline, setOffline] = useState(false)
   const activeRound = useActiveRound()
+  // Start live round and the Resume banner share one slot: hold it and Log
+  // past round, unseen, until the active-round check and the rounds answer,
+  // so neither Resume (taller than Start) nor a late finding lede above moves
+  // keys already drawn (#1802). At most SLOT_HOLD_MS, so a slow network never
+  // keeps Start away.
+  const [holdSlot, setHoldSlot] = useState(true)
+  useEffect(() => {
+    const t = setTimeout(() => setHoldSlot(false), SLOT_HOLD_MS)
+    return () => clearTimeout(t)
+  }, [])
+  const slotHeld = (activeRound === undefined || roundsLoading) && holdSlot
   const [pending, setPending] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -140,15 +151,35 @@ export default function Home() {
     useCallback(() => {
       if (!user) return
       let active = true
+      // No signal: the profile and rounds this phone last saw.
+      const showSavedProfile = () =>
+        readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
+          if (active && saved) setProfile(saved)
+        })
+      const showSavedRounds = () =>
+        readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
+          if (!active) return
+          if (saved) {
+            setRounds(saved)
+            setRoundsLoading(false)
+          } else setOffline(true)
+        })
+      // Signed in from the stored session (#1005): every request would first
+      // wait out auth-js's failed refresh (~26 s), leaving the name and tiles
+      // blank meanwhile (#1801), so go straight to the cache. The effect runs
+      // again with signal once the refresh lands and `authOffline` clears.
+      if (authOffline) {
+        void showSavedProfile()
+        void showSavedRounds()
+        return () => {
+          active = false
+        }
+      }
       getProfile(supabase, user.id).then(({ data, error }) => {
         if (!active) return
         if (error) {
           logReadError('[home/getProfile]', error)
-          if (isNetworkFailure(error)) {
-            readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
-              if (active && saved) setProfile(saved)
-            })
-          }
+          if (isNetworkFailure(error)) void showSavedProfile()
           return
         }
         if (data) {
@@ -166,15 +197,8 @@ export default function Home() {
           // don't actually know the round count, so keep the intro-tour gate
           // suppressed (fail closed) rather than risk a false zero-data trigger.
           // No signal: show the last rounds this phone saw, never "No rounds yet".
-          if (isNetworkFailure(error)) {
-            readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
-              if (!active) return
-              if (saved) {
-                setRounds(saved)
-                setRoundsLoading(false)
-              } else setOffline(true)
-            })
-          } else setOffline(false)
+          if (isNetworkFailure(error)) void showSavedRounds()
+          else setOffline(false)
           return
         }
         setOffline(false)
@@ -193,7 +217,7 @@ export default function Home() {
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, authOffline]),
   )
 
   useFocusEffect(
@@ -230,7 +254,7 @@ export default function Home() {
   // live round into a duplicate. Do NOT trigger before rounds load
   // (empty-initial-state != zero rounds), so require the loading flag false.
   const autoShow =
-    tourSeen === false && !roundsLoading && rounds.length === 0 && !activeRound
+    tourSeen === false && !roundsLoading && rounds.length === 0 && activeRound === null
   // Replay (Task 6) navigates here with ?replayTour=1 and bypasses the
   // zero-data gate — an explicit request works for any user. `!pendingDelete`
   // keeps the tour Modal from co-presenting with the delete ConfirmDialog (#293).
@@ -351,11 +375,30 @@ export default function Home() {
         )}
 
         <Entrance index={2}>
-          {activeRound && <ResumeRoundBanner round={activeRound} />}
-          {!activeRound && <StartLiveRoundCTA />}
-          <LogPastRoundCTA />
+          {slotHeld ? (
+            <View
+              style={{ opacity: 0 }}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <StartLiveRoundCTA />
+              <LogPastRoundCTA />
+            </View>
+          ) : (
+            // Fades in when it lands (Entrance: no motion under Reduce Motion).
+            <Entrance>
+              {activeRound ? <ResumeRoundBanner round={activeRound} /> : <StartLiveRoundCTA />}
+              <LogPastRoundCTA />
+            </Entrance>
+          )}
         </Entrance>
 
+        {/* Everything under the slot waits for it: the Resume banner is taller
+            than Start (and its height follows the course name), so whatever
+            drew below the held slot would drop when Resume lands (#1802). */}
+        {!slotHeld && (
+        <>
         {wholeRounds.length > 0 && (
           <Entrance index={3}>
             <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
@@ -452,6 +495,8 @@ export default function Home() {
         >
           <LearnPreview />
         </View>
+        </>
+        )}
       </ScrollView>
       <ConfirmDialog
         visible={!!pendingDelete}
@@ -472,6 +517,8 @@ export default function Home() {
     </PaperSurface>
   )
 }
+
+const SLOT_HOLD_MS = 1200
 
 const TICK = pencilTick(5)
 

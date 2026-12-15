@@ -126,10 +126,12 @@ function startLoad(
 
 // Re-runs every time the host screen gains focus. Without that,
 // deleting the active round from the hole/end-round screens left a
-// stale banner on home until the app reloaded.
-export function useActiveRound(): ActiveRound | null {
+// stale banner on home until the app reloaded. `undefined` until the first
+// answer, so Home can hold the banner's place rather than draw Start live
+// round and swap it (#1802); later loads keep the last answer meanwhile.
+export function useActiveRound(): ActiveRound | null | undefined {
   const { user, offline } = useAuth()
-  const [activeRound, setActiveRound] = useState<ActiveRound | null>(null)
+  const [activeRound, setActiveRound] = useState<ActiveRound | null | undefined>(undefined)
   useFocusEffect(
     useCallback(() => startLoad(user?.id, offline, setActiveRound), [user?.id, offline]),
   )
