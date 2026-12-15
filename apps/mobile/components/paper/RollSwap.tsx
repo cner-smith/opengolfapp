@@ -99,17 +99,17 @@ export function RollSwap({
   // new picture that is simply there goes under it, or it hid the old copy at
   // once and the turn showed as a one-frame cut (#1829).
   const outgoing = leaving ? (
-        <Leaving
-          key={turn.n}
-          go={!turn.held}
-          dx={dx * move}
-          dy={dy * move}
-          ms={reduce ? 120 : outMs}
-          onDone={() => setTurn((c) => (c.n === turn.n ? { ...c, leaving: null } : c))}
-        >
-          {leaving.node}
-        </Leaving>
-      ) : null
+    <Leaving
+      key={turn.n}
+      go={!turn.held}
+      dx={dx * move}
+      dy={dy * move}
+      ms={reduce ? 120 : outMs}
+      onDone={() => setTurn((c) => (c.n === turn.n ? { ...c, leaving: null } : c))}
+    >
+      {leaving.node}
+    </Leaving>
+  ) : null
   return (
     <View
       onLayout={(e) => {
