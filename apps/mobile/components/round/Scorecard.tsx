@@ -97,7 +97,7 @@ export function ScorecardModal({
   const sumPar = shown.reduce((a, r) => a + r.par, 0)
   const sub =
     whole.holesPlayed === 0
-      ? 'No holes scored yet'
+      ? 'No holes finished yet'
       : whole.toPar === 0
         ? 'Even so far'
         : `${Math.abs(whole.toPar)} ${whole.toPar < 0 ? 'under' : 'over'} so far`

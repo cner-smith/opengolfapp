@@ -234,18 +234,25 @@ export function RoundDetailPage() {
       </div>
     )
   }
-  if (round.error) {
+  // Plain words and a retry, never the raw fetch error (#1837, mobile parity).
+  // getRound uses .single(), so a missing round is PGRST116, not a load failure.
+  // Offline, React Query pauses the fetch instead of failing it: no data and no
+  // error, so a paused first load reads as the same load failure. It resumes by
+  // itself when the browser comes back online.
+  const roundPaused = round.isPending && round.fetchStatus === 'paused'
+  if (roundPaused || (round.error && (round.error as { code?: string }).code !== 'PGRST116')) {
+    if (round.error) console.error('[RoundDetailPage/load]', round.error)
     return (
-      <div
-        className="text-caddie-neg"
-        style={{
-          border: '1px solid #A33A2A',
-          borderRadius: 4,
-          padding: '14px 18px',
-          fontSize: 13,
-        }}
-      >
-        Error: {toUserMessage(round.error)}
+      <div role="alert" style={{ fontSize: 13 }}>
+        <p className="font-serif text-caddie-ink" style={{ fontSize: 24, margin: '0 0 6px' }}>
+          Couldn&rsquo;t load this round.
+        </p>
+        <p className="text-caddie-ink" style={{ margin: '0 0 14px' }}>
+          Check your connection and try again.
+        </p>
+        <button type="button" className="key key-primary" onClick={() => void round.refetch()}>
+          Try again
+        </button>
       </div>
     )
   }

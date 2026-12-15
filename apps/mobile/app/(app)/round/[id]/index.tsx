@@ -44,6 +44,7 @@ import { RoundTeeSelector } from '../../../../components/round/RoundTeeSelector'
 import { PastHoleShotsSheet } from '../../../../components/round/PastHoleShotsSheet'
 import { PastRoundMap } from '../../../../components/round/PastRoundMap'
 import { RoundScorecardTab, RoundTitle, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
+import { RoundLoadError } from '../../../../components/round/past/RoundLoadError'
 import type { LatLng } from '../../../../components/round/HoleMap'
 import LiveRoundSession from '../../../../components/round/LiveRoundSession'
 import { GreenFixCard } from '../../../../components/round/green/GreenRedraw'
@@ -78,6 +79,8 @@ interface RoundDetailCache {
   holeScores: HoleScoreRow[]
   shots: ShotRow[]
 }
+
+const ROUND_NOT_FOUND = 'Round not found'
 
 // This route is a hidden Tabs screen (app/(app)/_layout.tsx), and tab screens
 // stay mounted: opening another round only changes `id`, so every useState /
@@ -251,7 +254,7 @@ function RoundScreen() {
           .eq('id', id)
           .maybeSingle()
         status = rStatus
-        if (rErr || !r) throw rErr ?? new Error('Round not found')
+        if (rErr || !r) throw rErr ?? new Error(ROUND_NOT_FOUND)
         if (!active) return
         const row = r as RoundRow & {
           courses?: {
@@ -515,11 +518,11 @@ function RoundScreen() {
   }
   if (error || !round) {
     return (
-      <PaperSurface style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 22 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 15, textAlign: 'center' }]}>
-          {error ?? 'Round not found'}
-        </Text>
-      </PaperSurface>
+      <RoundLoadError
+        notFound={error == null || error === ROUND_NOT_FOUND}
+        onRetry={() => setLoadSeq((n) => n + 1)}
+        onLeave={() => router.replace('/(app)')}
+      />
     )
   }
 

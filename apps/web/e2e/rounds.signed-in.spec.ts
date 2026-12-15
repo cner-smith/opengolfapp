@@ -37,6 +37,41 @@ test.describe('Rounds list (signed in)', () => {
     await expect(page.getByRole('link', { name: /^New round/ })).toHaveAttribute('href', '/rounds/new')
   })
 
+  // #1837: a round that won't load says so with a retry; only a real
+  // not-found (PGRST116) says "Round not found."
+  test.describe('round that will not load', () => {
+    const missing = '00000000-0000-4000-8000-000000001837'
+    const roundGet = (id: string) => (u: URL) =>
+      u.pathname.endsWith('/rest/v1/rounds') && u.searchParams.get('id') === `eq.${id}`
+
+    test('a failed load offers Try again, not "Round not found."', async ({ page }) => {
+      await page.route(roundGet(missing), (route) =>
+        route.fulfill({ status: 500, json: { code: 'XX000', message: 'boom', details: null, hint: null } }),
+      )
+      await page.goto(`/rounds/${missing}`)
+      await expect(page.getByRole('alert')).toContainText('Couldn’t load this round.')
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+      await expect(page.getByText('Round not found.')).toHaveCount(0)
+    })
+
+    test('offline, the round says it could not load, not "Round not found."', async ({ page, context }) => {
+      const other = '00000000-0000-4000-8000-000000001838'
+      // A real not-found first, which also loads the lazy page chunk while online.
+      await page.goto(`/rounds/${missing}`)
+      await expect(page.getByText('Round not found.')).toBeVisible()
+      await context.setOffline(true)
+      await page.evaluate((id) => {
+        window.history.pushState({}, '', `/rounds/${id}`)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      }, other)
+      await expect(page.getByRole('alert')).toContainText('Couldn’t load this round.')
+      await expect(page.getByText('Round not found.')).toHaveCount(0)
+      // Back online, the paused fetch resumes and lands on the real answer.
+      await context.setOffline(false)
+      await expect(page.getByText('Round not found.')).toBeVisible()
+    })
+  })
+
   // The e2e user has rounds, so the empty list is served here.
   test('with no rounds, Rounds and Home offer Log a round and Import your history', async ({ page }) => {
     await page.route('**/rest/v1/rounds*', (route) =>
