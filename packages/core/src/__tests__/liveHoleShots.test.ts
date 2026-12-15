@@ -32,6 +32,30 @@ const server = (...rows: LiveShotRow[]) => ({ holeScoreId: HS, rows })
 const ids = (r: ReturnType<typeof liveHoleShots>) => r.shots.map((s) => s.id)
 const obs = (r: ReturnType<typeof liveHoleShots>) => r.shots.map((s) => s.ob)
 
+describe('liveHoleShots: the shot the next Mark ends (#1811)', () => {
+  const ended = { end_lat: FAIRWAY.lat, end_lng: FAIRWAY.lng }
+  const open = { end_lat: null, end_lng: null }
+
+  it('after an app kill, the latest shot with no end, from the server or the queue', () => {
+    // Shot 2 synced before the kill: only the server has it.
+    expect(liveHoleShots(HS, server(row('s1', TEE, ended), row('s2', FAIRWAY, open)), []).awaitingEnd).toBe('s2')
+    // Shot 2 was still queued: the queue has it (a live save stores end_* null).
+    expect(liveHoleShots(HS, server(row('s1', TEE, ended)), [queued('q2', FAIRWAY, open)]).awaitingEnd).toBe('q2')
+  })
+
+  it('none when the latest shot already has its end: an earlier open shot is never ended by a later Mark', () => {
+    const r = liveHoleShots(HS, server(row('s1', TEE, open), row('s2', FAIRWAY, ended)), [])
+    expect(r.awaitingEnd).toBeNull()
+  })
+
+  it('none after a made putt, and none for a row read without the end columns (an old offline cache)', () => {
+    const holed = liveHoleShots(HS, server(row('s1', TEE, ended)), [queued('q2', GREEN, { ...open, putt_result: 'made' })])
+    expect(holed.awaitingEnd).toBeNull()
+    expect(liveHoleShots(HS, server(row('s1', TEE)), []).awaitingEnd).toBeNull()
+    expect(liveHoleShots(HS, null, []).awaitingEnd).toBeNull()
+  })
+})
+
 describe('liveHoleShots: one list of the live hole shots', () => {
   it('server rows come first, then queued shots in queue order; the next shot is count + 1', () => {
     // 2 server rows + 1 queued = 3 stored → the next shot is number 4.
@@ -141,7 +165,7 @@ describe('liveHoleShots: one list of the live hole shots', () => {
     const old = { holeScoreId: 'hs-0', rows: [row('o1', TEE, { ob: true })] }
     const oldQueued = JSON.stringify({ id: 'o2', hole_score_id: 'hs-0', start_lat: 1, start_lng: 2 })
     const r = liveHoleShots(HS, old, [oldQueued])
-    expect(r).toEqual({ shots: [], count: 0, putts: 0, lastHoled: false, lastPutt: false })
+    expect(r).toEqual({ shots: [], count: 0, putts: 0, lastHoled: false, lastPutt: false, awaitingEnd: null })
     // No hole score yet: nothing.
     expect(liveHoleShots(null, server(row('s1', TEE)), [queued('q2', FAIRWAY)]).count).toBe(0)
   })

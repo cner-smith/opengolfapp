@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { ActivityIndicator, Alert, DeviceEventEmitter, Pressable, StatusBar, Text, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -122,6 +122,8 @@ function RoundScreen() {
     setSgStale('shots')
     setShotsLoaded(next)
   }, [])
+  const holeScoresRef = useRef(holeScores)
+  holeScoresRef.current = holeScores
   const [courseName, setCourseName] = useState<string>('Round')
   // The share card's dateline place (#1437).
   const [coursePlace, setCoursePlace] = useState<CoursePlace>({ city: null, state: null })
@@ -626,31 +628,42 @@ function RoundScreen() {
     })()
     setHoleScores(nextList)
     setSgStale((k) => k ?? 'scores')
-    // Recompute rounds.total_score from the entered scores. Putts edits
-    // don't move the total, so skip the round write for those.
-    if (patch.score !== undefined) {
-      const byHole = new Map(nextList.map((hs) => [hs.hole_id, hs]))
-      const total = scoredTotals(
-        sortedHoles.map((h) => ({
-          score: byHole.get(h.id)?.score,
-          par: resolvedHoleByNumber.get(h.number)?.par ?? h.par,
-        })),
-      ).score
-      // Write first, then reflect locally — an optimistic setRound here left
-      // the header total contradicting the DB with no rollback on failure.
-      const { error: rErr } = await updateRound(
-        supabase,
-        round.id,
-        { total_score: total },
-        user.id,
-      )
-      if (rErr) {
-        Alert.alert('Save failed', rErr.message)
-        return false
-      }
-      setRound((prev) => (prev ? { ...prev, total_score: total } : prev))
-    }
+    // Putts edits don't move the total, so skip the round write for those.
+    if (patch.score !== undefined) return writeRoundTotal(nextList)
     return true
+  }
+
+  // Recompute rounds.total_score from the entered scores, for the Scorecard's
+  // inline edits and the Map's shot edits alike (#1810).
+  async function writeRoundTotal(list: readonly HoleScoreRow[]): Promise<boolean> {
+    if (!round || !user) return false
+    const byHole = new Map(list.map((hs) => [hs.hole_id, hs]))
+    const total = scoredTotals(
+      sortedHoles.map((h) => ({
+        score: byHole.get(h.id)?.score,
+        par: resolvedHoleByNumber.get(h.number)?.par ?? h.par,
+      })),
+    ).score
+    // Write first, then reflect locally — an optimistic setRound here left
+    // the header total contradicting the DB with no rollback on failure.
+    const { error } = await updateRound(supabase, round.id, { total_score: total }, user.id)
+    if (error) {
+      Alert.alert('Save failed', error.message)
+      return false
+    }
+    setRound((prev) => (prev ? { ...prev, total_score: total } : prev))
+    return true
+  }
+
+  // A hole score the Map wrote (a shot placed or removed, or the pin moved).
+  // Read through a ref: a removal reports back after its 5 s undo and the
+  // delete, by which time this render's holeScores may be stale.
+  function applyMapHoleScore(hs: HoleScoreRow) {
+    const prev = holeScoresRef.current
+    const next = prev.some((x) => x.id === hs.id) ? prev.map((x) => (x.id === hs.id ? hs : x)) : [...prev, hs]
+    holeScoresRef.current = next
+    setHoleScores(next)
+    if (prev.find((x) => x.id === hs.id)?.score !== hs.score) void writeRoundTotal(next)
   }
 
   const focus = pickRoundFocus(round)
@@ -852,9 +865,7 @@ function RoundScreen() {
           }
           // As delete_shot leaves them: the later shots renumbered.
           onShotRemoved={(shotId) => setShots((prev) => withoutShot(prev, shotId))}
-          onHoleScoreChanged={(hs) =>
-            setHoleScores((prev) => prev.map((x) => (x.id === hs.id ? hs : x)))
-          }
+          onHoleScoreChanged={applyMapHoleScore}
         />
         </TabBody>
       )}

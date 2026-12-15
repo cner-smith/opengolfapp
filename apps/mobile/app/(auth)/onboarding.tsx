@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -535,6 +535,19 @@ function RollingNumber({ text, style }: { text: string; style: StyleProp<TextSty
           {roll.prev}
         </RollLine>
       )}
+      {roll.prev != null && (
+        // The box takes the incoming line's width, so a wider outgoing number
+        // ('10.2' to '9.2') was clipped on both sides. This zero-height copy
+        // holds the box at the wider of the two until the roll settles.
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[style, { height: 0, opacity: 0 }]}
+        >
+          {roll.prev}
+        </Text>
+      )}
     </View>
   )
 }
@@ -572,11 +585,23 @@ function RollLine({
     <Animated.Text
       maxFontSizeMultiplier={FONT_CAP}
       importantForAccessibility={out ? 'no' : 'auto'}
-      style={[style, out && { position: 'absolute', left: 0, right: 0, top: 0 }, animated]}
+      style={[style, out && outBox(style), animated]}
     >
       {children}
     </Animated.Text>
   )
+}
+
+// The outgoing line sits over the incoming one. Pinned to exactly the box's
+// width, Android's fresh layout of it could come up a fraction short and wrap
+// its last character onto a second line, which overflow:hidden clipped
+// ('30.0' painted '30.'). Slack past the box edge (still clipped) means it
+// never wraps; a left-aligned number keeps its left edge. Only centred and
+// left-aligned numbers roll today; a right-aligned one would need its own box.
+const ROLL_SLACK = 24
+function outBox(style: StyleProp<TextStyle>): TextStyle {
+  const centered = StyleSheet.flatten(style)?.textAlign === 'center'
+  return { position: 'absolute', top: 0, left: centered ? -ROLL_SLACK : 0, right: -ROLL_SLACK }
 }
 
 // A question's number as a scorecard hole (web's step row, ONB-15): pale
