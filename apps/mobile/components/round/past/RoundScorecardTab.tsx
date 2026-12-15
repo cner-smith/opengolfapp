@@ -34,6 +34,7 @@ import { CoachTarget } from '../../help/CoachMarks'
 import { useCountUp } from '../../../hooks/useCountUp'
 import { getCached } from '../../../lib/screenCache'
 import { PencilDraw } from '../../paper/PencilDraw'
+import { Expand } from '../RoundTeeSelector'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -322,13 +323,19 @@ export function UpdateSGKey({
     const t = setTimeout(() => setDone(false), 1200)
     return () => clearTimeout(t)
   }, [updatedAt])
+  // The line folds away when strokes gained is updated (#1703): dropped at
+  // once, the card under a scrolled-to-the-end view jumped up by its height.
+  const lastStale = useRef(stale)
+  if (stale) lastStale.current = stale
   return (
     <View style={{ marginTop: 28 }}>
-      {stale && (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, lineHeight: 18, color: P.ink, marginBottom: 10 }]}>
-          {STALE_LINE[stale]}
-        </Text>
-      )}
+      <Expand open={stale != null}>
+        {lastStale.current && (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, lineHeight: 18, color: P.ink, paddingBottom: 10 }]}>
+            {STALE_LINE[lastStale.current]}
+          </Text>
+        )}
+      </Expand>
       <Key
         accessibilityLabel={done ? 'Strokes gained updated' : 'Update strokes gained'}
         tone="primary"
