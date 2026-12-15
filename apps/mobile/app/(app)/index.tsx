@@ -93,16 +93,17 @@ export default function Home() {
   // No signal and nothing saved on this phone yet.
   const [offline, setOffline] = useState(false)
   const activeRound = useActiveRound()
-  // Start live round and the Resume banner share one slot: hold it, unseen,
-  // until the active-round check answers, so Resume doesn't pop in over a
-  // Start key already drawn (#1802). At most SLOT_HOLD_MS, so a slow network
-  // never keeps Start away.
+  // Start live round and the Resume banner share one slot: hold it and Log
+  // past round, unseen, until the active-round check and the rounds answer,
+  // so neither Resume (taller than Start) nor a late finding lede above moves
+  // keys already drawn (#1802). At most SLOT_HOLD_MS, so a slow network never
+  // keeps Start away.
   const [holdSlot, setHoldSlot] = useState(true)
   useEffect(() => {
     const t = setTimeout(() => setHoldSlot(false), SLOT_HOLD_MS)
     return () => clearTimeout(t)
   }, [])
-  const slotHeld = activeRound === undefined && holdSlot
+  const slotHeld = (activeRound === undefined || roundsLoading) && holdSlot
   const [pending, setPending] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -382,12 +383,15 @@ export default function Home() {
               importantForAccessibility="no-hide-descendants"
             >
               <StartLiveRoundCTA />
+              <LogPastRoundCTA />
             </View>
           ) : (
             // Fades in when it lands (Entrance: no motion under Reduce Motion).
-            <Entrance>{activeRound ? <ResumeRoundBanner round={activeRound} /> : <StartLiveRoundCTA />}</Entrance>
+            <Entrance>
+              {activeRound ? <ResumeRoundBanner round={activeRound} /> : <StartLiveRoundCTA />}
+              <LogPastRoundCTA />
+            </Entrance>
           )}
-          <LogPastRoundCTA />
         </Entrance>
 
         {wholeRounds.length > 0 && (
