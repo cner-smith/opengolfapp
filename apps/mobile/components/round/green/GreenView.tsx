@@ -616,6 +616,24 @@ function Detail(
   // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
   const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
   const shown: GreenMode = layers.colour ? p.mode : 'plain'
+  // The picture as it was, kept for its crossfade; Reduce Motion swaps at once.
+  const reduce = useReducedMotion()
+  const [pic, setPic] = useState<{ mode: GreenMode; n: number; leaving: GreenMode | null }>({ mode: shown, n: 0, leaving: null })
+  if (pic.mode !== shown) setPic({ mode: shown, n: pic.n + 1, leaving: reduce ? null : pic.mode })
+  const picture = {
+    green,
+    frame: drawn,
+    layout,
+    width: G0,
+    height: G0,
+    pin: flagPin,
+    sheet,
+    holeNumber: p.holeNumber,
+    flagHeight: 30,
+    dashed: green.lidar === 'pending',
+    rails: layers.rails,
+    pinToSand: p.sandPacesOn,
+  }
   const tilt = lidar?.tilt ?? null
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
@@ -645,23 +663,15 @@ function Detail(
         {/* LIV-18: a mode switch crossfades the old picture away over the new
             (180 ms); outline, rulers and flag are the same in both, so only
             the data changes. */}
-        <RollSwap swapKey={shown} outMs={180} inMs={180} fadeIn={false}>
-        <GreenDrawing
-          green={green}
-          frame={drawn}
-          layout={layout}
-          width={G0}
-          height={G0}
-          mode={shown}
-          pin={flagPin}
-          sheet={sheet}
-          holeNumber={p.holeNumber}
-          flagHeight={30}
-          dashed={green.lidar === 'pending'}
-          rails={layers.rails}
-          pinToSand={p.sandPacesOn}
-        />
-        </RollSwap>
+        {(pic.leaving ? [shown, pic.leaving] : [shown]).map((m) => (
+          <PictureSlot
+            key={m}
+            leavingTurn={m === pic.leaving ? pic.n : null}
+            onDone={() => setPic((c) => (c.n === pic.n ? { ...c, leaving: null } : c))}
+          >
+            <GreenDrawing {...picture} mode={m} />
+          </PictureSlot>
+        ))}
         <GestureDetector gesture={pan}>
           <View
             accessibilityLabel="Pin: drag to move"
@@ -826,6 +836,47 @@ function Check({ label, on, onChange }: { label: string; on: boolean; onChange: 
       </View>
       <Text style={[TYPE.body, { fontSize: 14, color: P.ink }]}>{label}</Text>
     </Pressable>
+  )
+}
+
+// One picture of the green, keyed by its mode (#1829). On a switch the one
+// on screen stays mounted (its heat image is not loaded again) and fades out
+// over the new one, on the panel's paper, so nothing of the new picture (the
+// plates past the outline) shows through first. Both are drawn with this
+// render's size: the first switch into Height or Slope adds a key row under
+// the green and the square shrinks in that commit; a copy kept from the last
+// render stayed at the old size and pushed the new one down over the read.
+// The fade waits two frames: the switch can also add map layers, which
+// rnmapbox does on the UI thread, and a fade started then stalled, then cut.
+function PictureSlot({ leavingTurn, onDone, children }: { leavingTurn: number | null; onDone: () => void; children: ReactNode }) {
+  const o = useSharedValue(1)
+  useEffect(() => {
+    // Back on screen (switched straight back): stops a running fade.
+    o.value = 1
+    if (leavingTurn == null) return
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        o.value = withTiming(0, { duration: 180, easing: EASE }, (done) => {
+          if (done) runOnJS(onDone)()
+        })
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+    // A turn starts on the turn number alone; onDone checks it through the updater.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leavingTurn])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, leavingTurn != null && { backgroundColor: P.raised }, style]}
+    >
+      {children}
+    </Animated.View>
   )
 }
 

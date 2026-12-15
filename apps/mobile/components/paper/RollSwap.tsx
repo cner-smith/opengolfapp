@@ -14,7 +14,7 @@ import Animated, {
 // The old content leaves by (-dx, -dy) and fades in `outMs`; the new arrives
 // from (dx, dy) in `inMs`. The incoming side is the live children, so a value
 // that lands a render after the key still rolls in. Reduce motion: a 120 ms
-// crossfade (a picture with fadeIn false: at once). Never blocks touches: the leaving copy is pointerEvents none.
+// crossfade. Never blocks touches: the leaving copy is pointerEvents none.
 //
 // The turn is laid out in the render that sees the new key, so the leaving
 // copy, the hidden new content and the held height all reach the screen in
@@ -30,7 +30,6 @@ export function RollSwap({
   dy = 0,
   outMs,
   inMs,
-  fadeIn = true,
   children,
 }: {
   swapKey: string | number
@@ -38,10 +37,6 @@ export function RollSwap({
   dy?: number
   outMs: number
   inMs: number
-  /** false: the new content is simply there under the leaving copy (a
-   *  picture whose frame both share, so the frame never dims). Reduce
-   *  motion: swapped at once. */
-  fadeIn?: boolean
   children: ReactNode
 }) {
   const reduce = useReducedMotion()
@@ -55,9 +50,7 @@ export function RollSwap({
     held: boolean
   }>({ key: swapKey, n: 0, leaving: null, held: false })
   if (turn.key !== swapKey) {
-    // Reduce motion swaps a picture at once: there is nothing to move, only a fade.
-    const leaving = reduce && !fadeIn ? null : { node: lastNode.current, h: lastH.current }
-    setTurn({ key: swapKey, n: turn.n + 1, leaving, held: true })
+    setTurn({ key: swapKey, n: turn.n + 1, leaving: { node: lastNode.current, h: lastH.current }, held: true })
   }
   const pIn = useSharedValue(1)
   useLayoutEffect(() => {
@@ -91,25 +84,10 @@ export function RollSwap({
   })
   const move = reduce ? 0 : 1
   const inStyle = useAnimatedStyle(() => ({
-    opacity: fadeIn ? pIn.value : 1,
+    opacity: pIn.value,
     transform: [{ translateX: (1 - pIn.value) * dx * move }, { translateY: (1 - pIn.value) * dy * move }],
   }))
   const leaving = turn.leaving
-  // Later siblings draw on top. A fading-in new content goes over the old; a
-  // new picture that is simply there goes under it, or it hid the old copy at
-  // once and the turn showed as a one-frame cut (#1829).
-  const outgoing = leaving ? (
-    <Leaving
-      key={turn.n}
-      go={!turn.held}
-      dx={dx * move}
-      dy={dy * move}
-      ms={reduce ? 120 : outMs}
-      onDone={() => setTurn((c) => (c.n === turn.n ? { ...c, leaving: null } : c))}
-    >
-      {leaving.node}
-    </Leaving>
-  ) : null
   return (
     <View
       onLayout={(e) => {
@@ -117,12 +95,22 @@ export function RollSwap({
       }}
       style={leaving ? { minHeight: leaving.h, justifyContent: 'flex-end' } : undefined}
     >
-      {fadeIn ? outgoing : null}
+      {leaving ? (
+        <Leaving
+          key={turn.n}
+          go={!turn.held}
+          dx={dx * move}
+          dy={dy * move}
+          ms={reduce ? 120 : outMs}
+          onDone={() => setTurn((c) => (c.n === turn.n ? { ...c, leaving: null } : c))}
+        >
+          {leaving.node}
+        </Leaving>
+      ) : null}
       {/* Hidden by a plain style while held: it commits with the copy above. */}
-      <View style={fadeIn && turn.held ? { opacity: 0 } : undefined}>
+      <View style={turn.held ? { opacity: 0 } : undefined}>
         <Animated.View style={inStyle}>{children}</Animated.View>
       </View>
-      {fadeIn ? null : outgoing}
     </View>
   )
 }
