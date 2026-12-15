@@ -204,7 +204,9 @@ export function StatsBody() {
           />
         ) : (
           <>
-            <Entrance index={0}>
+            {/* Drawn in the skeleton's place in the same frame: a fade here
+                left the page blank for ~0.3 s between the two (INS-13). The
+                figures count in and the bars grow instead. */}
             <Section title="Strokes gained">
               {stats && <StandoutCallout sg={stats.sg} />}
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginBottom: 12 }]}>
@@ -213,7 +215,6 @@ export function StatsBody() {
               </Text>
               <SgTiles avgs={avgs} focus={focus} onFocus={setPicked} />
             </Section>
-            </Entrance>
 
             <Entrance index={1}>
             <View style={{ marginBottom: 28 }}>
