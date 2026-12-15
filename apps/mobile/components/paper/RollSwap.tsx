@@ -39,7 +39,8 @@ export function RollSwap({
   outMs: number
   inMs: number
   /** false: the new content is simply there under the leaving copy (a
-   *  picture whose frame both share, so the frame never dims). */
+   *  picture whose frame both share, so the frame never dims). Reduce
+   *  motion: swapped at once. */
   fadeIn?: boolean
   children: ReactNode
 }) {
@@ -54,7 +55,9 @@ export function RollSwap({
     held: boolean
   }>({ key: swapKey, n: 0, leaving: null, held: false })
   if (turn.key !== swapKey) {
-    setTurn({ key: swapKey, n: turn.n + 1, leaving: { node: lastNode.current, h: lastH.current }, held: true })
+    // Reduce motion swaps a picture at once: there is nothing to move, only a fade.
+    const leaving = reduce && !fadeIn ? null : { node: lastNode.current, h: lastH.current }
+    setTurn({ key: swapKey, n: turn.n + 1, leaving, held: true })
   }
   const pIn = useSharedValue(1)
   useLayoutEffect(() => {
@@ -92,14 +95,10 @@ export function RollSwap({
     transform: [{ translateX: (1 - pIn.value) * dx * move }, { translateY: (1 - pIn.value) * dy * move }],
   }))
   const leaving = turn.leaving
-  return (
-    <View
-      onLayout={(e) => {
-        lastH.current = e.nativeEvent.layout.height
-      }}
-      style={leaving ? { minHeight: leaving.h, justifyContent: 'flex-end' } : undefined}
-    >
-      {leaving ? (
+  // Later siblings draw on top. A fading-in new content goes over the old; a
+  // new picture that is simply there goes under it, or it hid the old copy at
+  // once and the turn showed as a one-frame cut (#1829).
+  const outgoing = leaving ? (
         <Leaving
           key={turn.n}
           go={!turn.held}
@@ -110,11 +109,20 @@ export function RollSwap({
         >
           {leaving.node}
         </Leaving>
-      ) : null}
+      ) : null
+  return (
+    <View
+      onLayout={(e) => {
+        lastH.current = e.nativeEvent.layout.height
+      }}
+      style={leaving ? { minHeight: leaving.h, justifyContent: 'flex-end' } : undefined}
+    >
+      {fadeIn ? outgoing : null}
       {/* Hidden by a plain style while held: it commits with the copy above. */}
       <View style={fadeIn && turn.held ? { opacity: 0 } : undefined}>
         <Animated.View style={inStyle}>{children}</Animated.View>
       </View>
+      {fadeIn ? null : outgoing}
     </View>
   )
 }
