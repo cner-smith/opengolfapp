@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   DEFAULT_BAG,
   GOALS,
+  handicapIndexField,
   PLUS_HANDICAP_EXPLAINER,
   PLUS_HANDICAP_QUESTION,
   plusHandicapToggle,
@@ -37,6 +38,7 @@ const SKILL_LABEL: Record<SkillLevel, string> = {
   casual: 'Casual',
   developing: 'Developing player',
   competitive: 'Competitive amateur',
+  professional: 'Professional',
 }
 
 const GOAL_LABEL: Record<Goal, string> = {
@@ -58,12 +60,16 @@ export default function MobileOnboarding() {
   const [handicapTouched, setHandicapTouched] = useState(false)
   // The last question answered wears the forest ring (ONB-15).
   const [latest, setLatest] = useState<1 | 2 | 3 | null>(null)
+  const [plusToggle, setPlusToggle] = useState(() => plusHandicapToggle(null))
   const pickSkill = (s: SkillLevel) => {
     setSkill(s)
     setLatest(1)
-    if (!handicapTouched) setHandicap(SEED_HANDICAP[s].toFixed(1))
+    if (!handicapTouched) {
+      // A plus seed (a professional's) shows as the number with Plus on.
+      setHandicap(handicapIndexField(SEED_HANDICAP[s]).text)
+      setPlusToggle(plusHandicapToggle(SEED_HANDICAP[s]))
+    }
   }
-  const [plusToggle, setPlusToggle] = useState(() => plusHandicapToggle(null))
   // Turning plus on over a number past the plus end lands on a plus 1.
   const stepPlus = (action: Parameters<typeof stepPlusHandicap>[1]) => {
     const next = stepPlusHandicap(plusToggle, action)

@@ -14,6 +14,7 @@ import {
   roundSignOff,
   scoredTotals,
   selectNudgeDrills,
+  practiceSkillLevel,
   strokesInWords,
   type RoundFocus,
 } from '@oga/core'
@@ -377,7 +378,10 @@ function RoundNudge({ focus }: { focus: RoundFocus }) {
   // Wait for the profile before fetching drills — otherwise the query fires
   // once with skillLevel undefined, then refetches when the profile resolves.
   const { data: drills } = useDrills(
-    { category: focus.category, skillLevel: profile?.skill_level ?? undefined },
+    {
+      category: focus.category,
+      skillLevel: profile?.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
+    },
     { enabled: !!profile },
   )
   const picks = selectNudgeDrills(drills ?? [], profile?.facilities ?? [])

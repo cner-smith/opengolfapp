@@ -9,6 +9,7 @@ const SKILL_LABEL: Record<NonNullable<OnboardingDraft['skillLevel']>, string> = 
   casual: 'Casual',
   developing: 'Developing player',
   competitive: 'Competitive amateur',
+  professional: 'Professional',
 }
 
 const GOAL_LABEL: Record<NonNullable<OnboardingDraft['goal']>, string> = {

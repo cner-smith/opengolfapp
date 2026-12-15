@@ -269,8 +269,15 @@ export function plusStartText(text: string): string {
 }
 
 // Where onboarding's handicap starts for each skill answer, until the golfer
-// moves it (ONB-14): a beginner who skips it isn't saved as a 15.
-export const SEED_HANDICAP: Record<SkillLevel, number> = { beginner: 36, casual: 28, developing: 18, competitive: 6 }
+// moves it (ONB-14): a beginner who skips it isn't saved as a 15. A
+// professional starts on a plus 5 (stored negative, like every plus index).
+export const SEED_HANDICAP: Record<SkillLevel, number> = {
+  beginner: 36,
+  casual: 28,
+  developing: 18,
+  competitive: 6,
+  professional: -5,
+}
 
 // The handicap field's − / + keys: a whole stroke from what's typed, kept in
 // the stored range for the sign (0 to 54, a plus 0 to 10). Text that isn't a
