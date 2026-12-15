@@ -709,16 +709,17 @@ export function PastRoundMap({
     teeShot: heroTee,
     handicap,
   })
-  // PST-09: the hero ticks from the old value to the new one (260 ms); feet
-  // and yards count apart, so a step onto the green never tweens across units.
-  const shownFeet = useCountUp(hero?.puttFt ?? null, { duration: 260 })
-  const shownYards = useCountUp(hero?.puttFt != null ? null : hero?.yards ?? null, { duration: 260 })
+  // PST-09: the hero ticks from the old value to the new one (260 ms); a step
+  // between feet and yards shows the new value at once (snapKey).
+  const heroInFeet = hero?.puttFt != null
+  const shownHero = useCountUp(heroInFeet ? hero.puttFt : hero?.yards ?? null, {
+    duration: 260,
+    snapKey: heroInFeet ? 'ft' : 'yd',
+  })
   const heroDistance =
-    shownFeet != null
-      ? splitDisplay(formatPuttDistance(shownFeet, unit))
-      : shownYards == null
-        ? null
-        : splitDisplay(formatDistance(shownYards, unit, 1))
+    shownHero == null
+      ? null
+      : splitDisplay(heroInFeet ? formatPuttDistance(shownHero, unit) : formatDistance(shownHero, unit, 1))
   const expected = hero?.expected ?? null
 
   // Corner (§19.9 A). While logging, the map keeps hole_scores.score equal
