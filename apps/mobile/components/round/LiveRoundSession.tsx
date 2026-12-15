@@ -224,10 +224,15 @@ export default function LiveRoundSession({
   // Which of this hole's played shots is selected in edit mode. Reset to the
   // first shot on a hole switch; clamped into bounds whenever the shot count
   // changes (e.g. after a delete shrinks it).
+  // Reset in the render that sees the new hole, not an effect after it: the
+  // hero's roll key reads the index, and a render with the new hole and the
+  // old index turned the hero a second time (LIV-08).
   const [activeShotIdx, setActiveShotIdx] = useState(0)
-  useEffect(() => {
+  const [idxHole, setIdxHole] = useState(holeNumber)
+  if (idxHole !== holeNumber) {
+    setIdxHole(holeNumber)
     setActiveShotIdx(0)
-  }, [holeNumber])
+  }
   useEffect(() => {
     setActiveShotIdx((i) => Math.min(i, Math.max(0, data.shots.length - 1)))
   }, [data.shots.length])
@@ -601,8 +606,15 @@ export default function LiveRoundSession({
         distance={heroDistance}
         // LIV-08: the hero rolls over only when a Mark moves the ball (either
         // capture mode), the hole changes or a played shot is picked; never on
-        // GPS jitter or the aim's Confirm, which keeps the number.
-        heroRollKey={editMode ? `${holeNumber}:pick:${activeShotIdx}` : `${holeNumber}:mark:${actions.stamp.n}`}
+        // GPS jitter or the aim's Confirm, which keeps the number. A hole's
+        // first state has the bare hole number whichever mode it opens in:
+        // a played hole's shots load a render after the hole changes and
+        // turn on edit mode, which turned the hero a second time.
+        heroRollKey={
+          editMode
+            ? activeShotIdx > 0 ? `${holeNumber}:pick:${activeShotIdx}` : `${holeNumber}`
+            : actions.stamp.hole === holeNumber ? `${holeNumber}:mark:${actions.stamp.n}` : `${holeNumber}`
+        }
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         expected={hero?.expected ?? null}
         handicap={handicap}

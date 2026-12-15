@@ -948,7 +948,25 @@ function CollapseLines({ open, children }: { open: boolean; children: ReactNode 
   const [h, setH] = useState(0)
   const p = useSharedValue(open ? 1 : 0)
   useEffect(() => {
-    p.value = reduce ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
+    if (reduce) {
+      p.value = open ? 1 : 0
+      return
+    }
+    // Started two frames on, as RollSwap does: the tab change mounts the
+    // Scorecard tab in the same commit, and on Android that mount holds the
+    // main thread (where Reanimated animates) past 220 ms, so an unfold
+    // started at once came out as a one-frame cut. A JS frame callback only
+    // fires once the main thread has drawn a frame.
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        p.value = withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
   }, [open, reduce, p])
   const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value, opacity: p.value } : { opacity: p.value }))
   return (

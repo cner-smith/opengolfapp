@@ -20,6 +20,16 @@ const CS = 11
 const LS = -1.5
 const numStyle = [TYPE.serif, { position: 'absolute' as const, left: 0, top: 0, fontSize: S, letterSpacing: LS, color: P.ink }]
 
+// Measurements kept across mounts. A RollSwap turn's leaving copy, and a hero
+// that comes back after a "—", mount a fresh HeroNumber: unmeasured, it drew
+// nothing and stood 42 tall for the frames before onTextLayout, so a hole turn
+// went blank and the row (and the Card key) jumped up (LIV-08). The baseline
+// is the same for every number (fixed size, no font scaling); widths are per
+// digit string. Both hold for this one size S in FONT.serif only: a hero at
+// another size or face needs its own cache.
+let lastBase: number | null = null
+const widths = new Map<string, number>()
+
 // F5g "flush rectangle" hero (§3.1): the number and its [.4 / unit / caption]
 // column form one box — column top on the digit top, caption baseline on the
 // digit baseline. The number is RN <Text>, measured on device (react-native-svg
@@ -28,7 +38,10 @@ const numStyle = [TYPE.serif, { position: 'absolute' as const, left: 0, top: 0, 
 // computed from that measured line.
 function HeroNumber({ value, unit }: { value: string; unit: string }) {
   const [whole = '', dec] = value.split('.')
-  const [m, setM] = useState<{ w: number; base: number } | null>(null)
+  const [m, setM] = useState<{ w: number; base: number } | null>(() => {
+    const w = widths.get(whole)
+    return w != null && lastBase != null ? { w, base: lastBase } : null
+  })
   const top = m ? m.base - DIGIT_ASC * S : 0
   const decY = top + DEC_ASC * DS
   const capY = m?.base ?? 0
@@ -41,12 +54,15 @@ function HeroNumber({ value, unit }: { value: string; unit: string }) {
   return (
     // A wide 3-digit number pushes the column past 152 ("to the pi"), so the
     // box grows to the measured number + the caption.
-    <View style={{ width: w, height: m ? Math.ceil(m.base + 3) : 42, opacity: m ? 1 : 0 }}>
+    <View style={{ width: w, height: m ? Math.ceil(m.base + 3) : lastBase != null ? Math.ceil(lastBase + 3) : 42, opacity: m ? 1 : 0 }}>
       <Text
         allowFontScaling={false}
         onTextLayout={(e) => {
           const l = e.nativeEvent.lines[0]
-          if (l) setM({ w: l.width, base: l.y + l.ascender })
+          if (!l) return
+          lastBase = l.y + l.ascender
+          widths.set(whole, l.width)
+          setM({ w: l.width, base: lastBase })
         }}
         style={[numStyle, { opacity: 0 }]}
       >
