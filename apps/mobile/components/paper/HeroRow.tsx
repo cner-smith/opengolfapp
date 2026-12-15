@@ -25,7 +25,8 @@ const numStyle = [TYPE.serif, { position: 'absolute' as const, left: 0, top: 0, 
 // nothing and stood 42 tall for the frames before onTextLayout, so a hole turn
 // went blank and the row (and the Card key) jumped up (LIV-08). The baseline
 // is the same for every number (fixed size, no font scaling); widths are per
-// digit string.
+// digit string. Both hold for this one size S in FONT.serif only: a hero at
+// another size or face needs its own cache.
 let lastBase: number | null = null
 const widths = new Map<string, number>()
 
