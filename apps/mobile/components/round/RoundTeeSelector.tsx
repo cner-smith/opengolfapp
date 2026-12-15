@@ -261,21 +261,35 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // Opens to its content's height (220 ms, out-quad); Reduce Motion: instant.
 // Closed, it is hidden from screen readers too.
-function Expand({ open, children }: { open: boolean; children: ReactNode }) {
+// The worklet reads only shared values and always returns a height: Reanimated
+// applies just the keys an animated style returns, so a `{}` never undid the
+// `height: 0` the closed box mounted with, and a height held in React state
+// reached the worklet only through a re-created mapper. The content sits
+// absolutely inside the clip, so the folded box can't squeeze its measure; a
+// 0 measure (empty content) keeps the last height.
+export function Expand({ open, children }: { open: boolean; children: ReactNode }) {
   const reduce = useReducedMotion()
-  const [h, setH] = useState(0)
+  const h = useSharedValue(0)
   const p = useSharedValue(open ? 1 : 0)
   useEffect(() => {
     p.value = reduce ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
   }, [open, reduce, p])
-  const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value } : open ? {} : { height: 0 }))
+  const style = useAnimatedStyle(() => ({ height: h.value * p.value }))
   return (
     <Animated.View
       style={[{ overflow: 'hidden' }, style]}
       importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
       accessibilityElementsHidden={!open}
     >
-      <View onLayout={(e) => setH(e.nativeEvent.layout.height)}>{children}</View>
+      <View
+        style={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height
+          if (next > 0) h.value = next
+        }}
+      >
+        {children}
+      </View>
     </Animated.View>
   )
 }
