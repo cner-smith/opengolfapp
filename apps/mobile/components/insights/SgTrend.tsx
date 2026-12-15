@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Text, View, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg'
@@ -324,7 +324,11 @@ export function TrendChart({
   const clipStyle = useAnimatedStyle(() => ({ width: clipW.value, opacity: fade.value }))
 
   const p = sel == null ? null : points[sel]
-  const plateLeft = sel != null && px(xs[sel]!) > PAD.left + plotW / 2 ? PAD.left + 4 : width - PAD.right - PLATE_W - 4
+  // The plate grows with the text (to the app's cap), so large text wraps no
+  // category name to 'Off the t…'; still within the plot.
+  const { fontScale } = useWindowDimensions()
+  const plateW = Math.min(plotW - 8, Math.round(PLATE_W * Math.min(Math.max(fontScale, 1), FONT_CAP)))
+  const plateLeft = sel != null && px(xs[sel]!) > PAD.left + plotW / 2 ? PAD.left + 4 : width - PAD.right - plateW - 4
 
   return (
     <View>
@@ -405,7 +409,7 @@ export function TrendChart({
           accessibilityRole="button"
           accessibilityLabel={`${formatPlayedDate(p.date, 'header')}${courses.get(p.id) ? `, ${courses.get(p.id)}` : ''}. ${SERIES.map((s) => `${s.label} ${p[s.trend] == null ? 'no value' : formatSG(p[s.trend]!)}`).join(', ')}`}
           accessibilityHint="Opens the round"
-          style={{ position: 'absolute', top: 0, left: plateLeft, width: PLATE_W }}
+          style={{ position: 'absolute', top: 0, left: plateLeft, width: plateW }}
         >
           <HardShadow>
             <View style={{ backgroundColor: P.raised, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingHorizontal: 10, paddingVertical: 8 }}>
@@ -413,7 +417,7 @@ export function TrendChart({
                 {formatPlayedDate(p.date, 'header')}
               </Text>
               {courses.get(p.id) && (
-                <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 2 }]}>
+                <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 2 }]}>
                   {courses.get(p.id)}
                 </Text>
               )}
@@ -422,7 +426,7 @@ export function TrendChart({
                 return (
                   <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
                     <SeriesKeyGlyph series={s} />
-                    <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { flex: 1, color: P.ink, fontSize: 12 }]}>
+                    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, color: P.ink, fontSize: 12 }]}>
                       {s.label}
                     </Text>
                     <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: v == null ? P.inkDim : s.color, fontSize: 14, fontVariant: ['tabular-nums'] }]}>
