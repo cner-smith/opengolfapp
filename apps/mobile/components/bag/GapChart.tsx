@@ -17,6 +17,7 @@ import {
   type DistanceUnit,
 } from '@oga/core'
 import { TYPE } from '../../lib/typography'
+import { GlideHeight } from '../paper/RollSwap'
 import { FONT_CAP, P } from '../paper/tokens'
 
 // My bag's gapping chart (web GapChart.tsx; keep the two in sync): one row per
@@ -80,16 +81,21 @@ function Enter({ delay, duration, dx, children }: { delay: number; duration: num
 
 // `ready`: the player's shots have loaded. Until then the numbers are only the
 // typed estimates, so the chart holds its place unseen and builds once, on the
-// real numbers (#1630).
+// real numbers (#1630). The real chart is often taller (its overlap sentences
+// only come with measured ranges), so the height glides to it and the yardage
+// card below moves rather than jumps.
 export function GapChart({ gaps, unit, ready }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit; ready: boolean }) {
-  if (!ready) {
-    return (
-      <View style={{ opacity: 0 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  return (
+    <GlideHeight>
+      {ready ? (
         <Chart gaps={gaps} unit={unit} />
-      </View>
-    )
-  }
-  return <Chart gaps={gaps} unit={unit} />
+      ) : (
+        <View style={{ opacity: 0 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Chart gaps={gaps} unit={unit} />
+        </View>
+      )}
+    </GlideHeight>
+  )
 }
 
 function Chart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit }) {

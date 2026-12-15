@@ -41,6 +41,7 @@ import { useClubDispersion } from '../rounds/hooks/useClubDispersion'
 import { toUserMessage } from '../../lib/errors'
 import { AddClubForm, ClubEditForm, EMPTY_DRAFT, type AddClubDraft } from './BagForms'
 import { GapChart, type BagRung } from './GapChart'
+import { GlideHeight } from '../../components/ui/GlideHeight'
 
 export function BagPage() {
   const allClubs = useAllUserClubs()
@@ -306,11 +307,15 @@ export function BagPage() {
 
       {/* Until the shots load the numbers are only estimates: the chart holds
           its place unseen, then mounts afresh so it builds once, on the real
-          numbers (#1630). */}
+          numbers (#1630). The real chart is often taller (its overlap
+          sentences only come with measured ranges), so the height glides to it
+          and the yardage card below moves rather than jumps. */}
       {ready && inBag.length > 0 ? (
-        <div key={shotsLoading ? 'estimates' : 'shots'} style={shotsLoading ? { visibility: 'hidden' } : undefined} aria-hidden={shotsLoading || undefined}>
-          <GapChart bag={bag} unit={unit} />
-        </div>
+        <GlideHeight>
+          <div key={shotsLoading ? 'estimates' : 'shots'} style={shotsLoading ? { visibility: 'hidden' } : undefined} aria-hidden={shotsLoading || undefined}>
+            <GapChart bag={bag} unit={unit} />
+          </div>
+        </GlideHeight>
       ) : null}
 
       {ready && (
