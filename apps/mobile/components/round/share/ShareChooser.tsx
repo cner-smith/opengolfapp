@@ -12,6 +12,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  type SharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated'
@@ -367,32 +368,59 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
 // Light ⇄ Dark crossfade (PST-14): the old tone stays on top and fades out
 // over 200 ms (Reduce Motion 120 ms) above the new one. Each tone is its own
 // layer keyed by tone, so on a swap the old card is the instance already on
-// screen (moved on top, never remounted) and only the new one mounts, under
-// it. The old copy used to be mounted in an effect after the swap, so the new
-// tone painted alone for a frame or two first. The fade starts from the new
-// card's onLayout: rendering a card takes longer than the fade. A quick tap
-// back brings the fading card down again, already drawn. Only the first card
-// plays its draw-in; a card swapped in sits still.
+// screen (now the top layer, never remounted) and only the new one mounts,
+// under it. The fade starts from the new card's onLayout: rendering a card
+// takes longer than the fade. The layers never trade places mid-fade: a quick
+// tap back runs the top layer's opacity back up to 1 from wherever it is (a
+// re-stack put the other card on top at full opacity, a one-frame cut to the
+// wrong tone), and only once one layer is fully shown does the other go.
+// Only the first card plays its draw-in; a card swapped in sits still.
 function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, still: boolean) => ReactNode }) {
-  const [s, setS] = useState<{ tone: ShareTone; old: ShareTone | null; laid: boolean; swapped: boolean }>({
-    tone,
-    old: null,
+  const reduce = useReducedMotion()
+  const [s, setS] = useState<{ base: ShareTone; over: ShareTone | null; laid: boolean; swapped: boolean }>({
+    base: tone,
+    over: null,
     laid: true,
     swapped: false,
   })
-  if (s.tone !== tone) setS({ tone, old: s.tone, laid: tone === s.old, swapped: true })
-  const layers = s.old ? [s.tone, s.old] : [s.tone]
+  if (s.over === null && tone !== s.base) setS({ base: tone, over: s.base, laid: false, swapped: true })
+  // The top layer's opacity. 1 whenever no swap is running, so a swap's old
+  // card goes on top exactly as it was drawn.
+  const o = useSharedValue(1)
+  const wanted = useRef(tone)
+  wanted.current = tone
+  const target = s.over === null ? null : tone === s.over ? 1 : 0
+  useEffect(() => {
+    // The fade out waits for the new card to draw; a tap back needs nothing drawn.
+    if (target === null || (target === 0 && !s.laid)) return
+    // Skipped if a tap since then changed which card is wanted: that tap's
+    // own fade settles it.
+    const settle = (to: number) =>
+      setS((c) => {
+        if (c.over === null) return c
+        const shown = to === 1 ? c.over : c.base
+        if (shown !== wanted.current) return c
+        return { ...c, base: shown, over: null }
+      })
+    o.value = withTiming(target, { duration: (reduce ? 120 : 200) * Math.abs(target - o.value) }, (done) => {
+      if (done) runOnJS(settle)(target)
+    })
+  }, [target, s.laid, reduce, o])
+  // Back to 1 once the faded card is gone (nothing reads it then).
+  useEffect(() => {
+    if (s.over === null) o.value = 1
+  }, [s.over, o])
+  const layers = s.over ? [s.base, s.over] : [s.base]
   return (
     <>
       {layers.map((t) => {
-        const top = t !== s.tone
+        const top = t === s.over
         return (
           <ToneLayer
             key={t}
             top={top}
-            fade={top && s.laid}
-            onLayout={top || s.laid ? undefined : () => setS((c) => (c.tone === t ? { ...c, laid: true } : c))}
-            onFaded={() => setS((c) => (c.old === t ? { ...c, old: null } : c))}
+            o={o}
+            onLayout={top || s.laid ? undefined : () => setS((c) => (c.base === t ? { ...c, laid: true } : c))}
           >
             {render(t, top || s.swapped)}
           </ToneLayer>
@@ -404,32 +432,16 @@ function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, st
 
 function ToneLayer({
   top,
-  fade,
+  o,
   onLayout,
-  onFaded,
   children,
 }: {
   top: boolean
-  fade: boolean
+  o: SharedValue<number>
   onLayout?: () => void
-  onFaded: () => void
   children: ReactNode
 }) {
-  const reduce = useReducedMotion()
-  const o = useSharedValue(1)
-  useEffect(() => {
-    if (!top) {
-      cancelAnimation(o)
-      o.value = 1
-    } else if (fade) {
-      o.value = withTiming(0, { duration: reduce ? 120 : 200 }, (done) => {
-        if (done) runOnJS(onFaded)()
-      })
-    }
-    // onFaded only reads its tone through the state updater.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [top, fade, reduce, o])
-  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  const style = useAnimatedStyle(() => ({ opacity: top ? o.value : 1 }), [top])
   return (
     <Animated.View
       pointerEvents={top ? 'none' : 'auto'}
