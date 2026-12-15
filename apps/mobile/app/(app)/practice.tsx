@@ -598,6 +598,20 @@ function FeedbackSection({
         One note on how the week went: what worked, what felt off. Next week’s plan reads it.
         {aiReadsNote ? ' Claude reads this note too.' : ''}
       </Text>
+      {/* Above the box: the keyboard pans the screen only as far as the box,
+          so a line under it sat behind the keyboard while typing (#1698). */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, minHeight: 20 }}>
+        {saving ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>Saving…</Text>
+        ) : savedAt ? (
+          <SavedNote key={savedAt} />
+        ) : (
+          <View />
+        )}
+        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>
+          {value.length} / {FEEDBACK_MAX}
+        </Text>
+      </View>
       <TextInput
         value={value}
         onChangeText={setValue}
@@ -619,18 +633,6 @@ function FeedbackSection({
           lineHeight: 21,
         }]}
       />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, minHeight: 20 }}>
-        {saving ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>Saving…</Text>
-        ) : savedAt ? (
-          <SavedNote key={savedAt} />
-        ) : (
-          <View />
-        )}
-        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>
-          {value.length} / {FEEDBACK_MAX}
-        </Text>
-      </View>
     </View>
   )
 }
