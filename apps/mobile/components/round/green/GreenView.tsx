@@ -618,8 +618,14 @@ function Detail(
   const shown: GreenMode = layers.colour ? p.mode : 'plain'
   // The picture as it was, kept for its crossfade; Reduce Motion swaps at once.
   const reduce = useReducedMotion()
+  // The leaving copy is the picture actually on screen: a switch made before
+  // a swap ends keeps the same one leaving (the mode picked in between was
+  // never seen), and picking that picture again cancels the swap.
   const [pic, setPic] = useState<{ mode: GreenMode; n: number; leaving: GreenMode | null }>({ mode: shown, n: 0, leaving: null })
-  if (pic.mode !== shown) setPic({ mode: shown, n: pic.n + 1, leaving: reduce ? null : pic.mode })
+  if (pic.mode !== shown) {
+    const onScreen = pic.leaving ?? pic.mode
+    setPic({ mode: shown, n: pic.n + 1, leaving: reduce || onScreen === shown ? null : onScreen })
+  }
   const picture = {
     green,
     frame: drawn,
@@ -851,9 +857,12 @@ function Check({ label, on, onChange }: { label: string; on: boolean; onChange: 
 function PictureSlot({ leavingTurn, onDone, children }: { leavingTurn: number | null; onDone: () => void; children: ReactNode }) {
   const o = useSharedValue(1)
   useEffect(() => {
-    // Back on screen (switched straight back): stops a running fade.
-    o.value = 1
-    if (leavingTurn == null) return
+    // Back on screen (the swap was cancelled): fades in again from wherever
+    // the fade had got to. Still leaving: the fade carries on from there.
+    if (leavingTurn == null) {
+      o.value = withTiming(1, { duration: 180, easing: EASE })
+      return
+    }
     let second = 0
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
