@@ -21,6 +21,7 @@ import {
   insertPendingShot,
   upsertReviewedShot,
   logDiag,
+  queueShotEnd,
   setLocalShotEnd,
   setPendingShotEnd,
   type ShotPayload,
@@ -439,15 +440,16 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   }
 
   // Writes a resumed hole's shot end (#1811): on the local row, which the sync
-  // carries while it is pending (offline too); the server row as well when the
-  // shot already synced. A server-only shot gets no end while offline.
+  // carries while it is pending (offline too). A shot the server already has
+  // gets the end queued for the server row (#1827), so it lands offline too.
   async function endResumedShot(shotId: string, at: LatLng): Promise<boolean> {
     try {
       const local = await setLocalShotEnd(shotId, at.lat, at.lng)
       logDiag('resume_end', { local })
       if (local === 'queued') return true
-      const { error } = await supabase.from('shots').update({ end_lat: at.lat, end_lng: at.lng }).eq('id', shotId)
-      if (error) throw error
+      if (!user) return false
+      await queueShotEnd(shotId, user.id, at.lat, at.lng)
+      syncPendingShots().catch(() => undefined)
       return true
     } catch (e) {
       // eslint-disable-next-line no-console -- a background write with no UI; Mark already moved on
@@ -547,17 +549,15 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
         console.warn('[hole/end-coord-local]', (e as Error).message)
         return null
       })
-      if (result?.status === 'synced' && result.remote_id) {
-        supabase
-          .from('shots')
-          .update({ end_lat: ballSnapshot.lat, end_lng: ballSnapshot.lng })
-          .eq('id', result.remote_id)
-          .then(({ error }) => {
-            if (error) {
-              // eslint-disable-next-line no-console
-              console.warn('[hole/end-coord-patch]', error.message)
-            }
-          })
+      // Already synced: the server row takes the end through the queue, so a
+      // Mark with no signal still lands it (#1827).
+      if (result?.status === 'synced' && result.remote_id && user) {
+        await queueShotEnd(result.remote_id, user.id, ballSnapshot.lat, ballSnapshot.lng).catch((e) => {
+          writeFailed = true
+          // eslint-disable-next-line no-console
+          console.warn('[hole/end-coord-queue]', (e as Error).message)
+        })
+        syncPendingShots().catch(() => undefined)
       }
       if (!writeFailed) lastSavedShotLocalIdRef.current = null
     } else if (
