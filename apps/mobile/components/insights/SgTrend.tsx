@@ -145,41 +145,50 @@ function SgTile({
 }
 
 const GROW = Easing.bezier(0.22, 1, 0.36, 1)
+// The count-up's curve (ease-out quart, 600 ms), so a changed bar moves with
+// its figure.
+const RECOUNT = Easing.out(Easing.poly(4))
+const BAR_POS = P.forest
+const BAR_NEG = P.neg
 
 // DESIGN.md diverging SG bar: a 1 px rule, an ink zero tick, the bar in pos /
-// neg growing out of zero (420 ms, the web st-grow curve). Reduce Motion: drawn.
+// neg growing out of zero (420 ms, the web st-grow curve). A new value (another
+// rounds window) moves the bar from where it was, beside its counting figure.
+// Reduce Motion: drawn.
 function SgBar({ value, scale, index }: { value: number | null; scale: number; index: number }) {
   const reduce = useReducedMotion()
-  const k = useSharedValue(reduce ? 1 : 0)
+  // The bar as a signed share of the half track: -1 … 1.
+  const target = value == null ? 0 : Math.max(-1, Math.min(1, value / scale))
+  const f = useSharedValue(reduce ? target : 0)
+  const half = useSharedValue(0)
+  const grown = useRef(false)
   useEffect(() => {
     if (reduce) {
-      k.value = 1
+      f.value = target
       return
     }
-    k.value = withDelay(120 + index * 60, withTiming(1, { duration: 420, easing: GROW }))
-  }, [reduce, index, k])
-  const grow = useAnimatedStyle(() => ({ transform: [{ scaleX: k.value }] }))
-  const half = value == null ? 0 : Math.min(1, Math.abs(value) / scale) * 50
+    const first = !grown.current
+    grown.current = true
+    f.value = first
+      ? withDelay(120 + index * 60, withTiming(target, { duration: 420, easing: GROW }))
+      : withDelay(index * 60, withTiming(target, { duration: 600, easing: RECOUNT }))
+  }, [target, reduce, index, f])
+  const bar = useAnimatedStyle(() => ({
+    left: half.value + Math.min(0, f.value) * half.value,
+    width: Math.abs(f.value) * half.value,
+    backgroundColor: f.value >= 0 ? BAR_POS : BAR_NEG,
+  }))
   return (
-    <View aria-hidden style={{ height: 8, marginTop: 10 }}>
+    <View
+      aria-hidden
+      style={{ height: 8, marginTop: 10 }}
+      onLayout={(e) => {
+        half.value = e.nativeEvent.layout.width / 2
+      }}
+    >
       <View style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, backgroundColor: P.line }} />
       <View style={{ position: 'absolute', left: '50%', top: -1, width: 1, height: 10, backgroundColor: P.ink }} />
-      {value != null && half > 0 && (
-        <Animated.View
-          style={[
-            {
-              position: 'absolute',
-              top: 1,
-              height: 7,
-              left: value >= 0 ? '50%' : `${50 - half}%`,
-              width: `${half}%`,
-              backgroundColor: value >= 0 ? P.forest : P.neg,
-              transformOrigin: value >= 0 ? 'left' : 'right',
-            },
-            grow,
-          ]}
-        />
-      )}
+      <Animated.View style={[{ position: 'absolute', top: 1, height: 7 }, bar]} />
     </View>
   )
 }
