@@ -9,8 +9,8 @@ import {
   clubDistanceStats,
   computeDetailedStats,
   DEFAULT_HANDICAP,
-  formatClubLabel,
   formatClubName,
+  formatShotCount,
   formatEnumLabel,
   formatMissLabel,
   resultQualityWord,
@@ -320,7 +320,7 @@ export function StatsBody() {
                       <StatRow
                         key={e.result}
                         label={formatMissLabel(e.result)}
-                        sub={`${e.count} shots`}
+                        sub={formatShotCount(e.count)}
                         value={`${e.pct.toFixed(0)}%`}
                       />
                     ))}
@@ -350,7 +350,7 @@ export function StatsBody() {
                           <StatRow
                             key={e.club}
                             label={formatClubName(e.club)}
-                            sub={`${e.shots} shots`}
+                            sub={formatShotCount(e.shots)}
                             value={toDisplay(e.avgLateralYards, 1)}
                           />
                         ))}
@@ -364,7 +364,7 @@ export function StatsBody() {
                             <StatRow
                               key={e.club}
                               label={formatClubName(e.club)}
-                              sub={`${e.shots} shots`}
+                              sub={formatShotCount(e.shots)}
                               value={toDisplay(e.avgLateralYards, 1)}
                             />
                           ))}
@@ -442,11 +442,10 @@ export function StatsBody() {
                             flex: 1,
                             color: '#1C211C',
                             fontSize: 14,
-                            textTransform: 'capitalize',
                           }]}
                           numberOfLines={1}
                         >
-                          {formatClubLabel({ club_type: c.club })}
+                          {formatClubName(c.club)}
                         </Text>
                         <Text
                           style={[TYPE.serif, {
@@ -548,38 +547,37 @@ function StatRow({
     <View
       style={{
         flexDirection: 'row',
-        alignItems: 'baseline',
+        alignItems: 'center',
         justifyContent: 'space-between',
         borderBottomWidth: 1,
         borderColor: P.line,
         paddingVertical: 10,
+        gap: 10,
       }}
     >
-      <Text
-        maxFontSizeMultiplier={FONT_CAP}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        style={[TYPE.body, {
-          color: P.ink,
-          fontSize: 15,
-          flex: 1,
-        }]}
-      >
-        {label}
-      </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>{sub}</Text>
+      {/* The count sits under the label, as in the lie rows, so a narrow
+          Club accuracy column at large text never runs '5w' into '13 shots'. */}
+      <View style={{ flex: 1 }}>
         <Text
           maxFontSizeMultiplier={FONT_CAP}
-          style={[TYPE.serif, {
-            color: P.ink,
-            fontSize: 20,
-          }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[TYPE.body, { color: P.ink, fontSize: 15 }]}
         >
-          {value}
+          {label}
         </Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>{sub}</Text>
       </View>
+      <Text
+        maxFontSizeMultiplier={FONT_CAP}
+        style={[TYPE.serif, {
+          color: P.ink,
+          fontSize: 20,
+        }]}
+      >
+        {value}
+      </Text>
     </View>
   )
 }
@@ -593,15 +591,16 @@ function QualityRow({ label, shots, quality, worst }: { label: string; shots: nu
   return (
     <View
       accessible
-      accessibilityLabel={`${label}, ${shots} shots, ${resultQualityWord(quality, worst)}`}
+      accessibilityLabel={`${label}, ${formatShotCount(shots)}, ${resultQualityWord(quality, worst)}`}
       style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: P.line, paddingVertical: 10, gap: 10 }}
     >
       <View style={{ flex: 1 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { color: P.ink, fontSize: 15 }]}>{label}</Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>{shots} shots</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>{formatShotCount(shots)}</Text>
       </View>
-      <View style={{ width: 112, alignItems: 'flex-end' }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color, fontSize: 16 }]}>{resultQualityWord(quality, worst)}</Text>
+      {/* Sized to the word, so 'mostly solid' never wraps at large text. */}
+      <View style={{ flexShrink: 0, alignItems: 'flex-end' }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.serif, { color, fontSize: 16 }]}>{resultQualityWord(quality, worst)}</Text>
         <View style={{ width: 56, height: 8, marginTop: 4 }}>
           <View style={{ position: 'absolute', left: 0, right: 0, top: 4, height: 1, backgroundColor: P.line }} />
           <View style={{ position: 'absolute', left: '50%', top: -1, width: 1, height: 10, backgroundColor: P.ink }} />

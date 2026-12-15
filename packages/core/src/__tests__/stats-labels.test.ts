@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatClubName, formatEnumLabel, formatMissLabel, resultQualityWord } from '../stats-labels'
+import { formatClubName, formatEnumLabel, formatMissLabel, formatShotCount, resultQualityWord } from '../stats-labels'
 
 describe('formatMissLabel', () => {
   it('prints OB in capitals and other results in sentence case', () => {
@@ -16,6 +16,12 @@ describe('formatEnumLabel', () => {
 describe('formatClubName', () => {
   it('capitalises word names and leaves short codes', () => {
     expect(['driver', '7i', 'sw', '3w'].map(formatClubName)).toEqual(['Driver', '7i', 'sw', '3w'])
+  })
+})
+
+describe('formatShotCount', () => {
+  it('says one shot in the singular', () => {
+    expect([1, 0, 13].map(formatShotCount)).toEqual(['1 shot', '0 shots', '13 shots'])
   })
 })
 

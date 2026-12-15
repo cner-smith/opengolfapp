@@ -5,7 +5,7 @@ import type {
   ScoringDistributionSlice,
   SlopeImpact,
 } from '@oga/core'
-import { formatClubName, formatEnumLabel, formatMissLabel, resultQualityWord } from '@oga/core'
+import { formatClubName, formatEnumLabel, formatMissLabel, formatShotCount, resultQualityWord } from '@oga/core'
 import { useUnits } from '../../../hooks/useUnits'
 import { Insufficient } from './Section'
 
@@ -100,7 +100,7 @@ export function MissTendencyList({ entries }: { entries: MissTendencyEntry[] }) 
               className="tabular text-caddie-ink-mute"
               style={{ fontSize: 12 }}
             >
-              {e.count} shots
+              {formatShotCount(e.count)}
             </span>
             <span
               className="font-serif tabular text-caddie-ink"
@@ -141,7 +141,7 @@ function QualityRow({ label, shots, quality, worst }: { label: string; shots: nu
     <div className="flex items-center justify-between" style={{ gap: 14, borderBottom: '1px solid #D9D2BF', padding: '12px 0' }}>
       <span className="font-serif text-caddie-ink" style={{ fontSize: 17, fontWeight: 500 }}>{label}</span>
       <span className="flex items-center" style={{ gap: 14 }}>
-        <span className="tabular text-caddie-ink-mute" style={{ fontSize: 12 }}>{shots} shots</span>
+        <span className="tabular text-caddie-ink-mute" style={{ fontSize: 12 }}>{formatShotCount(shots)}</span>
         <span className="font-serif" style={{ fontSize: 18, fontStyle: 'italic', fontWeight: 500, color, minWidth: 104, textAlign: 'right' }}>
           {resultQualityWord(quality, worst)}
         </span>
@@ -227,7 +227,7 @@ function ClubRows({ entries }: { entries: ClubAccuracyEntry[] }) {
               className="tabular text-caddie-ink-mute"
               style={{ fontSize: 12 }}
             >
-              {e.shots} shots
+              {formatShotCount(e.shots)}
             </span>
             <span
               className="font-serif tabular text-caddie-ink"

@@ -20,6 +20,11 @@ export function formatClubName(club: string): string {
   return formatClubLabel({ club_type: club }).replace(/^[a-z]{3,}/, (w) => w.charAt(0).toUpperCase() + w.slice(1))
 }
 
+/** A shot count as a list caption: '1 shot', '13 shots'. */
+export function formatShotCount(n: number): string {
+  return `${n} shot${n === 1 ? '' : 's'}`
+}
+
 /** How shots from a lie or slope tend to finish, in words rather than the raw
  *  result-quality average (-1 bad … 1 solid), which read as strokes gained.
  *  `worst` marks the list's lowest entry. */
