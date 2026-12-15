@@ -43,7 +43,7 @@ import { StatsSkeleton } from './InsightsSkeleton'
 import { SERIES, SgTiles, TrendChart, type SeriesKey } from './SgTrend'
 import { haptic } from '../../lib/haptics'
 import { useCountUp } from '../../hooks/useCountUp'
-import { Rocker } from '../paper/Paper'
+import { Key, KeyText, Rocker } from '../paper/Paper'
 import { WEB_URL } from '../../lib/webLinks'
 
 // Short labels for the standout callout, keyed to SGAverages (camelCase);
@@ -76,9 +76,13 @@ export function StatsBody() {
   const [allRounds, setAllRounds] = useState<DetailedRound[]>(
     () => getCached<DetailedRound[]>('stats:rounds') ?? [],
   )
-  const [loading, setLoading] = useState(
-    () => getCached<DetailedRound[]>('stats:rounds') == null,
+  // 'failed' only before any answer: a cold open offline must not read as a
+  // player with no rounds (#1819). A failed revisit keeps the numbers shown.
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() =>
+    getCached<DetailedRound[]>('stats:rounds') == null ? 'loading' : 'ready',
   )
+  // Bumped by Try again: a new focus callback re-runs both fetches.
+  const [attempt, setAttempt] = useState(0)
   // Player's handicap for SG baselines. Web (useDetailedStats) already uses
   // the profile value; hardcoding DEFAULT_HANDICAP here benchmarked every
   // player against the default bracket and made mobile disagree with web on
@@ -107,7 +111,7 @@ export function StatsBody() {
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, attempt]),
   )
   const { width: screenWidth } = useWindowDimensions()
   const { unit, toDisplay } = useUnits()
@@ -131,12 +135,12 @@ export function StatsBody() {
           setAllRounds(rows)
           setCached('stats:rounds', rows)
         }
-        setLoading(false)
+        setStatus((cur) => (error && cur !== 'ready' ? 'failed' : 'ready'))
       })
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, attempt]),
   )
 
   // The visible window runs back to the n-th most recent WHOLE round (#932).
@@ -191,8 +195,24 @@ export function StatsBody() {
           fontSize={13}
           style={{ marginBottom: 22 }}
         />
-        {loading || handicap === undefined ? (
+        {status === 'loading' || handicap === undefined ? (
           <StatsSkeleton />
+        ) : status === 'failed' ? (
+          <View style={{ alignItems: 'flex-start', gap: 12 }}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13 }]}>
+              Couldn't load your rounds. Check your connection and try again.
+            </Text>
+            <Key
+              accessibilityLabel="Try again"
+              onPress={() => {
+                setStatus('loading')
+                setAttempt((a) => a + 1)
+              }}
+              faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}
+            >
+              <KeyText size={13}>Try again</KeyText>
+            </Key>
+          </View>
         ) : rounds.length === 0 ? (
           <StatsEmpty />
         ) : wholeRounds.length === 0 ? (
