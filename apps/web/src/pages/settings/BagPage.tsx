@@ -52,7 +52,7 @@ export function BagPage() {
   // Typical distance per row: measured from the player's shots once a club
   // has enough of them (the live wheel's rule), else the typed estimate (#1052).
   const { user } = useAuth()
-  const { byClub } = useClubDispersion(user?.id)
+  const { byClub, loading: shotsLoading } = useClubDispersion(user?.id)
   const { unit } = useUnits()
 
   const [showAdd, setShowAdd] = useState(false)
@@ -304,7 +304,14 @@ export function BagPage() {
         </div>
       )}
 
-      {ready && inBag.length > 0 ? <GapChart bag={bag} unit={unit} /> : null}
+      {/* Until the shots load the numbers are only estimates: the chart holds
+          its place unseen, then mounts afresh so it builds once, on the real
+          numbers (#1630). */}
+      {ready && inBag.length > 0 ? (
+        <div key={shotsLoading ? 'estimates' : 'shots'} style={shotsLoading ? { visibility: 'hidden' } : undefined} aria-hidden={shotsLoading || undefined}>
+          <GapChart bag={bag} unit={unit} />
+        </div>
+      ) : null}
 
       {ready && (
         // The yardage card: the bag top to bottom in its own order, the

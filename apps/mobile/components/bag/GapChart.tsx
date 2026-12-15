@@ -78,7 +78,21 @@ function Enter({ delay, duration, dx, children }: { delay: number; duration: num
   )
 }
 
-export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit }) {
+// `ready`: the player's shots have loaded. Until then the numbers are only the
+// typed estimates, so the chart holds its place unseen and builds once, on the
+// real numbers (#1630).
+export function GapChart({ gaps, unit, ready }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit; ready: boolean }) {
+  if (!ready) {
+    return (
+      <View style={{ opacity: 0 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Chart gaps={gaps} unit={unit} />
+      </View>
+    )
+  }
+  return <Chart gaps={gaps} unit={unit} />
+}
+
+function Chart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit }) {
   const { rungs, unmeasured, headline } = gaps
   const u = distanceUnitAbbr(unit)
   const d = (yd: number) => wholeDistance(yd, unit)

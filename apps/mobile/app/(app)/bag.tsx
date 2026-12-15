@@ -88,7 +88,7 @@ export default function BagScreen() {
   }, [bag])
   // Typical distance per row: measured from the player's shots once a club
   // has enough of them (the live wheel's rule), else the typed estimate (#1052).
-  const { byClub } = useClubDispersion(user?.id)
+  const { byClub, loading: shotsLoading } = useClubDispersion(user?.id)
   const { unit } = useUnits()
   // Every in-bag club's typical distance and range, in the bag's own order;
   // core's bagGaps reads the holes, overlaps and the headline from them.
@@ -321,7 +321,7 @@ export default function BagScreen() {
                   ? `${inBag.length} club${inBag.length === 1 ? '' : 's'} in the bag${benched.length ? `, ${benched.length} on the bench` : ''}. Only clubs in the bag show when you log a shot.`
                   : 'The clubs you carry. Only these show when you log a shot.'}
               </Text>
-              <GapChart gaps={gaps} unit={unit} />
+              <GapChart gaps={gaps} unit={unit} ready={!shotsLoading || !user} />
               {/* Top of the yardage card: title, then the column heads on an ink rule. */}
               <View style={[CARD_SIDES, { borderTopWidth: 1, paddingTop: 14 }]}>
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>Yardage card</Text>
