@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
-import { ScrollView, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { Alert, ScrollView, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -16,6 +16,8 @@ import {
   roundHighlight,
   roundSignOff,
   pencilLine,
+  readScoreEntry,
+  belowShotsMessage,
   scoredTotals,
   strokesInWords,
   type HoleResult,
@@ -595,14 +597,23 @@ function HoleTable({
                 width={COL.score}
                 serif
                 label={`Hole ${h.number} score`}
-                onCommit={(n) => commit(h, par, { score: n })}
+                onCommit={(n) => {
+                  const entry = readScoreEntry(n, score, shotCount)
+                  if (entry.kind === 'belowShots') Alert.alert('Score not saved', belowShotsMessage(entry.shots))
+                  if (entry.kind !== 'save') return false
+                  commit(h, par, { score: entry.score })
+                  return true
+                }}
               />
             </View>
             <ScoreCell
               value={hs?.putts ?? null}
               width={COL.putts}
               label={`Hole ${h.number} putts`}
-              onCommit={(n) => commit(h, par, { putts: n > 0 ? n : null })}
+              onCommit={(n) => {
+                commit(h, par, { putts: n > 0 ? n : null })
+                return true
+              }}
             />
             {([fairway, gir] as const).map((v, i) =>
               v === true ? (
@@ -816,7 +827,8 @@ function ScoreCell({
   serif = false,
 }: {
   value: number | null
-  onCommit: (n: number) => void
+  /** False: nothing was saved, so the cell shows the stored value again. */
+  onCommit: (n: number) => boolean
   label: string
   width: number
   serif?: boolean
@@ -831,9 +843,12 @@ function ScoreCell({
     <TextInput
       value={text}
       onChangeText={(t) => setText(t.replace(/[^0-9]/g, '').slice(0, 2))}
-      onEndEditing={() => {
-        const n = text === '' ? 0 : parseInt(text, 10)
-        if (n !== (value ?? 0)) onCommit(n)
+      // The native text, not `text`: Enter can end editing before the last
+      // keystroke's re-render, when `text` is still the old value (#1817).
+      onEndEditing={(e) => {
+        const typed = e.nativeEvent.text.replace(/[^0-9]/g, '')
+        const n = typed === '' ? 0 : parseInt(typed, 10)
+        if (n !== (value ?? 0) && !onCommit(n)) setText(value && value > 0 ? String(value) : '')
       }}
       keyboardType="number-pad"
       returnKeyType="done"

@@ -1,0 +1,23 @@
+// What a score typed on the scorecard does when the cell is left (#1817, #1828).
+// hole_scores.score is NOT NULL and 0 is the "not entered yet" seed, so a blank
+// or 0 entry puts the stored score back rather than saving 0. A score below the
+// hole's logged shots is refused here, before the DB refuses it (0065).
+export type ScoreEntry =
+  | { kind: 'keep' }
+  | { kind: 'save'; score: number }
+  | { kind: 'belowShots'; shots: number }
+
+export function readScoreEntry(typed: number, stored: number, shots: number): ScoreEntry {
+  if (!(typed > 0) || typed === stored) return { kind: 'keep' }
+  if (typed < shots) return { kind: 'belowShots', shots }
+  return { kind: 'save', score: typed }
+}
+
+/** The DB's own refusal (0065) arrives without the count, when the app's
+ *  shot list is stale. */
+export const BELOW_SHOTS_ERROR_CODE = '23514'
+
+export function belowShotsMessage(shots?: number): string {
+  if (shots === undefined) return 'That score is lower than the shots logged on this hole.'
+  return `This hole has ${shots} ${shots === 1 ? 'shot' : 'shots'} logged, so its score can't be lower than ${shots}.`
+}

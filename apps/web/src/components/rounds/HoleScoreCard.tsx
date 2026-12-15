@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { BELOW_SHOTS_ERROR_CODE, belowShotsMessage, readScoreEntry } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { useUpsertHoleScore } from '../../hooks/useHoleScores'
 import { useUnits } from '../../hooks/useUnits'
@@ -191,7 +192,8 @@ export function HoleScoreCard({
         gir: next.gir !== undefined ? next.gir : gir,
       })
     } catch (err) {
-      setSaveError(toUserMessage(err))
+      const code = (err as { code?: unknown } | null)?.code
+      setSaveError(code === BELOW_SHOTS_ERROR_CODE ? belowShotsMessage() : toUserMessage(err))
     }
   }
 
@@ -277,10 +279,21 @@ export function HoleScoreCard({
               setScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))
             }}
             onFocus={(e) => e.currentTarget.select()}
+            // Enter saves too, through the blur, so it saves once (#1817).
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
             onBlur={() => {
-              const n = score ? Number(score) : null
-              if (n && n !== holeScore?.score) setDrawn(n)
-              if (n) void persist({ score: n })
+              const stored = holeScore?.score ?? 0
+              const entry = readScoreEntry(score ? Number(score) : 0, stored, shotCount)
+              if (entry.kind === 'save') {
+                setDrawn(entry.score)
+                void persist({ score: entry.score })
+                return
+              }
+              // Blank, 0 or too low: the stored score goes back in the box (#1828).
+              setScore(stored ? String(stored) : '')
+              if (entry.kind === 'belowShots') setSaveError(belowShotsMessage(entry.shots))
             }}
             className={PENCIL_INPUT}
             style={pencil(28)}
