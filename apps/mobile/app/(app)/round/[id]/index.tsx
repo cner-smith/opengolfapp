@@ -187,7 +187,8 @@ function RoundScreen() {
   const { user, offline } = useAuth()
   // "Today's focus" nudge data — fetched lazily, only when the round has a leak.
   const [nudgeFacilities, setNudgeFacilities] = useState<string[]>([])
-  const [nudgeDrills, setNudgeDrills] = useState<DrillRow[]>([])
+  // null = not answered yet: the nudge holds the list's room meanwhile (#1816).
+  const [nudgeDrills, setNudgeDrills] = useState<DrillRow[] | null>(null)
   // Captions the SG total ("vs a 14 handicap") and the map hero's expected
   // strokes; read off the same profile fetch.
   const [handicap, setHandicap] = useState<number | null>(null)
@@ -330,7 +331,11 @@ function RoundScreen() {
     let active = true
     ;(async () => {
       const { data: profile, error: pErr } = await getProfile(supabase, user.id)
-      if (!active || pErr || !profile) return
+      if (!active) return
+      if (pErr || !profile) {
+        setNudgeDrills((cur) => cur ?? [])
+        return
+      }
       setHandicap(
         (profile as { handicap_index?: number | null }).handicap_index ?? null,
       )
@@ -340,8 +345,9 @@ function RoundScreen() {
         category: focus.category,
         skillLevel: profile.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
       })
-      if (!active || dErr) return
-      setNudgeDrills(drills ?? [])
+      if (!active) return
+      // A failed fetch drops the held room rather than leave a gap.
+      setNudgeDrills((cur) => (dErr ? (cur ?? []) : (drills ?? [])))
     })()
     return () => {
       active = false
@@ -789,7 +795,7 @@ function RoundScreen() {
           handicap={handicap}
           bestOf={best?.id === round.id ? best.of : undefined}
           focus={focus}
-          drills={focus ? selectNudgeDrills(nudgeDrills, nudgeFacilities) : []}
+          drills={focus && nudgeDrills ? selectNudgeDrills(nudgeDrills, nudgeFacilities) : null}
           onCommit={persistHoleScore}
           sgUpdatedAt={sgUpdatedAt}
           banner={user && <CoachTarget id="past.fix"><GreenFixCard userId={user.id} roundId={round.id} /></CoachTarget>}

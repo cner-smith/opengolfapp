@@ -91,7 +91,8 @@ export function RoundScorecardTab({
   /** Set when this is the best whole round of the player's last `bestOf`. */
   bestOf?: number
   focus: RoundFocus | null
-  drills: DrillRow[]
+  /** null while the drills load. */
+  drills: DrillRow[] | null
   /** Resolves true once the hole score is saved. */
   onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => Promise<boolean>
   onOpenShots: (hole: HoleRow) => void
@@ -362,12 +363,28 @@ export function UpdateSGKey({
 // Post-round nudge — mirrors the web RoundSummary's RoundNudge. Drill keys
 // open the practice library on the focus's category (#1718), as the web's
 // /practice/drills?category= does.
-function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] }) {
+// picks null = the drills haven't answered: the list's room is held, unseen,
+// so "Your card" doesn't jump down when they land (#1816).
+function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] | null }) {
   const router = useRouter()
   return (
     <View style={{ marginTop: 28 }}>
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 28, color: P.ink }]}>{roundFocusHeadline(focus)}</Text>
-      {picks.length > 0 && (
+      {picks == null && (
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ opacity: 0 }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, marginTop: 6, marginBottom: 10 }]}>
+            Two drills for your next range session:
+          </Text>
+          <View style={{ gap: 10 }}>
+            {[0, 1].map((i) => (
+              <Key key={i} accessibilityLabel="" faceStyle={{ minHeight: 46, paddingHorizontal: 14 }}>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 15 }]}>Drill</Text>
+              </Key>
+            ))}
+          </View>
+        </View>
+      )}
+      {picks != null && picks.length > 0 && (
         <>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, color: P.ink, marginTop: 6, marginBottom: 10 }]}>
             {picks.length === 1 ? 'One drill' : `${picks.length === 2 ? 'Two' : picks.length} drills`} for your next
