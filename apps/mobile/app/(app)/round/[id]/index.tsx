@@ -40,7 +40,7 @@ import { ShareChooser } from '../../../../components/round/share/ShareChooser'
 import { RoundTeeSelector } from '../../../../components/round/RoundTeeSelector'
 import { PastHoleShotsSheet } from '../../../../components/round/PastHoleShotsSheet'
 import { PastRoundMap } from '../../../../components/round/PastRoundMap'
-import { RoundScorecardTab } from '../../../../components/round/past/RoundScorecardTab'
+import { RoundScorecardTab, RoundTitle, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
 import type { LatLng } from '../../../../components/round/HoleMap'
 import LiveRoundSession from '../../../../components/round/LiveRoundSession'
 import { GreenFixCard } from '../../../../components/round/green/GreenRedraw'
@@ -111,7 +111,17 @@ function RoundScreen() {
   const [round, setRound] = useState<RoundRow | null>(null)
   const [holes, setHoles] = useState<HoleRow[]>([])
   const [holeScores, setHoleScores] = useState<HoleScoreRow[]>([])
-  const [shots, setShots] = useState<ShotRow[]>([])
+  const [shots, setShotsLoaded] = useState<ShotRow[]>([])
+  // The shots have loaded (cache or fetch), so a hole's count is known.
+  const [shotsReady, setShotsReady] = useState(false)
+  // What changed since strokes gained was worked out (#1703). Every setShots
+  // below is a player's shot edit; loads go through setShotsLoaded.
+  const [sgStale, setSgStale] = useState<SGStale>(null)
+  const [sgUpdatedAt, setSgUpdatedAt] = useState(0)
+  const setShots: typeof setShotsLoaded = useCallback((next) => {
+    setSgStale('shots')
+    setShotsLoaded(next)
+  }, [])
   const [courseName, setCourseName] = useState<string>('Round')
   // The share card's dateline place (#1437).
   const [coursePlace, setCoursePlace] = useState<CoursePlace>({ city: null, state: null })
@@ -202,9 +212,11 @@ function RoundScreen() {
       setCourseCenter(cached.courseCenter)
       setHoles(cached.holes)
       setHoleScores(cached.holeScores)
-      setShots(cached.shots)
+      setShotsLoaded(cached.shots)
+      setShotsReady(true)
       setLoading(false)
     } else {
+      setShotsReady(false)
       setLoading(true)
     }
     setError(null)
@@ -403,7 +415,8 @@ function RoundScreen() {
         .order('shot_number')
         .then(({ data, error }) => {
           if (!active || error) return
-          setShots(data ?? [])
+          setShotsLoaded(data ?? [])
+          setShotsReady(true)
         })
       return () => {
         active = false
@@ -570,10 +583,12 @@ function RoundScreen() {
         setRound(saved)
       }
       if (hsRes.data) setHoleScores(hsRes.data)
+      setSgStale(null)
+      setSgUpdatedAt(Date.now())
       // A past round just ended (or was re-saved): same once-only review ask.
       void askForStoreReviewOnce(user.id)
     } catch (err) {
-      Alert.alert('Save SG failed', (err as Error).message)
+      Alert.alert('Could not update strokes gained', (err as Error).message)
     } finally {
       setSavingSG(false)
     }
@@ -587,8 +602,8 @@ function RoundScreen() {
   async function persistHoleScore(
     holeId: string,
     patch: { score?: number; putts?: number | null },
-  ) {
-    if (!round || !user) return
+  ): Promise<boolean> {
+    if (!round || !user) return false
     const existing = scoresByHoleId.get(holeId)
     const { data, error: hsErr } = await upsertHoleScore(supabase, {
       round_id: round.id,
@@ -598,7 +613,7 @@ function RoundScreen() {
     })
     if (hsErr || !data) {
       Alert.alert('Save failed', hsErr?.message ?? 'Could not save score')
-      return
+      return false
     }
     const updatedRow = data as HoleScoreRow
     const nextList = (() => {
@@ -609,6 +624,7 @@ function RoundScreen() {
       return n
     })()
     setHoleScores(nextList)
+    setSgStale((k) => k ?? 'scores')
     // Recompute rounds.total_score from the entered scores. Putts edits
     // don't move the total, so skip the round write for those.
     if (patch.score !== undefined) {
@@ -629,10 +645,11 @@ function RoundScreen() {
       )
       if (rErr) {
         Alert.alert('Save failed', rErr.message)
-        return
+        return false
       }
       setRound((prev) => (prev ? { ...prev, total_score: total } : prev))
     }
+    return true
   }
 
   const focus = pickRoundFocus(round)
@@ -684,13 +701,7 @@ function RoundScreen() {
             <Icon.back size={24} />
           </Pressable>
           <View style={{ flex: 1, minWidth: 0, paddingLeft: 4, paddingRight: 8 }}>
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              numberOfLines={1}
-              style={[TYPE.serif, view === 'map' ? { fontSize: 18, lineHeight: 23 } : { fontSize: 20, lineHeight: 25 }, { color: P.ink }]}
-            >
-              {courseName}
-            </Text>
+            <RoundTitle name={courseName} size={view === 'map' ? 18 : 20} />
             {/* PST-08: the Map tab keeps one line; the Scorecard tab and the hole
                 block carry the date and score there. */}
             <CollapseLines open={view === 'scorecard'}>
@@ -701,10 +712,12 @@ function RoundScreen() {
             </Text>
             {sortedHoles.length > 0 && (
               <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
+                {round.tee_color ? `${round.tee_color.charAt(0).toUpperCase()}${round.tee_color.slice(1)} tees · ` : ''}
                 {totals.holesPlayed === sortedHoles.length
                   ? `${sortedHoles.length} holes`
                   : `${totals.holesPlayed} of ${sortedHoles.length} holes`}
-                {totals.holesPlayed > 0 && (
+                {/* The Scorecard tab's hero carries the score (#1717). */}
+                {view === 'map' && totals.holesPlayed > 0 && (
                   <>
                     {' · '}
                     <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 15 }]}>{totals.score}</Text> ({formatToPar(totals.toPar)})
@@ -749,9 +762,12 @@ function RoundScreen() {
         <TabBody key="scorecard" dir={-1} animate={tabMoved}>
         <RoundScorecardTab
           round={round}
+          courseName={courseName}
           holes={sortedHoles}
           scoresByHoleId={scoresByHoleId}
           shotCountByHoleScoreId={holeScoreShotCount}
+          // No hole scores: no shots to wait for.
+          shotsReady={shotsReady || holeScores.length === 0}
           shotsByHoleScoreId={shotsByHoleScoreId}
           resolvedHoleByNumber={resolvedHoleByNumber}
           totals={totals}
@@ -760,6 +776,7 @@ function RoundScreen() {
           focus={focus}
           drills={focus ? selectNudgeDrills(nudgeDrills, nudgeFacilities) : []}
           onCommit={persistHoleScore}
+          sgUpdatedAt={sgUpdatedAt}
           banner={user && <CoachTarget id="past.fix"><GreenFixCard userId={user.id} roundId={round.id} /></CoachTarget>}
           onOpenShots={(h) => {
             setShotsForHole(h)
@@ -773,6 +790,8 @@ function RoundScreen() {
               roundId={round.id}
               userId={user.id}
               currentTeeId={round.course_tee_id}
+              tee={playedTee}
+              differential={round.score_differential}
               onChange={(tee) =>
                 setRound((r) =>
                   r ? { ...r, course_tee_id: tee.id, tee_color: tee.color } : r,
@@ -781,18 +800,7 @@ function RoundScreen() {
             />
           )}
 
-          <Key
-            accessibilityLabel="Save strokes gained"
-            tone="primary"
-            onPress={handleSaveSG}
-            disabled={savingSG}
-            style={{ marginTop: 28 }}
-            faceStyle={{ minHeight: 50, paddingHorizontal: 12 }}
-          >
-            <KeyText tone="primary" bold size={16} disabled={savingSG}>
-              {savingSG ? 'Saving…' : 'Save SG'}
-            </KeyText>
-          </Key>
+          <UpdateSGKey busy={savingSG} stale={round.sg_total == null ? null : sgStale} updatedAt={sgUpdatedAt} onPress={handleSaveSG} />
 
           <Key
             accessibilityLabel="Delete round"

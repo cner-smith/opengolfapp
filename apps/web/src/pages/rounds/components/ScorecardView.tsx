@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Database } from '@oga/supabase'
-import { formatToPar, scoredTotals, type ResolvedHole } from '@oga/core'
+import { cardWriteUp, formatToPar, scoredTotals, type ResolvedHole } from '@oga/core'
 import { CARD_COLS, HoleScoreCard } from '../../../components/rounds/HoleScoreCard'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -35,6 +35,39 @@ export function ScorecardView({
     (h) => !h.yards && h.tee_lat == null,
   )
   const [hintDismissed, setHintDismissed] = useState(false)
+  // The first view of the card this session pencils its marks in, hole by
+  // hole, birdies and better last (#1722); later views show them finished.
+  const writtenKey = `card-${roundId}`
+  const [writeUp] = useState(() => {
+    try {
+      if (sessionStorage.getItem(writtenKey) === '1') return null
+    } catch {
+      return null
+    }
+    return cardWriteUp(
+      holes.flatMap((h) => {
+        const score = scoresByHoleId.get(h.id)?.score ?? 0
+        return score > 0 ? [{ number: h.number, toPar: score - (resolvedHoleByNumber.get(h.number)?.par ?? h.par) }] : []
+      }),
+    )
+  })
+  // On a phone the card starts below the summary: the pencil waits for it.
+  const cardRef = useRef<HTMLElement>(null)
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    const el = cardRef.current
+    if (!writeUp || !el || typeof IntersectionObserver === 'undefined') return setInView(true)
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setInView(true), { rootMargin: '0px 0px -80px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [writeUp])
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(writtenKey, '1')
+    } catch {
+      /* private mode: written up again next time */
+    }
+  }, [writtenKey])
 
   // Per-nine totals for the title's right side, as on the phone's card.
   const nine = (lo: number, hi: number) => {
@@ -55,8 +88,25 @@ export function ScorecardView({
   if (back) parts.push({ label: 'In', t: back })
 
   const head = 'text-caddie-ink'
+  // The columns total themselves, as on the phone (#1707): "Fwy 8/14". A blank
+  // is not a miss, so the count is of the holes recorded.
+  const tally = (k: 'fairway_hit' | 'gir') => {
+    const vs = holes.map((h) => scoresByHoleId.get(h.id)?.[k]).filter((v) => v != null)
+    return vs.length ? `${vs.filter(Boolean).length}/${vs.length}` : null
+  }
+  const count = (k: 'fairway_hit' | 'gir') => {
+    const t = tally(k)
+    return t && (
+      <>
+        <br />
+        <span className="font-serif italic tabular" style={{ fontSize: 12, fontWeight: 500 }}>
+          {t}
+        </span>
+      </>
+    )
+  }
   return (
-    <section aria-label="Your card" className="min-w-0">
+    <section ref={cardRef} aria-label="Your card" className="min-w-0">
       <div className="flex items-baseline justify-between" style={{ gap: 8, flexWrap: 'wrap' }}>
         <h2 className="font-serif italic text-caddie-ink" style={{ fontSize: 26, fontWeight: 500 }}>
           Your card
@@ -104,8 +154,14 @@ export function ScorecardView({
           <div className={`${head} text-center`}>Par</div>
           <div className={`${head} text-center`}>Score</div>
           <div className={`${head} text-center`}>Putts</div>
-          <div className={`${head} text-center`}>Fwy</div>
-          <div className={`${head} text-center`}>Green</div>
+          <div className={`${head} text-center`}>
+            Fwy
+            {count('fairway_hit')}
+          </div>
+          <div className={`${head} text-center`}>
+            Green
+            {count('gir')}
+          </div>
           <div className={`${head} text-right`}>Shots</div>
         </div>
         {holes.map((h) => {
@@ -121,6 +177,8 @@ export function ScorecardView({
               resolvedPar={resolved?.par ?? hs?.par ?? h.par}
               resolvedYards={resolved?.yards ?? null}
               ensureRealHole={ensureRealHole}
+              writeUp={writeUpAt(writeUp, h.number)}
+              writeUpGo={inView}
               onEditShots={(holeScoreId) =>
                 onEditShots({
                   holeScoreId,
@@ -139,3 +197,8 @@ export function ScorecardView({
   )
 }
 
+// A hole's slot in the write-up, 300 ms after the card comes into view.
+const writeUpAt = (plan: ReturnType<typeof cardWriteUp> | null, n: number) => {
+  const at = plan?.get(n)
+  return at ? { delay: 300 + at.delay, pace: at.pace } : null
+}

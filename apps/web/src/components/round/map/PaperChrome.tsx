@@ -157,7 +157,7 @@ export function HoleBlock(p: {
           <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '24px', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
           </div>
-          <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink, whiteSpace: 'pre-line' }}>{caption}</div>
+          <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink, whiteSpace: 'pre-line', textWrap: 'balance' }}>{caption}</div>
         </div>
         <ResultCorner result={p.result} />
       </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { todayLocalDate, type BlockType, type PlanCategory } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { useDrills, useLatestPracticePlan } from '../../hooks/useDrills'
@@ -20,7 +20,12 @@ const MODES: BlockType[] = ['warmup', 'blocked', 'random', 'skill_game', 'pressu
 export function DrillLibraryPage() {
   const drillsQuery = useDrills()
   const planQuery = useLatestPracticePlan()
-  const [category, setCategory] = useState<PlanCategory | 'all'>('all')
+  // A round's drill keys link here with their category chosen (#1718).
+  const [params] = useSearchParams()
+  const [category, setCategory] = useState<PlanCategory | 'all'>(() => {
+    const c = params.get('category') as PlanCategory
+    return CATEGORIES.includes(c) ? c : 'all'
+  })
   const [mode, setMode] = useState<BlockType | 'all'>('all')
   const [planOnly, setPlanOnly] = useState(false)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestRound, roundsByMonth, scoreTrend } from './round-lists'
+import { bestRound, personalBest, roundsByMonth, scoreTrend } from './round-lists'
 
 const r = (id: string, total_score: number | null, extra: object = {}) => ({ id, played_at: `2026-11-${id.padStart(2, '0')}`, total_score, ...extra })
 const partial = { hole_count: 18, hole_scores: [{ score: 4, holes: { number: 1 } }] }
@@ -69,5 +69,30 @@ describe('roundsByMonth', () => {
 
   it('reads a date-only played_at as the local day (#914)', () => {
     expect(roundsByMonth([{ id: 'a', played_at: '2026-11-01', total_score: 80 }])[0]!.title).toBe('November 2026')
+  })
+})
+
+describe('personalBest', () => {
+  const at = (id: string, score: number, course: string, extra: object = {}) => r(id, score, { course_id: course, ...extra })
+  const mine = (score: number, length = 18) => ({ id: 'new', courseId: 'hefner', score, length })
+
+  it("is 'ever' when the round beats every other whole round of its length", () => {
+    expect(personalBest([at('2', 84, 'pebble'), at('1', 88, 'hefner')], mine(82))).toBe('ever')
+  })
+
+  it("is 'course' when it beats only the rounds at its course", () => {
+    expect(personalBest([at('2', 80, 'pebble'), at('1', 88, 'hefner')], mine(82))).toBe('course')
+  })
+
+  it('is null on a tie, a worse score, or nothing to beat', () => {
+    expect(personalBest([at('1', 82, 'hefner')], mine(82))).toBeNull()
+    expect(personalBest([at('1', 80, 'hefner')], mine(82))).toBeNull()
+    expect(personalBest([], mine(82))).toBeNull()
+  })
+
+  it('leaves out the round itself, other lengths, partials and unscored rounds', () => {
+    expect(personalBest([r('new', 82), at('1', 40, 'hefner', { hole_count: 9 }), at('2', 0, 'hefner')], mine(82))).toBeNull()
+    expect(personalBest([at('3', 70, 'hefner', partial), at('1', 90, 'hefner')], mine(82))).toBe('ever')
+    expect(personalBest([at('1', 44, 'hefner', { hole_count: 9 })], mine(42, 9))).toBe('ever')
   })
 })

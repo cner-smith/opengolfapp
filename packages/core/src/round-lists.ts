@@ -54,6 +54,22 @@ export function bestRound(
   }
 }
 
+// Whether a whole round is the player's lowest yet (#1705): 'ever' when it
+// beats every other whole round of the same length in `rounds`, else 'course'
+// when it beats every other one at its course; null when it doesn't, or there
+// is nothing to beat. Strictly lower: a tie is no new best. `round` itself may
+// or may not be in the list (the lists load before the round ends).
+export function personalBest(
+  rounds: readonly (ListRound & { course_id?: string | null })[],
+  round: { id: string; courseId: string | null; score: number; length: number },
+): 'ever' | 'course' | null {
+  const others = rounds.filter((r) => r.id !== round.id && isWholeScored(r) && holesOf(r) === round.length)
+  const beats = (rs: typeof others) => rs.length > 0 && rs.every((r) => round.score < r.total_score!)
+  if (beats(others)) return 'ever'
+  if (round.courseId && beats(others.filter((r) => r.course_id === round.courseId))) return 'course'
+  return null
+}
+
 // The score-by-round chart over the lists (#1624): the newest `window` whole,
 // scored rounds, oldest first, each with the three-round rolling average (null
 // for the first two), their mean, and a y axis on round 5s (10s past a

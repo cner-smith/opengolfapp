@@ -268,7 +268,7 @@ export function RoundDetailPage() {
   const totals = scoredTotals(scored)
   const holesPlayed = totals.holesPlayed
   const finalized = isFinishedRound(round.data)
-  // Save / Recalculate SG and Delete: under the card, and under the map so a
+  // Save SG / Update strokes gained and Delete: under the card, and under the map so a
   // live round on a phone (which opens on the map) can still be finished.
   const roundKeys = (
     <div className="flex flex-wrap" style={{ gap: 12, marginTop: 28 }}>
@@ -279,7 +279,7 @@ export function RoundDetailPage() {
           disabled={completeMutation.isPending}
           className="key"
         >
-          {completeMutation.isPending ? 'Saving…' : 'Recalculate SG'}
+          {completeMutation.isPending ? 'Updating…' : 'Update strokes gained'}
         </button>
       ) : (
         <button
@@ -315,7 +315,7 @@ export function RoundDetailPage() {
         tees={teesQuery.data ?? []}
         holesPlayed={holesPlayed}
         holeCount={holeCount}
-        score={totals.score}
+        score={view === 'map' ? totals.score : undefined}
         toPar={totals.holesPlayed > 0 ? totals.toPar : null}
         completePending={completeMutation.isPending}
         onBack={() => navigate('/rounds')}
@@ -404,7 +404,9 @@ export function RoundDetailPage() {
         <div role="tabpanel" aria-label="Scorecard">
           <RoundTotals
             round={round.data as unknown as RoundRow}
+            course={round.data.courses?.facilities?.name ?? round.data.courses?.name ?? 'the course'}
             scored={scored}
+            holeCount={holeCount}
             handicap={profile.data?.handicap_index ?? null}
           />
           <div

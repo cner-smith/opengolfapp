@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import Animated, { useReducedMotion, useSharedValue, withTiming, useAnimatedStyle } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
-import { marksDuration, marksFor, marksPath, pencilTick } from '@oga/core'
+import { marksDuration, marksFor, marksPath, pencilLine, pencilTick } from '@oga/core'
 
 import { P } from './tokens'
 
@@ -22,17 +22,24 @@ const MARK_DELAY_MS = 330
 // the same across renders. Nothing at par. `animate` draws it by hand once
 // (the hole just scored); otherwise it shows the finished mark. Centred on
 // its parent, nudged up 3 dp to sit on the Kalam figures' visual centre
-// (measured on device).
+// (measured on device). A card being written up (#1705) passes its slot:
+// `delay`, a slower `pace`, and holds the pencil until `go`.
 export function GolfMark({
   toPar,
   seed,
   animate = false,
+  delay = MARK_DELAY_MS,
+  pace = 1,
+  go = true,
   scale = 1,
   ink = GRAPHITE,
 }: {
   toPar: number
   seed: number
   animate?: boolean
+  delay?: number
+  pace?: number
+  go?: boolean
   /** Smaller figures (the share card's 360-wide grid) draw the marks smaller. */
   scale?: number
   ink?: string
@@ -43,7 +50,7 @@ export function GolfMark({
   const [t, setT] = useState(animate && !reduce ? 0 : 1e9)
   const fade = useSharedValue(animate && reduce ? 0 : 1)
   useEffect(() => {
-    if (!animate) return
+    if (!animate || !go) return
     if (reduce) {
       fade.value = withTiming(1, { duration: 120 })
       return
@@ -53,13 +60,13 @@ export function GolfMark({
     let t0 = 0
     const step = (now: number) => {
       if (!t0) t0 = now
-      const lt = now - t0 - MARK_DELAY_MS
+      const lt = (now - t0 - delay) / pace
       setT(lt)
       if (lt < dur) raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [animate, reduce, marks, fade])
+  }, [animate, go, delay, pace, reduce, marks, fade])
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }))
   if (!marks.length) return null
   const d = t >= 1e9 ? final : marksPath(marks, t)
@@ -76,6 +83,17 @@ export function GolfMark({
         </Svg>
       </View>
     </Animated.View>
+  )
+}
+
+// Fairway / green missed (#1707): a short pencil dash at 0.6, so a miss reads
+// as marked but quieter than a hit.
+export function PencilDash({ seed }: { seed: number }) {
+  const d = useMemo(() => marksPath(pencilLine(9, seed), 1e9), [seed])
+  return (
+    <Svg width={TICK} height={TICK} viewBox={`${-TICK_VIEW / 2} ${-TICK_VIEW / 2} ${TICK_VIEW} ${TICK_VIEW}`}>
+      <Path d={d} fill={GRAPHITE} opacity={0.6} />
+    </Svg>
   )
 }
 
