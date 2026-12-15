@@ -151,7 +151,14 @@ export function readQuality(n: number): string {
 /** The latest-vs-all line in pieces, so a screen can mark the change word
  *  (#1651): `trend` says whether the latest pattern is wider or narrower than
  *  all of them, and `now`/`was` are the two full 68% widths in yards. */
-export function latestParts(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit): {
+export function latestParts(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit) {
+  return latestWords(rva.recent.cone68.lateral * 2, rva.all.cone68.lateral * 2, count, total, unit)
+}
+
+/** The same line from the two widths (yards) themselves, so a screen counting
+ *  them from one club's to the next can word each in-between frame: the
+ *  change word always matches the figures beside it. */
+export function latestWords(now: number, was: number, count: number, total: number, unit: DistanceUnit): {
   before: string
   change: string
   after: string
@@ -159,13 +166,11 @@ export function latestParts(rva: RecentVsAll, count: number, total: number, unit
   now: number
   was: number
 } {
-  const now = rva.recent.cone68.lateral * 2
-  const was = rva.all.cone68.lateral * 2
   const trend = Math.abs(now - was) < 1 ? 'same' : now < was ? 'narrower' : 'wider'
   return {
     before: `Your latest ${count}: two in three inside ${distanceText(now, unit)} wide, `,
     change: trend === 'same' ? 'about the same as' : trend === 'narrower' ? 'down from' : 'up from',
-    after: ` ${wholeDistance(was, unit)} over all ${total}.`,
+    after: ` ${wholeDistance(was, unit)} over all ${Math.round(total)}.`,
     trend,
     now,
     was,

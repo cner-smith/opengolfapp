@@ -18,6 +18,7 @@ import {
   filtersDoneWords,
   findingLine,
   latestParts,
+  latestWords,
   mostlyTeeShots,
   practiceCategory,
   puttMissHeadline,
@@ -33,6 +34,7 @@ import {
   type ColourBy,
   type DispersionPoint,
   type DispersionStats,
+  type DistanceUnit,
   type LieSlopeForward,
   type LieSlopeSide,
   type LieType,
@@ -50,6 +52,8 @@ import { AimPlot } from './components/AimPlot'
 import { TeePlot, teeGeometry } from './components/TeePlot'
 import { useNarrow, type ChartProps, type Ghost } from './components/chartParts'
 import { Rocker } from '../../components/ui/Rocker'
+import { GlideHeight } from '../../components/ui/GlideHeight'
+import { useCountUp } from '../../hooks/useCountUp'
 import { ColourByControl, FOCUS_RING, LAYER_INFO, LayerBar, Legend, rovingKey, type LegendEntry } from './components/LayerControls'
 import { PatternNumbers, ShotTable } from './components/PatternNumbers'
 import { PuttPatterns, type PuttView } from './components/PuttPatterns'
@@ -380,25 +384,26 @@ export function PatternsPanel() {
 
   return (
     <div>
-      {finding && (
-        <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '0 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
-          {finding}
-        </p>
-      )}
-      <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: 0 }}>
-        {clubShots > 0 && points.length > 0
-          ? `${points.length} shot${points.length === 1 ? '' : 's'} with your ${noun}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from the aim you set: ${readQuality(points.length)}.`
-          : 'Where each club finishes, measured from the aim you set before the shot.'}
-        {recent && (
-          <>
-            {' '}
-            <SpreadPair now={recent.now} was={recent.was} />
-            {recent.before}
-            <span className={recent.trend === 'same' ? undefined : recent.trend === 'wider' ? 'text-caddie-neg' : 'text-caddie-accent'}>{recent.change}</span>
-            {recent.after}
-          </>
+      {/* A club change can take the finding from two lines to three; the
+          ladder under it glides rather than jumps. */}
+      <GlideHeight>
+        {finding && (
+          <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '0 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
+            {finding}
+          </p>
         )}
-      </p>
+        <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: 0 }}>
+          {clubShots > 0 && points.length > 0
+            ? `${points.length} shot${points.length === 1 ? '' : 's'} with your ${noun}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from the aim you set: ${readQuality(points.length)}.`
+            : 'Where each club finishes, measured from the aim you set before the shot.'}
+          {recent && (
+            <>
+              {' '}
+              <LatestLine now={recent.now} was={recent.was} total={filteredPoints.length} unit={unit} />
+            </>
+          )}
+        </p>
+      </GlideHeight>
 
       {ladderRow}
 
@@ -833,6 +838,23 @@ function FilterSheet({ title, onClose, done, onClear, children }: { title: strin
         </div>}
       </div>
     </dialog>
+  )
+}
+
+// "Your latest 20: … inside 27 yd wide, up from 23 over all 38." Its figures
+// count from the last club's to this one's with the rings and the numbers
+// (320 ms, as PatternNumbers), and every in-between frame is worded and
+// coloured for the figures it shows. Static under reduced motion (useCountUp).
+function LatestLine({ now, was, total, unit }: { now: number; was: number; total: number; unit: DistanceUnit }) {
+  const tween = { duration: 320 }
+  const line = latestWords(useCountUp(now, tween), useCountUp(was, tween), RECENT, useCountUp(total, tween), unit)
+  return (
+    <>
+      <SpreadPair now={line.now} was={line.was} />
+      {line.before}
+      <span className={line.trend === 'same' ? undefined : line.trend === 'wider' ? 'text-caddie-neg' : 'text-caddie-accent'}>{line.change}</span>
+      {line.after}
+    </>
   )
 }
 

@@ -11,6 +11,7 @@ import {
   findingLine,
   latestLine,
   latestParts,
+  latestWords,
   missRows,
   puttMissHeadline,
   mostlyTeeShots,
@@ -164,6 +165,15 @@ describe('latestParts', () => {
     expect(wider.before + wider.change + wider.after).toBe('Your latest 20: two in three inside 30 yd wide, up from 20 over all 24.')
     expect(latestParts(rva(12, 15.5), 20, 98, 'yards')).toMatchObject({ change: 'down from', trend: 'narrower' })
     expect(latestParts(rva(12, 12.4), 20, 30, 'yards')).toMatchObject({ change: 'about the same as', trend: 'same' })
+  })
+})
+
+describe('latestWords', () => {
+  it('words an in-between frame of a count: whole figures, and the change word for those figures', () => {
+    // Mid-count from 38 vs 39 (down) to 27 vs 23 (up): 26.6 vs 30.2 still reads down.
+    const mid = latestWords(26.6, 30.2, 20, 37.6, 'yards')
+    expect(mid.before + mid.change + mid.after).toBe('Your latest 20: two in three inside 27 yd wide, down from 30 over all 38.')
+    expect(latestWords(27, 23, 20, 38, 'yards')).toMatchObject({ change: 'up from', trend: 'wider' })
   })
 })
 

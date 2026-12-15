@@ -25,6 +25,7 @@ import {
   filtersDoneWords,
   findingLine,
   latestParts,
+  latestWords,
   puttMissHeadline,
   puttMissTally,
   mostlyTeeShots,
@@ -43,6 +44,7 @@ import {
   type Club,
   type ColourBy,
   type DispersionPoint,
+  type DistanceUnit,
   type LieSlope,
   type LieSlopeForward,
   type LieSlopeSide,
@@ -57,17 +59,19 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
+import { useCountUp } from '../../hooks/useCountUp'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText } from '../../components/paper/Paper'
 import { FONT_CAP, P } from '../../components/paper/tokens'
+import { GlideHeight } from '../../components/paper/RollSwap'
 import { useClubDispersion } from '../../components/round/hole/useClubDispersion'
 import { PatternsEmpty, PatternsProgress } from '../../components/patterns/PatternsPreview'
 import { ClubLadder, ViewToggle, type ChartView } from '../../components/patterns/YardageBook'
 import { AimPlot } from '../../components/patterns/AimPlot'
 import { TeePlot } from '../../components/patterns/TeePlot'
-import { flightOf, type ChartProps } from '../../components/patterns/chartParts'
+import { TWEEN, flightOf, type ChartProps } from '../../components/patterns/chartParts'
 import { ColourKey, ColourSheet, LAYER_INFO, LayerBar, LegendBand, ScopeControl, type LegendEntry, type Scope } from '../../components/patterns/LayerControls'
 import { FilterSheet } from '../../components/patterns/FilterSheet'
 import { PatternNumbers } from '../../components/patterns/PatternNumbers'
@@ -521,26 +525,21 @@ export function PatternsBody() {
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: pad, paddingBottom: 40 }}>
         <Entrance index={0}>
-          {finding && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 20, lineHeight: 26, color: P.ink }]}>
-              {finding}
-            </Text>
-          )}
-          {!loading && !loadError && (
-            <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: 4 }]}>
-              {subline}
-            </Text>
-          )}
-          {recent && (
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 }}>
-              <SpreadPair now={recent.now} was={recent.was} />
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, color: P.inkDim, fontSize: 13, lineHeight: 19 }]}>
-                {recent.before}
-                <Text style={recent.trend === 'same' ? null : { color: recent.trend === 'wider' ? P.neg : P.forest }}>{recent.change}</Text>
-                {recent.after}
+          {/* A club change can take the finding from two lines to three; the
+              ladder under it glides rather than jumps. */}
+          <GlideHeight>
+            {finding && (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 20, lineHeight: 26, color: P.ink }]}>
+                {finding}
               </Text>
-            </View>
-          )}
+            )}
+            {!loading && !loadError && (
+              <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: 4 }]}>
+                {subline}
+              </Text>
+            )}
+            {recent && <LatestLine now={recent.now} was={recent.was} total={n} unit={unit} />}
+          </GlideHeight>
           <View style={{ marginTop: 12 }}>
             {ladderRow}
           </View>
@@ -690,6 +689,25 @@ export function PatternsBody() {
           </View>
         </View>
       )}
+    </View>
+  )
+}
+
+// "Your latest 20: … inside 27 yd wide, up from 23 over all 38." Its figures
+// count from the last club's to this one's with the rings and the numbers
+// (TWEEN), and every in-between frame is worded and coloured for the figures
+// it shows. Static under Reduce Motion (useCountUp).
+function LatestLine({ now, was, total, unit }: { now: number; was: number; total: number; unit: DistanceUnit }) {
+  const tween = { duration: TWEEN.duration }
+  const line = latestWords(useCountUp(now, tween), useCountUp(was, tween), RECENT, useCountUp(total, tween), unit)
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 }}>
+      <SpreadPair now={line.now} was={line.was} />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, color: P.inkDim, fontSize: 13, lineHeight: 19 }]}>
+        {line.before}
+        <Text style={line.trend === 'same' ? null : { color: line.trend === 'wider' ? P.neg : P.forest }}>{line.change}</Text>
+        {line.after}
+      </Text>
     </View>
   )
 }
