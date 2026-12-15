@@ -272,6 +272,7 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
       sg_approach: overrides.sg_approach ?? null,
       sg_around_green: overrides.sg_around_green ?? null,
       sg_putting: overrides.sg_putting ?? null,
+      stroke_index: overrides.stroke_index ?? null,
     }
   }
 

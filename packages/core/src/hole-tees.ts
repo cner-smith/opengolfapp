@@ -19,6 +19,8 @@ export interface HoleTeeOverride {
 
 export interface HoleRoundOverride {
   par?: number | null
+  /** hole_scores.stroke_index: the hole handicap the player copied from the card (#1821). */
+  stroke_index?: number | null
 }
 
 export interface HoleLiveOverride {
@@ -36,14 +38,15 @@ export interface ResolvedHole {
 
 // Precedence per field: live in-session drag > per-tee override (hole_tees)
 // > base default (holes) for tee location; live in-session drag > per-round
-// persisted override (hole_scores.par) > per-tee override > base for par.
+// persisted override (hole_scores.par) > per-tee override > base for par;
+// per-round (hole_scores.stroke_index) > per-tee > base for stroke index.
 // `hole_tees` is sparse by design — course_tees.par is ~0% populated in real
 // data today (see round.ts), so when `teeOverride` is absent every field
 // must fall straight through to `base`. Pin location is deliberately not
 // resolved here — the green doesn't move per tee, only the tee box does;
 // callers resolve pin separately exactly as they do today. There's no
 // per-round persisted tee-location column (only live in-session drag), so
-// HoleRoundOverride carries only `par`.
+// HoleRoundOverride carries only `par` and `stroke_index`.
 export function resolveHole(
   base: HoleBase,
   teeOverride: HoleTeeOverride | null | undefined,
@@ -53,7 +56,7 @@ export function resolveHole(
   return {
     par: playedPar(base.par, teeOverride?.par, roundOverride?.par),
     yards: teeOverride?.yards ?? base.yards,
-    strokeIndex: teeOverride?.stroke_index ?? base.stroke_index,
+    strokeIndex: roundOverride?.stroke_index ?? teeOverride?.stroke_index ?? base.stroke_index,
     teeLat: liveOverride?.tee_lat ?? teeOverride?.tee_lat ?? base.tee_lat,
     teeLng: liveOverride?.tee_lng ?? teeOverride?.tee_lng ?? base.tee_lng,
   }
@@ -82,6 +85,36 @@ export function scoredHolePars(
       const teeRow = teeId ? hs.holes?.hole_tees.find((ht) => ht.course_tee_id === teeId) : undefined
       return playedPar(hs.holes?.par ?? 4, teeRow?.par, hs.par)
     })
+}
+
+// For each hole whose stroke index repeats on another hole: the other holes
+// sharing it (the card's duplicate warning, #1821). Blanks are ignored.
+export function strokeIndexDuplicates(
+  entries: readonly { number: number; strokeIndex: number | null | undefined }[],
+): Map<number, number[]> {
+  const holesByValue = new Map<number, number[]>()
+  for (const e of entries) {
+    if (e.strokeIndex == null) continue
+    holesByValue.set(e.strokeIndex, [...(holesByValue.get(e.strokeIndex) ?? []), e.number])
+  }
+  const dupes = new Map<number, number[]>()
+  for (const holes of holesByValue.values()) {
+    if (holes.length < 2) continue
+    for (const n of holes) dupes.set(n, holes.filter((m) => m !== n))
+  }
+  return dupes
+}
+
+// A card fit to fill the course with: every one of the course's holes has a
+// whole number 1-18 and no two repeat. Same gate as the
+// fill_course_stroke_index RPC (0074), kept here for the scan import (#1822).
+export function isWholeStrokeIndexCard(
+  values: readonly (number | null | undefined)[],
+  holeCount: number,
+): boolean {
+  if (holeCount === 0 || values.length !== holeCount) return false
+  const valid = values.filter((v): v is number => v != null && Number.isInteger(v) && v >= 1 && v <= 18)
+  return valid.length === holeCount && new Set(valid).size === holeCount
 }
 
 // Resolves which course_tees row a round is playing: prefer the id
