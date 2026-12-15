@@ -602,8 +602,8 @@ function RoundScreen() {
   async function persistHoleScore(
     holeId: string,
     patch: { score?: number; putts?: number | null },
-  ) {
-    if (!round || !user) return
+  ): Promise<boolean> {
+    if (!round || !user) return false
     const existing = scoresByHoleId.get(holeId)
     const { data, error: hsErr } = await upsertHoleScore(supabase, {
       round_id: round.id,
@@ -613,7 +613,7 @@ function RoundScreen() {
     })
     if (hsErr || !data) {
       Alert.alert('Save failed', hsErr?.message ?? 'Could not save score')
-      return
+      return false
     }
     const updatedRow = data as HoleScoreRow
     const nextList = (() => {
@@ -645,10 +645,11 @@ function RoundScreen() {
       )
       if (rErr) {
         Alert.alert('Save failed', rErr.message)
-        return
+        return false
       }
       setRound((prev) => (prev ? { ...prev, total_score: total } : prev))
     }
+    return true
   }
 
   const focus = pickRoundFocus(round)

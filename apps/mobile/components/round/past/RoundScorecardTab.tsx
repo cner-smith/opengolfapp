@@ -92,7 +92,8 @@ export function RoundScorecardTab({
   bestOf?: number
   focus: RoundFocus | null
   drills: DrillRow[]
-  onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => void
+  /** Resolves true once the hole score is saved. */
+  onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => Promise<boolean>
   onOpenShots: (hole: HoleRow) => void
   /** Under the totals: the greens to fix (#1504). */
   banner?: ReactNode
@@ -419,7 +420,7 @@ function HoleTable({
   shotCountByHoleScoreId: Map<string, number>
   shotsByHoleScoreId: Map<string, ShotRow[]>
   shotsReady: boolean
-  onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => void
+  onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => Promise<boolean>
   onOpenShots: (hole: HoleRow) => void
 }) {
   // Per-nine totals for the title's right side ("Front nine · 47 (+11)").
@@ -452,15 +453,22 @@ function HoleTable({
     writtenUp.add(roundId)
   }, [roundId])
   // The hole just re-scored redraws its mark by hand (#1704); a par clears the
-  // old one with a 120 ms fade.
-  const [lastEdit, setLastEdit] = useState<{ holeId: string; prevToPar: number } | null>(null)
+  // old one with a 120 ms fade. The mark is drawn from the typed score while
+  // the save is out, so it starts at the commit, not after the round trip; a
+  // failed save goes back to the stored score.
+  const [lastEdit, setLastEdit] = useState<{ holeId: string; prevToPar: number; score: number; saving: boolean } | null>(null)
   const commit = (h: HoleRow, par: number, patch: { score?: number; putts?: number | null }) => {
     haptic('tick')
-    if (patch.score !== undefined) {
-      const prev = scoresByHoleId.get(h.id)?.score ?? 0
-      setLastEdit({ holeId: h.id, prevToPar: prev > 0 ? prev - par : 0 })
+    const score = patch.score
+    if (score === undefined) {
+      void onCommit(h.id, patch)
+      return
     }
-    onCommit(h.id, patch)
+    const prev = scoresByHoleId.get(h.id)?.score ?? 0
+    setLastEdit({ holeId: h.id, prevToPar: prev > 0 ? prev - par : 0, score, saving: true })
+    void onCommit(h.id, patch).then(() =>
+      setLastEdit((e) => (e?.holeId === h.id && e.score === score ? { ...e, saving: false } : e)),
+    )
   }
   const parts: { label: string; t: { score: number; toPar: number } }[] = []
   if (front) parts.push({ label: holes.length > 9 ? 'Out' : 'Front nine', t: front })
@@ -527,7 +535,8 @@ function HoleTable({
       </View>
       {holes.map((h) => {
         const hs = scoresByHoleId.get(h.id)
-        const score = hs?.score ?? 0
+        const edit = lastEdit?.holeId === h.id ? lastEdit : null
+        const score = edit?.saving ? edit.score : hs?.score ?? 0
         // Par for the tee played, with the round's override (#710) on top.
         const par = resolvedHoleByNumber.get(h.number)?.par ?? h.par
         const shotCount = hs ? shotCountByHoleScoreId.get(hs.id) ?? 0 : 0
@@ -541,11 +550,11 @@ function HoleTable({
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { width: COL.par, textAlign: 'center', fontSize: 15, color: P.ink }]}>{par}</Text>
             <View style={{ width: COL.score, alignItems: 'center', justifyContent: 'center' }}>
               {score > 0 && (
-                <ScoreMark key={score} toPar={score - par} seed={h.number} edited={lastEdit?.holeId === h.id} slot={writeUp?.get(h.number)} go={writeUpGo} />
+                <ScoreMark key={score} toPar={score - par} seed={h.number} edited={edit != null} slot={writeUp?.get(h.number)} go={writeUpGo} />
               )}
-              {lastEdit?.holeId === h.id && lastEdit.prevToPar !== 0 && (score === 0 || score === par) && (
+              {edit && edit.prevToPar !== 0 && (score === 0 || score === par) && (
                 <FadeOut>
-                  <GolfMark toPar={lastEdit.prevToPar} seed={h.number} />
+                  <GolfMark toPar={edit.prevToPar} seed={h.number} />
                 </FadeOut>
               )}
               <ScoreCell
