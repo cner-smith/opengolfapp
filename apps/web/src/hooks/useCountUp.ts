@@ -14,16 +14,39 @@ const counted = (key: string | undefined) => {
 
 // Counts a figure to its value: from 0 on mount, from the old value when the
 // target changes, so the number lands rather than swapping. `onceKey` counts
-// only once per session (Home, SHL-05). Static under reduced motion.
+// only once per session (Home, SHL-05). A `snapKey` change (say the unit the
+// figure is read in) shows the new value at once, no count. Static under
+// reduced motion.
 export function useCountUp<T extends number | null>(
   target: T,
-  { delay = 0, duration = 600, onceKey }: { delay?: number; duration?: number; onceKey?: string } = {},
+  {
+    delay = 0,
+    duration = 600,
+    onceKey,
+    snapKey,
+  }: { delay?: number; duration?: number; onceKey?: string; snapKey?: string } = {},
 ): T {
   const [skip] = useState(() => reducedMotion() || counted(onceKey))
   const [shown, setShown] = useState<number | null>(target == null || skip ? target : 0)
   const from = useRef(0)
+  // Set in the same render (React's "adjust state on a prop change" pattern),
+  // so no frame draws the old figure or null.
+  const [snap, setSnap] = useState(snapKey)
+  if (snap !== snapKey) {
+    setSnap(snapKey)
+    setShown(target)
+  }
+  const snapped = useRef(snapKey)
   useEffect(() => {
+    if (snapped.current !== snapKey) {
+      snapped.current = snapKey
+      from.current = target ?? 0
+      setShown(target)
+      return
+    }
     if (target == null || skip) {
+      // Gone: the next value counts from 0 again, as on mobile.
+      if (target == null) from.current = 0
       setShown(target)
       return
     }
@@ -47,6 +70,6 @@ export function useCountUp<T extends number | null>(
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [target, delay, duration, onceKey, skip])
+  }, [target, delay, duration, onceKey, skip, snapKey])
   return shown as T
 }

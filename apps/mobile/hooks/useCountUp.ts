@@ -11,6 +11,9 @@ export interface CountUpOptions {
   duration?: number
   /** Count up from 0 only once per app session under this key. */
   onceKey?: string
+  /** When this changes, the figure shows its new value at once (no count),
+   *  e.g. the unit it is read in changed, so old → new would mean nothing. */
+  snapKey?: string
 }
 
 // Counts a figure to its value, as the web hook does (600 ms, ease-out quart):
@@ -20,7 +23,7 @@ export interface CountUpOptions {
 // under Reduce Motion. Returns the in-between value; the caller formats it.
 export function useCountUp<T extends number | null>(
   target: T,
-  { delay = 0, duration = 600, onceKey }: CountUpOptions = {},
+  { delay = 0, duration = 600, onceKey, snapKey }: CountUpOptions = {},
 ): T {
   const reduce = useReducedMotion()
   const seen = () => onceKey != null && counted.has(onceKey)
@@ -30,8 +33,20 @@ export function useCountUp<T extends number | null>(
   // Where the next count starts: the last value drawn, so an interrupted count
   // carries on from where it was.
   const from = useRef<number | null>(shown)
+  // A snapKey change shows the target in the same render (React's "adjust
+  // state on a prop change" pattern), so no frame draws the old figure or null.
+  const [snap, setSnap] = useState(snapKey)
+  if (snap !== snapKey) {
+    setSnap(snapKey)
+    setShown(target)
+  }
+  const snapped = useRef(snapKey)
 
   useEffect(() => {
+    if (snapped.current !== snapKey) {
+      snapped.current = snapKey
+      from.current = target
+    }
     if (target == null || reduce) {
       from.current = target
       setShown(target)
@@ -59,7 +74,7 @@ export function useCountUp<T extends number | null>(
     return () => cancelAnimationFrame(raf)
     // seen() reads the module set; it isn't a render input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, reduce, delay, duration, onceKey])
+  }, [target, reduce, delay, duration, onceKey, snapKey])
 
   return shown as T
 }

@@ -38,6 +38,7 @@ import { PastHoleBlock, type HoleResult } from './past/PastHoleBlock'
 import { ShotCallout, type Projector } from './past/ShotCallout'
 import { useGreenView } from './green/GreenView'
 import { useAuth } from '../../hooks/useAuth'
+import { useCountUp } from '../../hooks/useCountUp'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
 type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
@@ -711,13 +712,17 @@ export function PastRoundMap({
     teeShot: heroTee,
     handicap: handicap ?? DEFAULT_HANDICAP,
   })
-  const heroFeet = hero?.puttFt ?? null
+  // PST-09: the hero ticks from the old value to the new one (260 ms); a step
+  // between feet and yards shows the new value at once (snapKey).
+  const heroInFeet = hero?.puttFt != null
+  const shownHero = useCountUp(heroInFeet ? hero.puttFt : hero?.yards ?? null, {
+    duration: 260,
+    snapKey: heroInFeet ? 'ft' : 'yd',
+  })
   const heroDistance =
-    heroFeet != null
-      ? splitDisplay(formatPuttDistance(heroFeet, unit))
-      : hero?.yards == null
-        ? null
-        : splitDisplay(formatDistance(hero.yards, unit, 1))
+    shownHero == null
+      ? null
+      : splitDisplay(heroInFeet ? formatPuttDistance(shownHero, unit) : formatDistance(shownHero, unit, 1))
   const expected = hero?.expected ?? null
 
   // Corner (§19.9 A). While logging, the map keeps hole_scores.score equal

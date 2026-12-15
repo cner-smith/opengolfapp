@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { MIN_SAMPLES_FOR_STATS as MIN_SHOTS, tourMakePercent, type Club } from '@oga/core'
+import { useCountUp } from '../../hooks/useCountUp'
 import { useUnits } from '../../hooks/useUnits'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface, Rocker } from '../paper/Paper'
@@ -431,13 +432,13 @@ function hitLine(p: LiveRoundDockProps): ReactNode {
   return p.lastHit ? <HitLine key={p.lastHit.shot} {...p.lastHit} /> : null
 }
 
-// LIV-07: the line fades in with each Mark (keyed by shot); the keys under it
-// are live from the first frame. Reduce motion: it is simply there.
-// TODO(Run 2 useCountUp): the yardage counts up 0 → n over 420 ms once the
-// shared mobile count-up hook lands.
+// LIV-07: the line fades in with each Mark (keyed by shot) and the yardage
+// counts up from 0 over 420 ms; the keys under it are live from the first
+// frame. Reduce motion: it is simply there, number and all.
 function HitLine({ shot, yards }: { shot: number; yards: number }) {
   const { toDisplay } = useUnits()
   const reduce = useReducedMotion()
+  const counted = useCountUp(yards, { duration: 420 })
   const shown = useSharedValue(reduce ? 1 : 0)
   useEffect(() => {
     if (!reduce) shown.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) })
@@ -446,7 +447,7 @@ function HitLine({ shot, yards }: { shot: number; yards: number }) {
   return (
     <Animated.View style={fade}>
       <Voice>
-        Shot {shot} went <Em>{toDisplay(Math.round(yards))}</Em>.
+        Shot {shot} went <Em>{toDisplay(Math.round(counted))}</Em>.
       </Voice>
     </Animated.View>
   )

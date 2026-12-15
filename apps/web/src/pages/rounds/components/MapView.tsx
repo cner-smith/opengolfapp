@@ -35,6 +35,7 @@ import {
 } from '../../../components/round/map/PaperChrome'
 import { PhoneFoot } from '../../../components/round/map/MapBottomChrome'
 import { useUnits } from '../../../hooks/useUnits'
+import { useCountUp } from '../../../hooks/useCountUp'
 import { GolfMark } from './PencilMarks'
 import '../../insights/insights.css'
 import { useWind } from '../../../hooks/useWind'
@@ -335,12 +336,13 @@ export function MapView({
     ),
     handicap: handicap ?? DEFAULT_HANDICAP,
   })
+  // PST-09: past hero ticks old → new; a feet/yards switch shows at once. Live rolls (LIV-08).
+  const heroInFeet = hero?.puttFt != null
+  const heroValue = heroInFeet ? hero.puttFt : hero?.yards ?? null
+  const ticked = useCountUp(heroValue, { duration: 260, snapKey: heroInFeet ? 'ft' : 'yd' })
+  const heroNum = isLiveEntry ? heroValue : ticked
   const heroDistance =
-    hero?.puttFt != null
-      ? splitDisplay(toDisplayFt(hero.puttFt))
-      : hero?.yards == null
-        ? null
-        : splitDisplay(toDisplay(hero.yards, 1))
+    heroNum == null ? null : splitDisplay(heroInFeet ? toDisplayFt(heroNum) : toDisplay(heroNum, 1))
   const expected = hero?.expected ?? null
   const score = holeScore?.score ?? 0
   const result: HoleResult =
@@ -526,7 +528,7 @@ export function MapView({
             handicap={handicap}
             onPrev={() => onSwitchHole(activeHoleNumber - 1)}
             onNext={() => onSwitchHole(activeHoleNumber + 1)}
-            rollKey={selected?.id ?? 'hole'}
+            rollKey={isLiveEntry ? selected?.id ?? 'hole' : 'hole'}
           />
         </div>
         <div
