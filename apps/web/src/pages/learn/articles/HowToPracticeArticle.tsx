@@ -1,5 +1,12 @@
-import { ArticleTitle, SrcBody, SrcLabel, Subhead } from '../components/ArticlePrimitives'
+import { ArticleTitle, NoteMark, SourceNotes, SrcBody, SrcLabel, Subhead } from '../components/ArticlePrimitives'
 const DEV = import.meta.env.DEV
+
+// Footnotes for the NoteMarks in the text, in reading order.
+const NOTES = [
+  'Robert Bjork (UCLA), the contextual interference effect. See also "Make It Stick" by Brown, Roediger and McDaniel.',
+  'The contextual interference effect, Battig (1979), confirmed in many later studies.',
+  'Sian Beilock, "Choke" (2010). Bob Rotella, "Golf Is Not a Game of Perfect" (1995).',
+]
 
 export function HowToPracticeArticle() {
   return (
@@ -76,12 +83,8 @@ export function HowToPracticeArticle() {
         Block practice feels like learning because you do get better
         within the session. That feeling is misleading. It is one of
         the most well-replicated findings in motor learning research.
+        <NoteMark n={1} />
       </Kv>
-      <EditorialNote variant="research">
-        Research basis: Robert Bjork (UCLA) — contextual interference
-        effect. See also: "Make It Stick" by Brown, Roediger,
-        McDaniel.
-      </EditorialNote>
       <EditorialNote variant="todo">
         TODO: Add specific study citations
       </EditorialNote>
@@ -96,6 +99,7 @@ export function HowToPracticeArticle() {
         research on this is consistent across many studies. Random
         practice feels harder and messier but produces dramatically
         better retention.
+        <NoteMark n={2} />
       </Kv>
       <Kv label="Why it works">
         Each time you pick up a different club, your brain has to
@@ -111,10 +115,6 @@ export function HowToPracticeArticle() {
         Learning a brand new movement. Don't randomize before you
         have a basic pattern to work with.
       </Kv>
-      <EditorialNote variant="research">
-        Research basis: Contextual interference effect, Battig
-        (1979), confirmed in many subsequent studies.
-      </EditorialNote>
       <EditorialNote variant="todo">
         TODO: Verify whether the beginner exception is
         well-established or still debated
@@ -165,11 +165,8 @@ export function HowToPracticeArticle() {
         Training your nervous system to perform under pressure. If
         you've never practiced with consequences, your body hasn't
         learned how to handle them on the course.
+        <NoteMark n={3} />
       </Kv>
-      <EditorialNote variant="research">
-        Research basis: Dr. Sian Beilock — "Choke" (2010). Bob Rotella
-        — "Golf Is Not a Game of Perfect" (1995).
-      </EditorialNote>
       <EditorialNote variant="todo">
         TODO: Add more specific pressure practice examples from tour
         player documented routines
@@ -300,6 +297,7 @@ export function HowToPracticeArticle() {
       <Hr />
 
       <Sources />
+      <SourceNotes notes={NOTES} />
 
       <Footer />
     </article>

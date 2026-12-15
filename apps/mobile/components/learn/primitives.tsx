@@ -397,6 +397,35 @@ export function DevNote({
   )
 }
 
+// RN Text can't raise a nested span, so the mark uses the superscript digits
+// (Fraunces carries ¹²³; later digits fall back to the system font).
+const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+
+/** A printed footnote mark: the note's number, raised, at the claim it backs.
+ *  Nest it inside the P/Kv the note supports. */
+export function NoteMark({ n }: { n: number }) {
+  const digits = String(n).replace(/\d/g, (d) => SUPERSCRIPT.charAt(Number(d)))
+  return <Text style={{ color: C.inkDim, fontFamily: FONT.serif }}>{digits}</Text>
+}
+
+/** The numbered notes behind an article's NoteMarks, printed after its Sources. */
+export function SourceNotes({ notes }: { notes: string[] }) {
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 14, marginTop: 12, gap: 6 }}>
+      {notes.map((note, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={{ color: C.inkDim, fontFamily: FONT.serif, fontSize: 13, lineHeight: 19 }}>
+            {i + 1}
+          </Text>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={{ flex: 1, color: C.inkDim, fontFamily: FONT.bodyItalic, fontSize: 13, lineHeight: 19 }}>
+            {note}
+          </Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 /** Article footer ("Last reviewed … · Draft …"). */
 export function ArticleFooter({ children }: { children: ReactNode }) {
   return (

@@ -146,3 +146,29 @@ export function SrcBody({ children }: { children: ReactNode }) {
     </div>
   )
 }
+
+// A printed footnote mark: the note's number, raised, at the claim it backs.
+export function NoteMark({ n }: { n: number }) {
+  return (
+    <sup className="font-serif text-caddie-ink-dim" style={{ fontSize: '0.7em', lineHeight: 0, marginLeft: 1 }}>
+      {n}
+    </sup>
+  )
+}
+
+// The numbered notes behind an article's NoteMarks, printed after its Sources.
+export function SourceNotes({ notes }: { notes: string[] }) {
+  return (
+    <ol
+      className="border-t border-caddie-line text-caddie-ink-dim"
+      style={{ fontSize: 13, fontStyle: 'italic', lineHeight: 1.55, paddingTop: 14, marginTop: 18, maxWidth: 640, display: 'grid', gap: 6 }}
+    >
+      {notes.map((note, i) => (
+        <li key={i} style={{ display: 'flex', gap: 8 }}>
+          <span className="font-serif" style={{ fontStyle: 'normal' }}>{i + 1}</span>
+          <span>{note}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
