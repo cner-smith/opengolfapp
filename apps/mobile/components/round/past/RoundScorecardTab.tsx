@@ -377,8 +377,8 @@ function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] | n
           </Text>
           <View style={{ gap: 10 }}>
             {[0, 1].map((i) => (
-              <Key key={i} accessibilityLabel="" faceStyle={{ minHeight: 46, paddingHorizontal: 14 }}>
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 15 }]}>Drill</Text>
+              <Key key={i} accessibilityLabel="" faceStyle={NUDGE_KEY_FACE}>
+                <NudgeDrillLabel name="Drill" minutes={10} />
               </Key>
             ))}
           </View>
@@ -396,20 +396,36 @@ function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] | n
                 key={drill.id}
                 accessibilityLabel={`${drill.name}${drill.duration_min ? `, ${drill.duration_min} minutes` : ''}`}
                 onPress={() => router.push({ pathname: '/(app)/drills', params: { category: focus.category } } as never)}
-                faceStyle={{ minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', gap: 8 }}
+                faceStyle={NUDGE_KEY_FACE}
               >
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 15, color: P.ink }]}>
-                  {drill.name}
-                  {drill.duration_min ? (
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { fontSize: 13 }]}>{`  ·  ${drill.duration_min} min`}</Text>
-                  ) : null}
-                </Text>
+                <NudgeDrillLabel name={drill.name} minutes={drill.duration_min} />
                 <Icon.next size={16} />
               </Key>
             ))}
           </View>
         </>
       )}
+    </View>
+  )
+}
+
+const NUDGE_KEY_FACE = { minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', gap: 8 } as const
+
+// One line at every font scale: a long name ellipsizes and the minutes never
+// wrap, so a row is the same height whatever drill lands and the held room
+// above (same label, same styles) matches it (#1816). The key's
+// accessibilityLabel still reads the full name.
+function NudgeDrillLabel({ name, minutes }: { name: string; minutes: number | null }) {
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline' }}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flexShrink: 1, fontSize: 15, color: P.ink }]}>
+        {name}
+      </Text>
+      {minutes ? (
+        <Text numberOfLines={1} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { flexShrink: 0, fontSize: 13, color: P.ink }]}>
+          {`  ·  ${minutes} min`}
+        </Text>
+      ) : null}
     </View>
   )
 }
