@@ -30,7 +30,6 @@ export function RollSwap({
   dy = 0,
   outMs,
   inMs,
-  fadeIn = true,
   children,
 }: {
   swapKey: string | number
@@ -38,9 +37,6 @@ export function RollSwap({
   dy?: number
   outMs: number
   inMs: number
-  /** false: the new content is simply there under the leaving copy (a
-   *  picture whose frame both share, so the frame never dims). */
-  fadeIn?: boolean
   children: ReactNode
 }) {
   const reduce = useReducedMotion()
@@ -54,7 +50,10 @@ export function RollSwap({
     held: boolean
   }>({ key: swapKey, n: 0, leaving: null, held: false })
   if (turn.key !== swapKey) {
-    setTurn({ key: swapKey, n: turn.n + 1, leaving: { node: lastNode.current, h: lastH.current }, held: true })
+    // A key change while the last turn is still held: its new content was
+    // never shown (opacity 0), so the copy on screen stays the leaving one.
+    const leaving = turn.held && turn.leaving ? turn.leaving : { node: lastNode.current, h: lastH.current }
+    setTurn({ key: swapKey, n: turn.n + 1, leaving, held: true })
   }
   const pIn = useSharedValue(1)
   useLayoutEffect(() => {
@@ -88,7 +87,7 @@ export function RollSwap({
   })
   const move = reduce ? 0 : 1
   const inStyle = useAnimatedStyle(() => ({
-    opacity: fadeIn ? pIn.value : 1,
+    opacity: pIn.value,
     transform: [{ translateX: (1 - pIn.value) * dx * move }, { translateY: (1 - pIn.value) * dy * move }],
   }))
   const leaving = turn.leaving
@@ -112,7 +111,7 @@ export function RollSwap({
         </Leaving>
       ) : null}
       {/* Hidden by a plain style while held: it commits with the copy above. */}
-      <View style={fadeIn && turn.held ? { opacity: 0 } : undefined}>
+      <View style={turn.held ? { opacity: 0 } : undefined}>
         <Animated.View style={inStyle}>{children}</Animated.View>
       </View>
     </View>

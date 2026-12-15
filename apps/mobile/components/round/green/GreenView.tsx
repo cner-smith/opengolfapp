@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -12,6 +12,7 @@ import Animated, {
   useSharedValue,
   withTiming,
   type AnimatedStyle,
+  type SharedValue,
 } from 'react-native-reanimated'
 import Svg, { Defs, Line, LinearGradient, Polyline, Rect as SvgRect, Stop } from 'react-native-svg'
 import {
@@ -616,6 +617,35 @@ function Detail(
   // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
   const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
   const shown: GreenMode = layers.colour ? p.mode : 'plain'
+  // The pictures on screen (#1829): the target at full underneath, the one it
+  // replaces fading over it. Reduce Motion swaps at once.
+  const reduce = useReducedMotion()
+  const [pics, setPics] = useState<Pictures>({ bottom: shown, top: null, topIn: false, n: 0 })
+  // The top picture's opacity as drawn (the UI thread's, read in sync: the
+  // JS end of a fade can lag it), read on a switch to tell which picture shows most.
+  const topOpacity = useRef<SharedValue<number> | null>(null)
+  useLayoutEffect(() => {
+    const topAt = topOpacity.current?.value ?? 0
+    setPics((c) => {
+      if (c.bottom === shown && !c.top) return c
+      if (reduce) return { bottom: shown, top: null, topIn: false, n: c.n + 1 }
+      return nextPictures(c, shown, topAt < 0.5)
+    })
+  }, [shown, reduce])
+  const picture = {
+    green,
+    frame: drawn,
+    layout,
+    width: G0,
+    height: G0,
+    pin: flagPin,
+    sheet,
+    holeNumber: p.holeNumber,
+    flagHeight: 30,
+    dashed: green.lidar === 'pending',
+    rails: layers.rails,
+    pinToSand: p.sandPacesOn,
+  }
   const tilt = lidar?.tilt ?? null
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
@@ -645,23 +675,20 @@ function Detail(
         {/* LIV-18: a mode switch crossfades the old picture away over the new
             (180 ms); outline, rulers and flag are the same in both, so only
             the data changes. */}
-        <RollSwap swapKey={shown} outMs={180} inMs={180} fadeIn={false}>
-        <GreenDrawing
-          green={green}
-          frame={drawn}
-          layout={layout}
-          width={G0}
-          height={G0}
-          mode={shown}
-          pin={flagPin}
-          sheet={sheet}
-          holeNumber={p.holeNumber}
-          flagHeight={30}
-          dashed={green.lidar === 'pending'}
-          rails={layers.rails}
-          pinToSand={p.sandPacesOn}
-        />
-        </RollSwap>
+        <PictureSlot key={pics.bottom} fade={null} turn={pics.n}>
+          <GreenDrawing {...picture} mode={pics.bottom} />
+        </PictureSlot>
+        {pics.top && (
+          <PictureSlot
+            key={pics.top}
+            fade={pics.topIn ? 'in' : 'out'}
+            turn={pics.n}
+            opacityRef={topOpacity}
+            onDone={(n) => setPics((c) => endPictures(c, n))}
+          >
+            <GreenDrawing {...picture} mode={pics.top} />
+          </PictureSlot>
+        )}
         <GestureDetector gesture={pan}>
           <View
             accessibilityLabel="Pin: drag to move"
@@ -826,6 +853,95 @@ function Check({ label, on, onChange }: { label: string; on: boolean; onChange: 
       </View>
       <Text style={[TYPE.body, { fontSize: 14, color: P.ink }]}>{label}</Text>
     </Pressable>
+  )
+}
+
+// The green's pictures during a mode switch (#1829): `bottom` is the mode
+// picked, drawn at full; `top`, when set, is the picture it replaces, fading
+// out over it (or back in, `topIn`, when its mode is picked again). The
+// bottom only ever changes under a top that is still showing, so the paper
+// is never bare, and a top only becomes the bottom once it is back at full.
+// `topFaint`: the top is under half shown, so the bottom is the picture on screen.
+type Pictures = { bottom: GreenMode; top: GreenMode | null; topIn: boolean; n: number }
+
+function nextPictures(c: Pictures, to: GreenMode, topFaint: boolean): Pictures {
+  const n = c.n + 1
+  // The top is picked again: it fades back in, from wherever it is, over the
+  // bottom, which stays until the top is at full.
+  if (c.top && to === c.top) return { ...c, topIn: true, n }
+  // The top keeps fading out: over the bottom picked again, or, while it is
+  // what shows most, over the new mode, which replaces the bottom under it.
+  if (c.top && (to === c.bottom || !topFaint)) return { bottom: to, top: c.top, topIn: false, n }
+  // The bottom is what shows (most): it becomes the top, at full, over the new
+  // one; a faint top is dropped.
+  return { bottom: to, top: c.bottom, topIn: false, n }
+}
+
+function endPictures(c: Pictures, n: number): Pictures {
+  if (c.n !== n || !c.top) return c
+  return c.topIn ? { bottom: c.top, top: null, topIn: false, n } : { ...c, top: null }
+}
+
+// One picture of the green, keyed by its mode. The top one sits on the panel's
+// paper, so nothing of the picture under it (the plates past the outline)
+// shows through while it is at full. It fades as one layer
+// (needsOffscreenAlphaCompositing): Android otherwise applies the opacity to
+// each child, so the paper went see-through and the outline, rulers and flag
+// the two pictures share dimmed mid-fade. A fade out waits two frames: the
+// switch can also add map layers, which rnmapbox does on the UI thread, and
+// a fade started then stalled, then cut.
+function PictureSlot({
+  fade,
+  turn,
+  opacityRef,
+  onDone,
+  children,
+}: {
+  fade: 'in' | 'out' | null
+  turn: number
+  opacityRef?: MutableRefObject<SharedValue<number> | null>
+  onDone?: (turn: number) => void
+  children: ReactNode
+}) {
+  const o = useSharedValue(1)
+  useLayoutEffect(() => {
+    if (!opacityRef) return
+    opacityRef.current = o
+    return () => {
+      if (opacityRef.current === o) opacityRef.current = null
+    }
+  }, [opacityRef, o])
+  useEffect(() => {
+    if (!fade) return
+    const run = () => {
+      o.value = withTiming(fade === 'in' ? 1 : 0, { duration: 180, easing: EASE }, (done) => {
+        if (done && onDone) runOnJS(onDone)(turn)
+      })
+    }
+    if (fade === 'in') {
+      run()
+      return
+    }
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(run)
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+    // A fade starts on the turn alone; onDone checks the turn through the updater.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fade, turn])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.View
+      pointerEvents="none"
+      needsOffscreenAlphaCompositing
+      style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, fade && { backgroundColor: P.raised }, style]}
+    >
+      {children}
+    </Animated.View>
   )
 }
 
