@@ -1,6 +1,7 @@
 import { isPartialRound } from './round'
 import { sgFinding } from './sg-finding'
 import { sgBreakdown, type SGBreakdownKey, type SGRoundLike } from './stats'
+import type { PlanCategory } from './practice-plan/types'
 
 // The strokes-gained summary Home, the web Dashboard and both Practice screens
 // lead with: the newest 20 whole rounds, each category's average per round,
@@ -70,4 +71,11 @@ export function homeSummary<T extends HomeSummaryRound>(rounds: readonly T[]): H
     trend: [...whole].reverse().flatMap((r) => (r.sg_total == null ? [] : [{ date: r.played_at, sg: r.sg_total }])),
     finding: counted.length > 0 ? sgFinding(counted[counted.length - 1]!, counted[0]!, 'every part') : null,
   }
+}
+
+/** A practice plan's focus area's strokes gained per round over the summary's
+ *  window (the number the plan's finding leads with); null = not counted. */
+export function focusAreaSG(areas: readonly HomeSummaryArea[], category: PlanCategory): number | null {
+  const key: SGBreakdownKey = `sg_${category}`
+  return areas.find((a) => a.key === key)?.value ?? null
 }

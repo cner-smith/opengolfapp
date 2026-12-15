@@ -21,7 +21,6 @@ export function Operation36Article() {
   return (
     <View>
       <ArticleHeader
-        kicker="Improving your game · Operation 36"
         title="The Operation 36 philosophy."
       />
 

@@ -230,3 +230,12 @@ export function readingTimeMinutes(article: LearnArticle): number | null {
 export const READABLE_LEARN_ARTICLES: LearnArticle[] = LEARN_SECTIONS.flatMap(
   (s) => s.articles,
 ).filter((a) => a.status !== 'soon')
+
+/** The guides either side of one in reading order, which runs through the whole
+ *  book: the last guide in a section leads on to the next section's first,
+ *  not to nothing. Null at either end, or for an unknown id. */
+export function learnNeighbours(id: string): { prev: LearnArticle | null; next: LearnArticle | null } {
+  const idx = READABLE_LEARN_ARTICLES.findIndex((a) => a.id === id)
+  if (idx === -1) return { prev: null, next: null }
+  return { prev: READABLE_LEARN_ARTICLES[idx - 1] ?? null, next: READABLE_LEARN_ARTICLES[idx + 1] ?? null }
+}

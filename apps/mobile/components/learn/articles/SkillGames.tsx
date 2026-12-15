@@ -16,7 +16,6 @@ export function SkillGamesArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Improving your game · Skill games"
         title="Skill games and pressure games."
       />
 

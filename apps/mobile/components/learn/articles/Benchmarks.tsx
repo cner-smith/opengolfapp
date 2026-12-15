@@ -220,7 +220,6 @@ export function BenchmarksArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Understanding the game · By the numbers"
         title="Where you sit in the field."
       />
 

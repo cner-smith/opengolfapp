@@ -23,7 +23,7 @@ import { FONT } from '../../../lib/typography'
 export function TrainingAidsArticle() {
   return (
     <View>
-      <ArticleHeader kicker="Your equipment · Training aids" title="Training aids." />
+      <ArticleHeader title="Training aids." />
 
       <H3>Feeling productive isn't the same as getting better</H3>
       <P>

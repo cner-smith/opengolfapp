@@ -16,7 +16,7 @@ import {
 export function CourseManagementArticle() {
   return (
     <View>
-      <ArticleHeader kicker="On the course · Course management" title="Course management." />
+      <ArticleHeader title="Course management." />
 
       <H3>You are not on the range anymore</H3>
       <P>

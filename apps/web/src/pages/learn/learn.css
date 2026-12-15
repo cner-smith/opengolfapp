@@ -223,3 +223,37 @@
     transition: none;
   }
 }
+
+/* Reading progress along the top of the page (LearnArticlePage ReadingBar):
+   under the phone's 52 px top bar, at the top of the content beside the
+   sidebar from 1024 px. */
+.learn-reading {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(52px + env(safe-area-inset-top));
+  height: 2px;
+  background: #1f3d2c;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  transition: background-color 300ms ease;
+}
+.learn-reading[data-end='true'] {
+  background: #d9d2bf;
+  transition-delay: 600ms;
+}
+@media (min-width: 1024px) {
+  .learn-reading {
+    top: 0;
+    left: 220px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .learn-reading,
+  .learn-reading[data-end='true'] {
+    transition: none;
+    background: #1f3d2c;
+  }
+}

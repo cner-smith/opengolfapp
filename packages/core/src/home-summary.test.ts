@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { homeSummary, type HomeSummaryRound } from './home-summary'
+import { focusAreaSG, homeSummary, type HomeSummaryRound } from './home-summary'
 
 type R = HomeSummaryRound & { id: string }
 
@@ -111,5 +111,20 @@ describe('homeSummary', () => {
     expect(ids[0]).toBe('w0')
     expect(ids[19]).toBe('w19')
     expect(ids).not.toContain('p')
+  })
+})
+
+describe('focusAreaSG', () => {
+  const areas = homeSummary([
+    round('A', '2026-03-05', { sg_total: -1, sg_off_tee: -0.2, sg_approach: -0.8 }),
+  ]).areas
+
+  it("reads a plan category's average from the summary", () => {
+    expect(focusAreaSG(areas, 'approach')).toBe(-0.8)
+    expect(focusAreaSG(areas, 'off_tee')).toBe(-0.2)
+  })
+
+  it('is null for a category no round counts', () => {
+    expect(focusAreaSG(areas, 'around_green')).toBeNull()
   })
 })

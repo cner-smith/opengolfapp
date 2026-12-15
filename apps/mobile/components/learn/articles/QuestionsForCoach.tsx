@@ -19,7 +19,6 @@ export function QuestionsForCoachArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Working with coaches · Questions for your coach"
         title="A lesson is a conversation."
       />
 

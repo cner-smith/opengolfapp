@@ -22,7 +22,6 @@ export function UnderstandingYourSwingArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Improving your game · Your swing"
         title="The ball doesn't lie."
       />
 

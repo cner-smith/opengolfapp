@@ -4,7 +4,7 @@ import { todayLocalDate, type BlockType, type PlanCategory } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { useDrills, useLatestPracticePlan } from '../../hooks/useDrills'
 import { toUserMessage } from '../../lib/errors'
-import { BLOCK_TYPE_LABEL, CATEGORY_LABEL, FACILITY_LABEL, ModeSwatch, planSessions, renderInstructions } from './drillDisplay'
+import { BLOCK_TYPE_LABEL, CATEGORY_LABEL, FACILITY_LABEL, ModeSwatch, OpenMark, planSessions, renderInstructions } from './drillDisplay'
 
 type Drill = Database['public']['Tables']['drills']['Row']
 
@@ -22,7 +22,6 @@ export function DrillLibraryPage() {
   const planQuery = useLatestPracticePlan()
   const [category, setCategory] = useState<PlanCategory | 'all'>('all')
   const [mode, setMode] = useState<BlockType | 'all'>('all')
-  const [sort, setSort] = useState<'az' | 'za'>('az')
   const [planOnly, setPlanOnly] = useState(false)
 
   // The drills in this week's plan. A plan past its last day isn't this week's.
@@ -34,7 +33,6 @@ export function DrillLibraryPage() {
 
   const drills = useMemo(() => drillsQuery.data ?? [], [drillsQuery.data])
   const filtered = useMemo(() => {
-    const dir = sort === 'az' ? 1 : -1
     return drills
       .filter(
         (d) =>
@@ -42,8 +40,8 @@ export function DrillLibraryPage() {
           (mode === 'all' || d.drill_type === mode) &&
           (!planOnly || planIds.has(d.id)),
       )
-      .sort((a, b) => dir * a.name.localeCompare(b.name))
-  }, [drills, category, mode, sort, planOnly, planIds])
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [drills, category, mode, planOnly, planIds])
   const groups = useMemo(() => {
     const out = CATEGORIES.map((c) => ({ key: c as string, title: CATEGORY_LABEL[c], drills: filtered.filter((d) => d.category === c) }))
     out.push({
@@ -73,8 +71,9 @@ export function DrillLibraryPage() {
         and a rep target. Open one to read it.
       </p>
 
-      {/* Filters as latched keys (mobile drills.tsx): this week's plan, part of the game and order, then
-          the practice mode. On a phone each row scrolls sideways. */}
+      {/* Filters as latched keys (mobile drills.tsx): this week's plan and part of the game, then the
+          practice mode. On a phone each row scrolls sideways under a fade at its edge. An index is in
+          alphabetical order; there is no sort key. */}
       <div style={{ marginTop: 18, paddingBottom: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="drl-keys">
           {planIds.size > 0 ? (
@@ -92,15 +91,6 @@ export function DrillLibraryPage() {
               </FilterKey>
             ))}
           </div>
-          <Divider />
-          <button
-            type="button"
-            onClick={() => setSort((s) => (s === 'az' ? 'za' : 'az'))}
-            className="key key-sm"
-            aria-label={`Sort ${sort === 'az' ? 'Z to A' : 'A to Z'}`}
-          >
-            {sort === 'az' ? 'A to Z' : 'Z to A'}
-          </button>
         </div>
         <div role="group" aria-label="Practice mode" className="drl-keys">
           {(['all', ...MODES] as const).map((m) => (
@@ -133,7 +123,9 @@ export function DrillLibraryPage() {
           </button>
         </div>
       ) : (
-        groups.map((g) => (
+        // Re-keyed per filter so the list dips and returns as one move (index.css drl-swap).
+        <div key={`${category}|${mode}|${planOnly}`} className="drl-swap">
+        {groups.map((g) => (
           <section key={g.key} style={{ borderTop: '1.5px solid #1C211C', marginBottom: 26 }}>
             <div className="flex items-baseline justify-between" style={{ padding: '10px 0 4px' }}>
               <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontStyle: 'italic', fontWeight: 500 }}>
@@ -157,7 +149,8 @@ export function DrillLibraryPage() {
               )}
             </div>
           </section>
-        ))
+        ))}
+        </div>
       )}
     </div>
   )
@@ -222,6 +215,7 @@ function IndexLine({ drill, inPlan }: { drill: Drill; inPlan: boolean }) {
             </span>
           </span>
         ) : null}
+        {canExpand ? <OpenMark open={open} /> : null}
       </button>
       <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
         <ModeSwatch type={type} />
