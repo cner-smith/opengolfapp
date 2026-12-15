@@ -898,10 +898,18 @@ export default function LiveRoundSession({
           if (!hs) return
           // Through the hole-score queue like score and pin, so a par change
           // made with no signal lands once the phone reconnects (#1823).
-          data.setHoleScores((cur) =>
-            cur.map((s) => (s.id === hs.id ? { ...s, par: newPar } : s)),
-          )
-          await enqueueHoleScorePatch(hs, { par: newPar })
+          const setPar = (par: number | null) =>
+            data.setHoleScores((cur) => cur.map((s) => (s.id === hs.id ? { ...s, par } : s)))
+          setPar(newPar)
+          try {
+            await enqueueHoleScorePatch(hs, { par: newPar })
+          } catch (e) {
+            // Nothing queued: show the par that's stored, not the tap.
+            setPar(hs.par)
+            // eslint-disable-next-line no-console
+            console.warn('[hole/par-queue]', (e as Error).message)
+            return
+          }
           syncPendingShots().catch(() => undefined)
         }}
         setScorecardOpen={setScorecardOpen}
