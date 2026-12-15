@@ -216,13 +216,13 @@ function FilterRow({ fade, children }: { fade: string; children: ReactNode }) {
   )
 }
 
-// A filter change dips the list to 0.4 and back (160 ms) with a tick, so the
-// swap reads as one move; Reduce Motion swaps it at once (the tick stays).
+// A filter change dips the list to 0.4 and back (160 ms), so the swap reads as
+// one move; Reduce Motion swaps it at once. The filter key's own press haptic
+// is the pulse: a second one here landed as a double pulse.
 function FilterSwap({ filter, children }: { filter: string; children: ReactNode }) {
   const reduce = useReducedMotion()
   const o = useSharedValue(1)
   useOnChange(filter, () => {
-    haptic('tick')
     if (!reduce) o.value = withSequence(withTiming(0.4, { duration: 60 }), withTiming(1, { duration: 100, easing: Easing.out(Easing.cubic) }))
   })
   const style = useAnimatedStyle(() => ({ opacity: o.value }))
