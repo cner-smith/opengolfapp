@@ -166,7 +166,10 @@ test.describe('Shot patterns on a touch screen (signed in)', () => {
     await seven.tap()
     await expect(seven).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator('svg.pat-chart [data-shot]').first()).toBeAttached()
-    await page.getByRole('radiogroup', { name: 'Colour the shots by' }).getByRole('radio', { name: 'Shape' }).tap()
+    // A phone colours the chart from a sheet behind one key (#1642).
+    await page.getByRole('button', { name: /^Colour by/ }).tap()
+    await page.getByRole('dialog').getByRole('radiogroup', { name: 'Colour the shots by' }).getByRole('radio', { name: 'Shape' }).tap()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByText('Tap a group once to bring it forward, twice to hide it.')).toBeVisible()
     const group = page.getByRole('group', { name: 'Show or hide groups of shots' }).getByRole('button').first()
     const stepped = () => page.locator('svg.pat-chart [data-shot]').evaluateAll((els) => els.filter((e) => Number(getComputedStyle(e).opacity) < 0.5).length)

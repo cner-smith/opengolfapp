@@ -1,5 +1,19 @@
-import { HOLE_YARDS, MIN_SAMPLES_FOR_STATS, YARDS_TO_METERS, clubNoun, distanceUnitAbbr, shortClubLabel, wholeDistance, type BagClub, type BagGap, type BagGaps, type DistanceUnit } from '@oga/core'
-import type { CSSProperties } from 'react'
+import {
+  HOLE_YARDS,
+  MIN_SAMPLES_FOR_STATS,
+  YARDS_TO_METERS,
+  bagClubNoun,
+  bagGapSentence,
+  capFirst,
+  distanceUnitAbbr,
+  shortClubLabel,
+  wholeDistance,
+  type BagClub,
+  type BagGap,
+  type BagGaps,
+  type DistanceUnit,
+} from '@oga/core'
+import { useId, useState, type CSSProperties } from 'react'
 import type { UserClub } from '../../hooks/useUserBag'
 import './settings.css'
 
@@ -10,7 +24,6 @@ export interface BagRung extends BagClub {
 
 const ROW = 30
 const WARN = '#A66A1F'
-const NEG = '#A33A2A'
 const HATCH = 'repeating-linear-gradient(135deg, rgba(166,106,31,0.22) 0 4px, rgba(166,106,31,0.06) 4px 8px)'
 
 // Entrance (SHL-11): each rung grows out from its tick, 40ms apart, driver
@@ -37,6 +50,10 @@ function holeSize(g: BagGap<BagRung>): number | null {
 export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: DistanceUnit; example?: boolean }) {
   const u = distanceUnitAbbr(unit)
   const show = (yd: number) => wholeDistance(yd, unit)
+  // The gap a list row is pointing at (hover or focus): its band darkens and
+  // its two clubs' bars are ringed in ink (#1736).
+  const [hot, setHot] = useState<BagGap<BagRung> | null>(null)
+  const rowId = useId()
 
   if (!bag.headline) {
     return (
@@ -60,6 +77,10 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
   const ticks: number[] = []
   for (let t = min; t <= max + 0.01; t += step) ticks.push(t)
   const rowOf = (r: BagRung) => rungs.indexOf(r)
+  // One name for a club in the chart and the sentences under it (#1736).
+  const typeCount = new Map<string, number>()
+  for (const r of rungs) typeCount.set(r.club.club_type, (typeCount.get(r.club.club_type) ?? 0) + 1)
+  const noun = (r: BagRung) => bagClubNoun(r.club, (typeCount.get(r.club.club_type) ?? 0) > 1)
 
   const holes = bag.gaps
     .filter((g) => holeSize(g) != null)
@@ -67,6 +88,11 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
   const overlaps = bag.gaps
     .filter((g) => g.kind === 'overlap')
     .sort((a, b) => b.span!.high - b.span!.low - (a.span!.high - a.span!.low))
+  // At most the two biggest holes or overlaps are said under the chart, as on
+  // the app (#1630); the biggest hole is already the headline.
+  const said = (holes.length ? [...holes.slice(1), ...overlaps] : overlaps).slice(0, 2)
+  // Under reduced motion the highlight is instant and the scroll a jump.
+  const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const measured = numbered.filter((r) => r.range).length
   const animate = !example
   const bandsAt = (rungs.length - 1) * STAGGER + GROW
@@ -90,7 +116,7 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
               style={{ height: ROW, display: 'flex', alignItems: 'center', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden' }}
             >
               <span className="hidden sm:inline" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {r.club.name}
+                {capFirst(noun(r))}
               </span>
               <span className="sm:hidden" style={{ fontWeight: 600 }}>
                 {shortClubLabel(r.club)}
@@ -107,18 +133,24 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
             const a = rowOf(g.longer) * ROW + ROW / 2
             const b = rowOf(g.shorter) * ROW + ROW / 2
             const hole = g.kind !== 'overlap'
+            const at = said.indexOf(g)
+            const lit = hot === g
             return (
               <div
                 key={i}
                 className={animate ? 'bag-band' : undefined}
+                // A band that has a sentence under the chart scrolls it into view.
+                onClick={at < 0 ? undefined : () => document.getElementById(`${rowId}-${at}`)?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })}
                 style={{
+                  cursor: at < 0 ? undefined : 'pointer',
+                  transition: still ? 'none' : 'background 150ms ease-out',
                   '--d': `${bandsAt}ms`,
                   position: 'absolute',
                   left: x(g.span!.low),
                   width: `calc(${x(g.span!.high)} - ${x(g.span!.low)})`,
                   top: Math.min(a, b),
                   height: Math.abs(b - a),
-                  background: hole ? HATCH : 'rgba(163,58,42,0.16)',
+                  background: lit ? (hole ? 'rgba(166,106,31,0.35)' : 'rgba(163,58,42,0.35)') : hole ? HATCH : 'rgba(163,58,42,0.16)',
                   borderLeft: hole ? `1px dashed ${WARN}` : 'none',
                   borderRight: hole ? `1px dashed ${WARN}` : 'none',
                 } as CSSProperties}
@@ -139,6 +171,8 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
               )
             }
             const shots = r.typical.source === 'shots'
+            const ringed = hot != null && (hot.longer === r || hot.shorter === r)
+            const ring: CSSProperties = { outline: ringed ? '1px solid #1C211C' : '1px solid transparent', outlineOffset: 1, transition: still ? 'none' : 'outline-color 150ms ease-out' }
             const d = { '--d': `${i * STAGGER}ms` } as CSSProperties
             // The bar grows from the tick, wherever it sits inside the range.
             const origin = r.range ? ((r.typical.yards - r.range.low) / (r.range.high - r.range.low || 1)) * 100 : 0
@@ -149,6 +183,7 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
                     className={animate ? 'bag-grow' : undefined}
                     style={{
                       ...d,
+                      ...ring,
                       transformOrigin: `${origin}% 50%`,
                       position: 'absolute',
                       left: x(r.range.low),
@@ -164,6 +199,7 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
                   className={animate ? 'bag-fade' : undefined}
                   style={{
                     ...d,
+                    ...(r.range ? null : ring),
                     position: 'absolute',
                     left: x(r.typical.yards),
                     top: y - 9,
@@ -236,35 +272,35 @@ export function GapChart({ bag, unit, example }: { bag: BagGaps<BagRung>; unit: 
 
       {bag.unmeasured.length ? (
         <p className="text-caddie-ink-dim" style={{ fontSize: 13, marginTop: 10, maxWidth: 640 }}>
-          No number yet for your {words(bag.unmeasured.map((r) => clubNoun(r.club.club_type)))}
+          No number yet for your {words(bag.unmeasured.map(noun))}
           {example
             ? '.'
             : `: log five shots with ${bag.unmeasured.length === 1 ? 'it' : 'each'}, or open the club on the card and type a typical distance.`}
         </p>
       ) : null}
 
-      {holes.length + overlaps.length > 0 ? (
-        <ul style={{ marginTop: 14, borderTop: '1px solid #D9D2BF', maxWidth: 640 }} aria-label="Holes and overlaps">
-          {[...holes, ...overlaps].map((g, i) => {
-            const hole = g.kind !== 'overlap'
+      {said.length > 0 ? (
+        <ul style={{ marginTop: 14, maxWidth: 640 }} aria-label="Holes and overlaps">
+          {said.map((g, i) => {
+            const t = bagGapSentence(g, noun, unit)
             return (
               <li
                 key={i}
-                className="text-caddie-ink"
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderBottom: '1px solid #D9D2BF', fontSize: 14 }}
+                id={`${rowId}-${i}`}
+                tabIndex={0}
+                onPointerEnter={() => setHot(g)}
+                onPointerLeave={() => setHot(null)}
+                onFocus={() => setHot(g)}
+                onBlur={() => setHot(null)}
+                className="text-caddie-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-caddie-ink"
+                style={{ padding: '4px 0', fontSize: 14, lineHeight: 1.5 }}
               >
-                <span>
-                  {hole ? 'Hole' : 'Overlap'} between {clubNoun(g.longer.clubType)} and {clubNoun(g.shorter.clubType)}
-                  {g.unmeasured.length ? (
-                    <span className="text-caddie-ink-dim">
-                      {' '}
-                      · no number yet for {words(g.unmeasured.map((r) => clubNoun(r.clubType)))}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="font-serif tabular" style={{ fontSize: 16, whiteSpace: 'nowrap', color: hole ? WARN : NEG }}>
-                  {show(g.span!.high - g.span!.low)}{'\u00a0'}{u}
-                </span>
+                {t.lead}
+                <span className="font-serif tabular" style={{ fontSize: 16, color: WARN }}>{t.figure}</span>
+                {t.tail}
+                {g.unmeasured.length ? (
+                  <span className="text-caddie-ink-dim"> No number yet for your {words(g.unmeasured.map(noun))}.</span>
+                ) : null}
               </li>
             )
           })}

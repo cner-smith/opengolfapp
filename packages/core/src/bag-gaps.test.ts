@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOLE_YARDS, bagGaps, type BagClub } from './bag-gaps'
+import { HOLE_YARDS, bagClubNoun, bagGapSentence, bagGaps, clubCardMeta, type BagClub } from './bag-gaps'
 
 // A club measured from its shots, with its two-in-three range.
 const m = (clubType: string, yards: number, low: number, high: number): BagClub => ({
@@ -179,5 +179,46 @@ describe('bagGaps', () => {
   it('carries the caller\'s own fields through', () => {
     const r = bagGaps([{ ...e('7i', 150), id: 'a' }, { ...e('8i', 140), id: 'b' }], 'yards')
     expect(r.gaps[0]!.longer.id).toBe('a')
+  })
+})
+
+describe('clubCardMeta', () => {
+  const club = (club_type: string, name: string, loft: number | null = null) => ({ club_type, name, loft })
+  const shots = { hasDuplicateType: false, source: 'shots' as const, shots: 231 }
+  it('drops the type id the name already says', () => {
+    expect(clubCardMeta(club('driver', 'Driver'), shots)).toBe('231 shots')
+    expect(clubCardMeta(club('pw', 'Pitching Wedge'), { ...shots, source: 'estimate' })).toBe('your estimate')
+    expect(clubCardMeta(club('3w', '3 Wood'), { ...shots, source: null })).toBe('')
+  })
+  it('keeps a loft, a duplicate type in words, and a custom wedge', () => {
+    expect(clubCardMeta(club('driver', 'Driver', 10.5), shots)).toBe('10.5° · 231 shots')
+    expect(clubCardMeta(club('7i', 'Old 7', 30), { ...shots, hasDuplicateType: true, source: 'estimate' })).toBe('7-iron (30°) · your estimate')
+    expect(clubCardMeta(club('cw', 'Wedge', 58), { ...shots, shots: 1 })).toBe('58° · 1 shot')
+    // A custom wedge named as its loft says nothing new.
+    expect(clubCardMeta(club('cw', '58°', 58), shots)).toBe('231 shots')
+  })
+})
+
+describe('bagClubNoun', () => {
+  it('the type in words, or the loft for a custom wedge, or the name for a duplicate', () => {
+    expect(bagClubNoun({ club_type: 'pw', name: 'Pitching Wedge', loft: null }, false)).toBe('pitching wedge')
+    expect(bagClubNoun({ club_type: '5w', name: '5 Wood', loft: null }, false)).toBe('5-wood')
+    expect(bagClubNoun({ club_type: 'cw', name: 'Lob', loft: 60 }, false)).toBe('60° wedge')
+    expect(bagClubNoun({ club_type: '7i', name: 'Old 7', loft: null }, true)).toBe('Old 7')
+  })
+})
+
+describe('bagGapSentence', () => {
+  const rung = (clubType: string, yards: number, low: number, high: number): BagClub => ({
+    clubType,
+    typical: { yards, source: 'shots' },
+    range: { low, high },
+  })
+  const noun = (c: BagClub) => c.clubType
+  it('an overlap by its shared stretch, a hole by its empty one', () => {
+    const overlap = bagGaps([rung('9i', 130, 120, 140), rung('pw', 118, 110, 128)], 'yards').gaps[0]!
+    expect(bagGapSentence(overlap, noun, 'yards')).toEqual({ lead: '9i and pw overlap by ', figure: '8\u00a0yd', tail: '.' })
+    const hole = bagGaps([rung('7i', 160, 150, 170), rung('pw', 110, 100, 117)], 'yards').gaps[0]!
+    expect(bagGapSentence(hole, noun, 'yards')).toEqual({ lead: '7i and pw leave a ', figure: '33\u00a0yd', tail: ' hole.' })
   })
 })

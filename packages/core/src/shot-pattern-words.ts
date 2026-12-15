@@ -20,6 +20,7 @@ import {
   PUTT_BANDS,
   aimAdvice,
   missLean,
+  missTally,
   topPuttCorner,
   type AimRelativeDispersion,
   type DispersionPoint,
@@ -147,11 +148,49 @@ export function readQuality(n: number): string {
 }
 
 /** "Your latest 20: two in three inside 24 yd wide, down from 31 over all 98." */
+/** The latest-vs-all line in pieces, so a screen can mark the change word
+ *  (#1651): `trend` says whether the latest pattern is wider or narrower than
+ *  all of them, and `now`/`was` are the two full 68% widths in yards. */
+export function latestParts(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit) {
+  return latestWords(rva.recent.cone68.lateral * 2, rva.all.cone68.lateral * 2, count, total, unit)
+}
+
+/** The same line from the two widths (yards) themselves, so a screen counting
+ *  them from one club's to the next can word each in-between frame: the
+ *  change word always matches the figures beside it. */
+export function latestWords(now: number, was: number, count: number, total: number, unit: DistanceUnit): {
+  before: string
+  change: string
+  after: string
+  trend: 'wider' | 'narrower' | 'same'
+  now: number
+  was: number
+} {
+  const trend = Math.abs(now - was) < 1 ? 'same' : now < was ? 'narrower' : 'wider'
+  return {
+    before: `Your latest ${count}: two in three inside ${distanceText(now, unit)} wide, `,
+    change: trend === 'same' ? 'about the same as' : trend === 'narrower' ? 'down from' : 'up from',
+    after: ` ${wholeDistance(was, unit)} over all ${Math.round(total)}.`,
+    trend,
+    now,
+    was,
+  }
+}
+
 export function latestLine(rva: RecentVsAll, count: number, total: number, unit: DistanceUnit): string {
-  const now = rva.recent.cone68.lateral * 2
-  const was = rva.all.cone68.lateral * 2
-  const change = Math.abs(now - was) < 1 ? 'about the same as' : now < was ? 'down from' : 'up from'
-  return `Your latest ${count}: two in three inside ${distanceText(now, unit)} wide, ${change} ${wholeDistance(was, unit)} over all ${total}.`
+  const p = latestParts(rva, count, total, unit)
+  return p.before + p.change + p.after
+}
+
+/** The miss tally as two rows, one per axis (#1645): the side most shots
+ *  finish on with its count, and the other side's count as the note.
+ *  "Finishes short 24 of 37 · 13 long", "Finishes right 31 of 37 · 6 left".
+ *  Shots level with the aim (or on line) count in neither side. */
+export function missRows(points: DispersionPoint[]): { label: string; count: number; note: string }[] {
+  const t = missTally(points)
+  const row = <K extends string>(a: number, ka: K, b: number, kb: K) =>
+    a >= b ? { label: `Finishes ${ka}`, count: a, note: `${b} ${kb}` } : { label: `Finishes ${kb}`, count: b, note: `${a} ${ka}` }
+  return [row(t.short, 'short', t.long, 'long'), row(t.right, 'right', t.left, 'left')]
 }
 
 /** The filter sheet's done key: "Show 13 shots", "Only 3 from the rough", "No shots from the rough". */

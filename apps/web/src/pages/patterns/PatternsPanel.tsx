@@ -17,7 +17,8 @@ import {
   distanceText as dist,
   filtersDoneWords,
   findingLine,
-  latestLine,
+  latestParts,
+  latestWords,
   mostlyTeeShots,
   practiceCategory,
   puttMissHeadline,
@@ -33,6 +34,7 @@ import {
   type ColourBy,
   type DispersionPoint,
   type DispersionStats,
+  type DistanceUnit,
   type LieSlopeForward,
   type LieSlopeSide,
   type LieType,
@@ -49,6 +51,9 @@ import { ClubLadder } from './components/ClubLadder'
 import { AimPlot } from './components/AimPlot'
 import { TeePlot, teeGeometry } from './components/TeePlot'
 import { useNarrow, type ChartProps, type Ghost } from './components/chartParts'
+import { Rocker } from '../../components/ui/Rocker'
+import { GlideHeight } from '../../components/ui/GlideHeight'
+import { useCountUp } from '../../hooks/useCountUp'
 import { ColourByControl, FOCUS_RING, LAYER_INFO, LayerBar, Legend, rovingKey, type LegendEntry } from './components/LayerControls'
 import { PatternNumbers, ShotTable } from './components/PatternNumbers'
 import { PuttPatterns, type PuttView } from './components/PuttPatterns'
@@ -88,6 +93,7 @@ export function PatternsPanel() {
   const [view, setView] = useState<View>('aim')
   const [scope, setScope] = useState<Scope>('all')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [colourOpen, setColourOpen] = useState(false)
   const [showTable, setShowTable] = useState(false)
   const [layers, setLayers] = useState<Record<Layer, boolean>>(DEFAULT_LAYERS)
   const [colourBy, setColourBy] = useState<ColourBy>('none')
@@ -102,7 +108,20 @@ export function PatternsPanel() {
   const { data: profile } = useProfile()
   const leftHanded = profile?.plays_left_handed === true
   const filtersButton = useRef<HTMLButtonElement | null>(null)
+  const colourButton = useRef<HTMLButtonElement | null>(null)
   const ids = { label: useId(), desc: useId(), panel: useId(), tab: useId() }
+  // A view rocker's change crossfades the chart in 160 ms (#1725); nothing
+  // under reduced motion, and not on the first draw.
+  const chartBox = useRef<HTMLDivElement | null>(null)
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    chartBox.current?.animate?.([{ opacity: 0.25 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })
+  }, [view, scope, colourBy])
 
   const ladder = useClubLadder()
   const { data, isLoading, clubShots } = useShotPatterns({
@@ -185,7 +204,7 @@ export function PatternsPanel() {
       if (!node) throw new Error('share card not ready')
       const blob = await toBlob(node, { width: SHARE_CARD_W, height: SHARE_CARD_H, cacheBust: true, backgroundColor: '#FBF8F1' })
       if (!blob) throw new Error('empty blob')
-      const filename = `oga-${club}-pattern.png`
+      const filename = `oga-${shownClub}-pattern.png`
       const file = new File([blob], filename, { type: 'image/png' })
       if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
         try {
@@ -263,7 +282,9 @@ export function PatternsPanel() {
     )
   }
 
-  const noun = clubNoun(club)
+  // The club the shown shots belong to: the last club's until the picked one's arrive.
+  const shownClub = data?.club ?? club
+  const noun = clubNoun(shownClub)
   const emptyNote = clubShots === 0 ? `No aimed ${noun} shots yet` : filtered ? `No ${noun} shots ${filterPhrase}` : undefined
 
   // The legend: each group of shots under the chosen colour, with its count.
@@ -312,7 +333,7 @@ export function PatternsPanel() {
     hidden,
     focus,
     leftHanded,
-    club,
+    club: shownClub,
     labelId: ids.label,
     descId: ids.desc,
     empty: emptyNote,
@@ -328,13 +349,13 @@ export function PatternsPanel() {
   ]
   const conflicts = points.filter((p) => kinds.get(p.id) === 'conflict').length
   const caption = chartCaption({ view, stats, ghost, recentOn, colourBy, shownLayers, points, older, unit, narrow, noun, conflicts, hiddenWords, legendHidden: hidden.size > 0 })
-  const finding = stats ? findingLine(stats, points, club, unit, teeShots) : null
+  const finding = stats ? findingLine(stats, points, shownClub, unit, teeShots) : null
   const summary = chartSummary({ stats, points, unit, legend, colourBy, hiddenWords })
 
   const lieChips = (
     <div role="group" aria-label="Lie" className="flex flex-wrap" style={{ gap: 6 }}>
       {(['', ...LIE_TYPES] as const).map((v) => (
-        <button key={v || 'any'} type="button" aria-pressed={lieType === v} onClick={() => setLieType(v)} className={`pat-tap ${FOCUS_RING}`} style={chipStyle(lieType === v)}>
+        <button key={v || 'any'} type="button" aria-pressed={lieType === v} onClick={() => setLieType(v)} className="key key-sm">
           {v === '' ? 'Any' : cap(v.replace(/_/g, ' '))}
         </button>
       ))}
@@ -350,8 +371,8 @@ export function PatternsPanel() {
           setLieSlopeForward(undefined)
           setLieSlopeSide(undefined)
         }}
-        className={`pat-tap ${FOCUS_RING}`}
-        style={{ ...chipStyle(anySlope), justifySelf: 'start' }}
+        className="key key-sm"
+        style={{ justifySelf: 'start' }}
       >
         Any slope
       </button>
@@ -359,34 +380,43 @@ export function PatternsPanel() {
     </div>
   )
   const scopeControl = rva ? <ScopeControl value={scope} onChange={setScope} total={filteredPoints.length} /> : null
-  const recentLine = rva ? latestLine(rva, RECENT, filteredPoints.length, unit) : null
+  const recent = rva ? latestParts(rva, RECENT, filteredPoints.length, unit) : null
 
   return (
     <div>
-      {finding && (
-        <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '0 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
-          {finding}
+      {/* A club change can take the finding from two lines to three; the
+          ladder under it glides rather than jumps. */}
+      <GlideHeight>
+        {finding && (
+          <p className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, margin: '0 0 6px', maxWidth: 780, textWrap: 'balance' } as React.CSSProperties}>
+            {finding}
+          </p>
+        )}
+        <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: 0 }}>
+          {clubShots > 0 && points.length > 0
+            ? `${points.length} shot${points.length === 1 ? '' : 's'} with your ${noun}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from the aim you set: ${readQuality(points.length)}.`
+            : 'Where each club finishes, measured from the aim you set before the shot.'}
+          {recent && (
+            <>
+              {' '}
+              <LatestLine now={recent.now} was={recent.was} total={filteredPoints.length} unit={unit} />
+            </>
+          )}
         </p>
-      )}
-      <p className="text-caddie-ink-dim" style={{ fontSize: 15, maxWidth: 640, margin: 0 }}>
-        {clubShots > 0 && points.length > 0
-          ? `${points.length} shot${points.length === 1 ? '' : 's'} with your ${noun}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from the aim you set: ${readQuality(points.length)}.`
-          : 'Where each club finishes, measured from the aim you set before the shot.'}
-        {recentLine && ` ${recentLine}`}
-      </p>
+      </GlideHeight>
 
       {ladderRow}
 
       {/* Tabs left; desktop: lie and slope right; phone: one Filters key. */}
-      <div className="flex items-end flex-wrap" style={{ gap: 18, marginTop: 16, borderBottom: '1px solid #D9D2BF' }}>
+      <div className="flex items-center flex-wrap" style={{ gap: '10px 18px', marginTop: 16 }}>
         <ViewTabs value={view} onChange={setView} tabId={ids.tab} panelId={ids.panel} />
         <div className="flex-1" />
-        <div className="hidden lg:flex items-center" style={{ gap: 12, paddingBottom: 6, flexWrap: 'wrap' }}>
+        <div className="hidden lg:flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
           <span className="text-caddie-ink-dim" style={{ fontSize: 13 }} aria-hidden>Lie</span>
           {lieChips}
           <SlopePopover summary={slopes.map(cap).join(', ') || 'Any'}>{slopeGrid}</SlopePopover>
         </div>
-        <div className="lg:hidden flex items-center" style={{ gap: 8, paddingBottom: 6, minWidth: 0 }}>
+        <div className="lg:hidden flex items-center" style={{ gap: 8, minWidth: 0 }}>
           <button
             ref={filtersButton}
             type="button"
@@ -405,12 +435,9 @@ export function PatternsPanel() {
       <div className="grid grid-cols-1 lg:[grid-template-columns:minmax(0,2fr)_minmax(0,1fr)]" style={{ gap: 28, marginTop: 14 }}>
         <div style={{ maxWidth: 600, minWidth: 0 }}>
           <div role="tabpanel" id={ids.panel} aria-labelledby={`${ids.tab}-${view}`} className="bg-caddie-surface" style={{ border: '1px solid #D9D2BF', borderRadius: 4 }}>
-            <div className="flex flex-wrap items-center justify-between" style={{ gap: 10, padding: '10px 10px 8px', borderBottom: '1px solid #ECE6D8' }}>
-              <LayerBar layers={layers} available={available} disabled={disabled} onToggle={toggleLayer} compact={narrow} />
-              {points.length > 0 && <ColourByControl value={colourBy} onChange={setColourBy} compact={narrow} />}
-              {scopeControl}
-            </div>
-            <div style={{ padding: '12px 12px 6px' }}>
+            {/* The chart straight under its tabs; what it shows is set in the
+                band under it (#1642). */}
+            <div ref={chartBox} style={{ padding: '12px 12px 6px' }}>
               <span id={ids.label} className="sr-only">{`${cap(noun)} shots, ${VIEWS.find((v) => v.value === view)!.label.toLowerCase()}`}</span>
               <p id={ids.desc} className="sr-only">{summary}</p>
               {isLoading ? (
@@ -419,6 +446,32 @@ export function PatternsPanel() {
                 <AimPlot {...chartProps} />
               ) : (
                 <TeePlot {...chartProps} />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between" style={{ gap: 10, padding: '10px 10px', borderTop: '1px solid #ECE6D8' }}>
+              <LayerBar layers={layers} available={available} disabled={disabled} onToggle={toggleLayer} compact={narrow} />
+              {(points.length > 0 || scopeControl) && (
+                <div className="flex items-center flex-wrap" style={{ gap: 10, flex: narrow ? '1 1 100%' : undefined }}>
+                  {points.length > 0 &&
+                    (narrow ? (
+                      // A phone: one key that opens the options, as on the app.
+                      <button
+                        ref={colourButton}
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-expanded={colourOpen}
+                        aria-label={`Colour by: ${COLOUR_BY.find((o) => o.value === colourBy)!.label.toLowerCase()}`}
+                        onClick={() => setColourOpen(true)}
+                        className="key key-sm"
+                        style={{ flex: 'none', ...(colourBy !== 'none' ? LATCHED : null) }}
+                      >
+                        {colourBy === 'none' ? 'Colour by' : `Colour: ${COLOUR_BY.find((o) => o.value === colourBy)!.label}`}
+                      </button>
+                    ) : (
+                      <ColourByControl value={colourBy} onChange={setColourBy} />
+                    ))}
+                  {scopeControl && <div style={{ flex: narrow ? 1 : undefined }}>{scopeControl}</div>}
+                </div>
               )}
             </div>
             {legend.length > 0 && (
@@ -444,7 +497,7 @@ export function PatternsPanel() {
             <PatternNumbers
               stats={stats}
               points={points}
-              typicalYards={typicalYards(club)}
+              typicalYards={typicalYards(shownClub)}
               unit={unit}
               shotsNote={recentOn ? `Your latest ${points.length} of ${filteredPoints.length}` : filtered ? `With an aim, ${filterPhrase}` : 'With an aim, from any lie'}
               filtered={filtered}
@@ -453,7 +506,7 @@ export function PatternsPanel() {
               onColour={setColourBy}
             />
           ) : !isLoading && clubShots < MIN_SAMPLES_FOR_STATS ? (
-            <PatternProgress club={club} shots={clubShots} />
+            <PatternProgress club={shownClub} shots={clubShots} />
           ) : !isLoading ? (
             <p className="font-serif text-caddie-ink" style={{ fontSize: 17, lineHeight: 1.55 }}>
               {points.length === 0 ? 'None' : `Only ${points.length}`} of your {clubShots} shots with the {noun} {points.length === 1 ? 'was' : 'were'} {filterPhrase}.{' '}
@@ -467,7 +520,7 @@ export function PatternsPanel() {
           {/* The web library can't open on a category yet, so this lands on all drills. */}
           {stats && (
             <Link to="/practice/drills" className={`flex items-center text-caddie-ink ${FOCUS_RING}`} style={{ minHeight: 48, borderBottom: '1px solid #D9D2BF', fontSize: 15, textDecoration: 'none' }}>
-              <span style={{ flex: 1 }}>Practise it: {CATEGORY_LABEL[practiceCategory(club, points)].toLowerCase()} drills</span>
+              <span style={{ flex: 1 }}>Practise it: {CATEGORY_LABEL[practiceCategory(shownClub, points)].toLowerCase()} drills</span>
               <span className="font-serif" aria-hidden style={{ fontSize: 20 }}>→</span>
             </Link>
           )}
@@ -495,8 +548,32 @@ export function PatternsPanel() {
 
       {!isLoading && clubShots < MIN_SAMPLES_FOR_STATS && <PatternExplainer />}
 
+      {colourOpen && (
+        <FilterSheet
+          title="Colour by"
+          onClose={() => {
+            setColourOpen(false)
+            requestAnimationFrame(() => colourButton.current?.focus())
+          }}
+        >
+          <div className="text-caddie-ink-dim" style={{ fontSize: 13, marginBottom: 10 }}>Mark each shot by what you recorded for it.</div>
+          <Rocker
+            label="Colour the shots by"
+            options={COLOUR_BY}
+            value={colourBy}
+            onChange={(v) => {
+              setColourBy(v)
+              setColourOpen(false)
+              requestAnimationFrame(() => colourButton.current?.focus())
+            }}
+            className="rocker-tight"
+          />
+        </FilterSheet>
+      )}
+
       {sheetOpen && (
         <FilterSheet
+          title="Filters"
           onClose={() => {
             setSheetOpen(false)
             requestAnimationFrame(() => filtersButton.current?.focus())
@@ -518,7 +595,7 @@ export function PatternsPanel() {
             <ShotPatternsShareCard
               points={points}
               stats={stats}
-              club={club}
+              club={shownClub}
               finding={finding!}
               shape={tallyWords(shapeTally(points, leftHanded), SHOT_SHAPE_LABELS, points.length).value}
               toDisplay={toDisplay}
@@ -617,11 +694,11 @@ function chartSummary(a: {
   return parts.join(' ')
 }
 
-// Two views of one hero chart, set like a printed tab: the active one inked
-// and underlined, no fill (the accent stays on the club).
+// Two views of one hero chart, as a rocker (#1725): the views on this page
+// are rockers, the filters and toggles keys, the club the one forest fill.
 function ViewTabs({ value, onChange, tabId, panelId }: { value: View; onChange: (v: View) => void; tabId: string; panelId: string }) {
   return (
-    <div role="tablist" aria-label="Chart" className="flex" style={{ gap: 18 }}>
+    <div role="tablist" aria-label="Chart" className="rocker pat-rocker">
       {VIEWS.map((v, j) => {
         const on = v.value === value
         return (
@@ -638,19 +715,6 @@ function ViewTabs({ value, onChange, tabId, panelId }: { value: View; onChange: 
               const k = rovingKey(e, j, VIEWS.length)
               if (k != null) onChange(VIEWS[k]!.value)
             }}
-            className={`pat-tap ${FOCUS_RING}`}
-            style={{
-              background: 'none',
-              border: 'none',
-              borderBottom: on ? '2px solid #1C211C' : '2px solid transparent',
-              marginBottom: -1,
-              padding: '6px 0 8px',
-              fontSize: 14,
-              fontWeight: on ? 600 : 400,
-              color: on ? '#1C211C' : '#5C6356',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
           >
             {v.label}
           </button>
@@ -666,42 +730,7 @@ function ScopeControl({ value, onChange, total }: { value: Scope; onChange: (s: 
     { value: 'all', label: `All ${total}` },
     { value: 'recent', label: `Latest ${RECENT}` },
   ]
-  return (
-    <div role="radiogroup" aria-label="Which shots" className="flex items-center" style={{ gap: 14, paddingBottom: 0 }}>
-      {opts.map((o, j) => {
-        const on = o.value === value
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            tabIndex={on ? 0 : -1}
-            onClick={() => onChange(o.value)}
-            onKeyDown={(e) => {
-              const k = rovingKey(e, j, opts.length)
-              if (k != null) onChange(opts[k]!.value)
-            }}
-            className={`pat-tap ${FOCUS_RING}`}
-            style={{
-              background: 'none',
-              border: 'none',
-              borderBottom: on ? '2px solid #5C6356' : '2px solid transparent',
-              marginBottom: -1,
-              padding: '6px 0 8px',
-              fontSize: 13,
-              fontWeight: on ? 600 : 400,
-              color: on ? '#1C211C' : '#5C6356',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
-  )
+  return <Rocker label="Which shots" options={opts} value={value} onChange={onChange} className="rocker-tight pat-rocker" />
 }
 
 function SlopePopover({ summary, children }: { summary: string; children: React.ReactNode }) {
@@ -743,8 +772,8 @@ function SlopePopover({ summary, children }: { summary: string; children: React.
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
-        className={`pat-tap ${FOCUS_RING}`}
-        style={{ ...chipStyle(summary !== 'Any'), padding: '6px 10px' }}
+        className="key key-sm"
+        style={summary !== 'Any' ? LATCHED : undefined}
       >
         {summary} <span aria-hidden style={{ marginLeft: 4 }}>▾</span>
       </button>
@@ -763,9 +792,9 @@ function SlopePopover({ summary, children }: { summary: string; children: React.
   )
 }
 
-// The phone's filter sheet: a modal dialog (focus moves in and is held there,
+// The phone's sheets (filters, colour): a modal dialog (focus moves in and is held there,
 // the page behind is inert, Escape closes, focus returns to Filters).
-function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void; done: string; onClear: (() => void) | null; children: React.ReactNode }) {
+function FilterSheet({ title, onClose, done, onClear, children }: { title: string; onClose: () => void; done?: string; onClear?: (() => void) | null; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement | null>(null)
   const heading = useRef<HTMLHeadingElement | null>(null)
   const titleId = useId()
@@ -794,10 +823,10 @@ function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void
       >
         <div aria-hidden style={{ width: 32, height: 4, background: '#D9D2BF', margin: '0 auto 12px' }} />
         <h2 ref={heading} id={titleId} tabIndex={-1} className="font-serif text-caddie-ink" style={{ fontSize: 22, fontStyle: 'italic', fontWeight: 500, marginBottom: 14, outline: 'none' }}>
-          Filters
+          {title}
         </h2>
         {children}
-        <div className="flex" style={{ gap: 12, marginTop: 22 }}>
+        {done && <div className="flex" style={{ gap: 12, marginTop: 22 }}>
           {onClear && (
             <button type="button" onClick={onClear} className="key" style={{ flex: 'none', fontSize: 14 }}>
               Clear filters
@@ -806,27 +835,42 @@ function FilterSheet({ onClose, done, onClear, children }: { onClose: () => void
           <button type="button" onClick={onClose} className="key key-primary" style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>
             {done}
           </button>
-        </div>
+        </div>}
       </div>
     </dialog>
   )
 }
 
+// "Your latest 20: … inside 27 yd wide, up from 23 over all 38." Its figures
+// count from the last club's to this one's with the rings and the numbers
+// (320 ms, as PatternNumbers), and every in-between frame is worded and
+// coloured for the figures it shows. Static under reduced motion (useCountUp).
+function LatestLine({ now, was, total, unit }: { now: number; was: number; total: number; unit: DistanceUnit }) {
+  const tween = { duration: 320 }
+  const line = latestWords(useCountUp(now, tween), useCountUp(was, tween), RECENT, useCountUp(total, tween), unit)
+  return (
+    <>
+      <SpreadPair now={line.now} was={line.was} />
+      {line.before}
+      <span className={line.trend === 'same' ? undefined : line.trend === 'wider' ? 'text-caddie-neg' : 'text-caddie-accent'}>{line.change}</span>
+      {line.after}
+    </>
+  )
+}
+
+// The latest shots' 68% width beside all of them, as two nested rings
+// (#1651): the dotted one is all of them, as on the chart.
+function SpreadPair({ now, was }: { now: number; was: number }) {
+  const big = Math.max(now, was, 1)
+  const ring = (w: number) => ({ rx: (w / big) * 12, ry: (w / big) * 8 })
+  return (
+    <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden style={{ display: 'inline-block', verticalAlign: '-4px', marginRight: 6 }}>
+      <ellipse cx="13" cy="9" {...ring(was)} fill="none" stroke="#5C6356" strokeWidth={1} strokeDasharray="1 2" />
+      <ellipse cx="13" cy="9" {...ring(now)} fill="none" stroke="#1C211C" strokeWidth={1.3} />
+    </svg>
+  )
+}
+
 // The phone's Filters key with a filter on, latched like mobile's key.
 const LATCHED: React.CSSProperties = { background: 'var(--key-pressed)', transform: 'translateY(3px)', boxShadow: 'inset 0 0 0 1px var(--key-edge)', fontWeight: 600 }
-
-function chipStyle(active: boolean): React.CSSProperties {
-  return {
-    // Ink, not the accent, for the chosen chip: the accent stays on the club.
-    backgroundColor: active ? '#1C211C' : '#EBE5D6',
-    color: active ? '#F2EEE5' : '#1C211C',
-    border: 'none',
-    borderRadius: 2,
-    padding: '6px 10px',
-    minHeight: 30,
-    fontSize: 13,
-    fontWeight: active ? 500 : 400,
-    cursor: 'pointer',
-  }
-}
 

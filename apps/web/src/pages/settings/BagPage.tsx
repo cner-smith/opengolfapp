@@ -4,6 +4,7 @@ import {
   bagGaps,
   clubTypicalDistance,
   distanceUnitAbbr,
+  clubCardMeta,
   formatClubLabel,
   wholeDistance,
   type Club,
@@ -40,6 +41,7 @@ import { useClubDispersion } from '../rounds/hooks/useClubDispersion'
 import { toUserMessage } from '../../lib/errors'
 import { AddClubForm, ClubEditForm, EMPTY_DRAFT, type AddClubDraft } from './BagForms'
 import { GapChart, type BagRung } from './GapChart'
+import { GlideHeight } from '../../components/ui/GlideHeight'
 
 export function BagPage() {
   const allClubs = useAllUserClubs()
@@ -51,7 +53,7 @@ export function BagPage() {
   // Typical distance per row: measured from the player's shots once a club
   // has enough of them (the live wheel's rule), else the typed estimate (#1052).
   const { user } = useAuth()
-  const { byClub } = useClubDispersion(user?.id)
+  const { byClub, loading: shotsLoading } = useClubDispersion(user?.id)
   const { unit } = useUnits()
 
   const [showAdd, setShowAdd] = useState(false)
@@ -303,7 +305,18 @@ export function BagPage() {
         </div>
       )}
 
-      {ready && inBag.length > 0 ? <GapChart bag={bag} unit={unit} /> : null}
+      {/* Until the shots load the numbers are only estimates: the chart holds
+          its place unseen, then mounts afresh so it builds once, on the real
+          numbers (#1630). The real chart is often taller (its overlap
+          sentences only come with measured ranges), so the height glides to it
+          and the yardage card below moves rather than jumps. */}
+      {ready && inBag.length > 0 ? (
+        <GlideHeight>
+          <div key={shotsLoading ? 'estimates' : 'shots'} style={shotsLoading ? { visibility: 'hidden' } : undefined} aria-hidden={shotsLoading || undefined}>
+            <GapChart bag={bag} unit={unit} />
+          </div>
+        </GlideHeight>
+      ) : null}
 
       {ready && (
         // The yardage card: the bag top to bottom in its own order, the
@@ -338,7 +351,9 @@ export function BagPage() {
           >
             <span />
             <span>Club</span>
-            <span style={{ textAlign: 'right' }}>Plays</span>
+            <span style={{ textAlign: 'right' }} title="Where two in three of a club's shots finish">
+              Most land
+            </span>
             <span style={{ textAlign: 'right' }}>Typical, {distanceUnitAbbr(unit)}</span>
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -369,7 +384,7 @@ export function BagPage() {
           )}
           <p className="bag-noprint text-caddie-ink-dim" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 10, borderTop: '1px solid #D9D2BF', paddingTop: 10 }}>
             Typical is the middle of your shots once a club has {MIN_SAMPLES_FOR_STATS}; before that, your own estimate in
-            italics. Plays is where two in three of its shots finish. The number on each rule is the gap between the two
+            italics. Most land is where two in three of its shots finish. The number on each rule is the gap between the two
             clubs. Drag ⠿ to set the order of the club wheel; open a club to edit it.
           </p>
         </section>
@@ -481,7 +496,7 @@ export function BagPage() {
   )
 }
 
-// handle | club | plays | typical
+// handle | club | most land | typical
 const CARD_COLS = '18px minmax(0,1fr) auto 64px'
 
 interface SortableClubRowProps {
@@ -522,15 +537,7 @@ const SortableClubRow = memo(function SortableClubRow({
   const sortable = useSortable({ id: club.id })
   const putter = club.club_type === 'putter'
   const estimate = typical?.source === 'estimate'
-  const meta = [
-    formatClubLabel(club, { hasDuplicateType }),
-    club.loft != null && club.club_type !== 'cw' && club.club_type !== 'custom_wedge' && !hasDuplicateType
-      ? `${club.loft}°`
-      : null,
-    typical?.source === 'shots' ? `${shots} shots` : estimate ? 'your estimate' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const meta = clubCardMeta(club, { hasDuplicateType, source: typical?.source ?? null, shots })
 
   return (
     <div

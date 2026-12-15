@@ -357,6 +357,23 @@ dialog.pat-dialog::backdrop {
     transition: none !important;
   }
 }
+/* Shot patterns' view rockers (#1725) size to their words, not their row. */
+.pat-rocker {
+  display: inline-flex;
+}
+.rocker.pat-rocker button,
+.rocker.pat-rocker button[aria-checked='true'],
+.rocker.pat-rocker button[aria-selected='true'] {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+@media (pointer: coarse) {
+  .rocker.pat-rocker button {
+    min-height: 44px;
+  }
+}
 /* The hero chart and its axis fit the first screen on a desktop. */
 @media (min-width: 1024px) {
   .pat-aim {
@@ -579,6 +596,23 @@ dialog.pat-dialog::backdrop {
   }
 }
 
+/* Sideways scrollers on a phone (#1738): the edges fade so the cut reads as
+   "more this way", and a flick settles on a whole key or club. */
+@media (max-width: 1023px) {
+  .drl-keys,
+  .club-ladder-row {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 24px), transparent);
+    scroll-snap-type: x proximity;
+    scroll-padding: 0 16px;
+  }
+  .drl-keys > * {
+    scroll-snap-align: start;
+  }
+  .club-ladder-row > button {
+    scroll-snap-align: center;
+  }
+}
 /* Drills: a filter row of keys wraps on a desktop and scrolls sideways on a
    phone (room under it for the keys' ledge); an opened drill grows its row. */
 .drl-keys {

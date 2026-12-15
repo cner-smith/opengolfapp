@@ -208,6 +208,46 @@ function useOnView<T extends HTMLElement>(threshold: number) {
   return [ref, seen] as const
 }
 
+// The demo chart's empty frame, drawn while its code loads (#1739): the same
+// square, grid, axis words and a faint aim flag as the chart (web AimPlot's
+// geometry), static and inline, so the dots pop onto a frame already there.
+function DemoFrame() {
+  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+  const W = narrow ? 350 : 440
+  const L = narrow ? 44 : 50
+  const T = 12
+  const A = W - L - 44
+  const H = T + A + 66 + 50
+  const cx = L + A / 2
+  const cy = T + A / 2
+  // The opening chart (7-iron) has 16 squares a side.
+  const at = Array.from({ length: 17 }, (_, i) => i * (A / 16))
+  const word = { fontFamily: 'Epilogue, sans-serif', fontSize: 12, fontStyle: 'italic', fill: '#5C6356' } as const
+  return (
+    <div className="lb-demo-wait">
+      <span className="sr-only">Setting out the example…</span>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" aria-hidden className="pat-aim" style={{ display: 'block' }}>
+        {at.map((d) => (
+          <g key={d} stroke={d === A / 2 ? '#7A705C' : '#ECE6D8'} strokeWidth={1}>
+            <line x1={L} x2={L + A} y1={T + d} y2={T + d} />
+            <line x1={L + d} x2={L + d} y1={T} y2={T + A} />
+          </g>
+        ))}
+        <rect x={L} y={T} width={A} height={A} fill="none" stroke="#7A705C" strokeWidth={1} />
+        <text x={cx + 5} y={T + 15} {...word}>long ↑</text>
+        <text x={cx + 5} y={T + A - 6} {...word}>short ↓</text>
+        <text x={L + 5} y={cy - 6} {...word}>← left</text>
+        <text x={L + A - 5} y={cy - 6} textAnchor="end" {...word}>right →</text>
+        <g opacity={0.45}>
+          <line x1={cx} y1={cy} x2={cx} y2={cy - 16} stroke="#A66A1F" strokeWidth={1.4} strokeLinecap="round" />
+          <path d={`M ${cx} ${cy - 16} L ${cx + 10} ${cy - 12.5} L ${cx} ${cy - 9} Z`} fill="#A66A1F" />
+          <circle cx={cx} cy={cy} r={2.2} fill="#A66A1F" />
+        </g>
+      </svg>
+    </div>
+  )
+}
+
 // The live chart: the app's own Shot patterns parts on a made-up bag. It
 // mounts when it comes into view, so its shots draw out in front of the
 // reader instead of off screen.
@@ -244,9 +284,7 @@ function TryIt() {
         </div>
         <figure className="lb-demo" aria-label="A live example of the Shot patterns chart">
           <div className="lb-demo-body" ref={ref}>
-            <Suspense fallback={<div className="lb-demo-wait">Setting out the example…</div>}>
-              {seen ? <PatternsDemo /> : <div className="lb-demo-wait">Setting out the example…</div>}
-            </Suspense>
+            <Suspense fallback={<DemoFrame />}>{seen ? <PatternsDemo /> : <DemoFrame />}</Suspense>
           </div>
           <figcaption className="lb-demo-foot">
             Your own chart draws itself from the shots you track: where you

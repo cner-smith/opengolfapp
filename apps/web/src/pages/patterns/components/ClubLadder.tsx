@@ -4,7 +4,8 @@ import { FOCUS_RING, rovingKey } from './LayerControls'
 
 // The club row as a yardage-book gapping chart: each cell is the club over its
 // typical distance, with the gap to the next club printed on the rule between
-// them. One row; on a phone it scrolls sideways and keeps the chosen club in view.
+// them. One row; on a phone it scrolls sideways, centres the chosen club and
+// fades at its edges (index.css).
 export function ClubLadder({
   clubs,
   value,
@@ -26,12 +27,17 @@ export function ClubLadder({
 }) {
   const row = useRef<HTMLDivElement | null>(null)
   const unitLong = unit === 'meters' ? 'metres' : 'yards'
+  // The chosen club scrolls to the middle of the row, on mount and on a
+  // change (#1738): smoothly, or at once under reduced motion.
   useEffect(() => {
     const el = row.current
     const cell = el?.querySelector<HTMLElement>('[aria-checked="true"]')
-    if (!el || !cell) return
-    if (cell.offsetLeft < el.scrollLeft) el.scrollLeft = cell.offsetLeft - 8
-    else if (cell.offsetLeft + cell.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = cell.offsetLeft + cell.offsetWidth - el.clientWidth + 8
+    if (!el || !cell || el.scrollWidth <= el.clientWidth) return
+    const box = el.getBoundingClientRect()
+    const c = cell.getBoundingClientRect()
+    const left = el.scrollLeft + (c.left - box.left) - (el.clientWidth - c.width) / 2
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ left, behavior: reduce ? 'auto' : 'smooth' })
   }, [value])
 
   const notes = clubLadderNotes(clubs, typical, unit)

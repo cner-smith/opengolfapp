@@ -24,7 +24,7 @@ import { ClubLadder } from '../../pages/patterns/components/ClubLadder'
 import { AimPlot } from '../../pages/patterns/components/AimPlot'
 import { TeePlot, teeGeometry } from '../../pages/patterns/components/TeePlot'
 import { useNarrow, type ChartProps } from '../../pages/patterns/components/chartParts'
-import { ColourByControl, FOCUS_RING, LayerBar, Legend, rovingKey, type LegendEntry } from '../../pages/patterns/components/LayerControls'
+import { ColourByControl, LayerBar, Legend, rovingKey, type LegendEntry } from '../../pages/patterns/components/LayerControls'
 import { DEFAULT_LAYERS, UNRECORDED_INK, styledCategories, type Layer } from '../../pages/patterns/layers'
 
 // The landing page's live Shot patterns chart: the app's own chart parts, fed
@@ -205,7 +205,9 @@ export default function PatternsDemo() {
       )}
       <ClubLadder clubs={CLUBS} value={club} onChange={setClub} typical={typical} aimed={(c) => bag.points.get(c)!.length} unit="yards" />
 
-      <div role="tablist" aria-label="Chart" className="flex" style={{ gap: 18, marginTop: 12, borderBottom: '1px solid #D9D2BF' }}>
+      {/* As on Shot patterns: the views a rocker, the chart under them and
+          its controls under it (#1642, #1725). */}
+      <div role="tablist" aria-label="Chart" className="rocker pat-rocker" style={{ marginTop: 12 }}>
         {VIEWS.map((v, j) => {
           const on = v.value === view
           return (
@@ -222,19 +224,6 @@ export default function PatternsDemo() {
                 const k = rovingKey(e, j, VIEWS.length)
                 if (k != null) setView(VIEWS[k]!.value)
               }}
-              className={`pat-tap ${FOCUS_RING}`}
-              style={{
-                background: 'none',
-                border: 'none',
-                borderBottom: on ? '2px solid #1C211C' : '2px solid transparent',
-                marginBottom: -1,
-                padding: '6px 0 8px',
-                fontSize: 14,
-                fontWeight: on ? 600 : 400,
-                color: on ? '#1C211C' : '#5C6356',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
             >
               {v.label}
             </button>
@@ -243,14 +232,14 @@ export default function PatternsDemo() {
       </div>
 
       <div role="tabpanel" id={ids.panel} aria-labelledby={`${ids.tab}-${view}`}>
-        <div className="flex flex-wrap items-center justify-between" style={{ gap: 10, padding: '10px 0 8px', borderBottom: '1px solid #ECE6D8' }}>
-          <LayerBar layers={layers} available={available} disabled={new Set()} onToggle={(l) => setLayers((v) => ({ ...v, [l]: !v[l] }))} compact={narrow} />
-          <ColourByControl value={colourBy} onChange={setColourBy} compact={narrow} />
-        </div>
         <div style={{ padding: '12px 0 6px' }}>
           <span id={ids.label} className="sr-only">{`Example ${noun} shots, ${view === 'aim' ? 'around the aim' : 'from the tee'}`}</span>
           <p id={ids.desc} className="sr-only">{`${points.length} example shots with a ${noun}. ${finding ?? ''}`}</p>
           {view === 'aim' ? <AimPlot {...chartProps} /> : <TeePlot {...chartProps} />}
+        </div>
+        <div className="flex flex-wrap items-center justify-between" style={{ gap: 10, padding: '10px 0', borderTop: '1px solid #ECE6D8' }}>
+          <LayerBar layers={layers} available={available} disabled={new Set()} onToggle={(l) => setLayers((v) => ({ ...v, [l]: !v[l] }))} compact={narrow} />
+          <ColourByControl value={colourBy} onChange={setColourBy} />
         </div>
         {legend.length > 0 && (
           <div style={{ padding: '10px 0 0', borderTop: '1px solid #ECE6D8' }}>

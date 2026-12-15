@@ -1,8 +1,11 @@
+import { useEffect, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg'
 import {
   HOLE_YARDS,
   MIN_SAMPLES_FOR_STATS,
+  bagGapSentence,
   YARDS_TO_METERS,
   clubNoun,
   distanceUnitAbbr,
@@ -14,6 +17,7 @@ import {
   type DistanceUnit,
 } from '@oga/core'
 import { TYPE } from '../../lib/typography'
+import { GlideHeight } from '../paper/RollSwap'
 import { FONT_CAP, P } from '../paper/tokens'
 
 // My bag's gapping chart (web GapChart.tsx; keep the two in sync): one row per
@@ -27,6 +31,11 @@ const BAR = '#8FA493'
 const MUTE = '#8A8B7E'
 const HOLE_FILL = 'rgba(166,106,31,0.06)'
 const OVERLAP_FILL = 'rgba(163,58,42,0.25)'
+// Entrance (#1630): each club's bar slides in from the axis, 30 ms apart
+// from the top; the shaded bands fade in once the last one lands.
+const STAGGER = 30
+const SLIDE = 260
+const BANDS_FADE = 200
 
 export type ChartClub = BagClub & { id: string; loft: number | null }
 
@@ -54,7 +63,42 @@ function Hatch({ id }: { id: string }) {
   )
 }
 
-export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit }) {
+// A rung sliding in from the y-axis (−24 dp, transparent) to its place; or a
+// band fading in (dx 0). Static under Reduce Motion.
+function Enter({ delay, duration, dx, children }: { delay: number; duration: number; dx: number; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const t = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (!reduce) t.value = withDelay(delay, withTiming(1, { duration, easing: Easing.out(Easing.cubic) }))
+  }, [reduce, delay, duration, t])
+  const style = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateX: (1 - t.value) * dx }] }))
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, style]}>
+      {children}
+    </Animated.View>
+  )
+}
+
+// `ready`: the player's shots have loaded. Until then the numbers are only the
+// typed estimates, so the chart holds its place unseen and builds once, on the
+// real numbers (#1630). The real chart is often taller (its overlap sentences
+// only come with measured ranges), so the height glides to it and the yardage
+// card below moves rather than jumps.
+export function GapChart({ gaps, unit, ready }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit; ready: boolean }) {
+  return (
+    <GlideHeight>
+      {ready ? (
+        <Chart gaps={gaps} unit={unit} />
+      ) : (
+        <View style={{ opacity: 0 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Chart gaps={gaps} unit={unit} />
+        </View>
+      )}
+    </GlideHeight>
+  )
+}
+
+function Chart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: DistanceUnit }) {
   const { rungs, unmeasured, headline } = gaps
   const u = distanceUnitAbbr(unit)
   const d = (yd: number) => wholeDistance(yd, unit)
@@ -87,6 +131,10 @@ export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: Dista
     ...marked.filter((g) => shaded(g) === 'hole').sort((a, b) => size(b) - size(a)),
     ...marked.filter((g) => shaded(g) === 'overlap').sort((a, b) => size(b) - size(a)),
   ]
+  // Under the chart, at most the two biggest holes or overlaps as sentences
+  // (#1630); the biggest hole is already the headline, so it isn't said
+  // twice, and the yardage card's rule numbers carry the rest.
+  const said = (ranked[0] && shaded(ranked[0]) === 'hole' ? ranked.slice(1) : ranked).slice(0, 2)
 
   return (
     <View style={{ marginBottom: 26 }}>
@@ -117,6 +165,7 @@ export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: Dista
             {ticks.map((t) => (
               <View key={t} style={{ position: 'absolute', left: `${pct(t)}%`, top: 0, bottom: 0, width: 1, backgroundColor: P.well }} />
             ))}
+            <Enter delay={(rungs.length - 1) * STAGGER + SLIDE} duration={BANDS_FADE} dx={0}>
             {marked.map((g, i) => {
               const hole = shaded(g) === 'hole'
               const y0 = Math.min(rowOf(g.longer), rowOf(g.shorter)) * ROW + ROW / 2
@@ -142,23 +191,25 @@ export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: Dista
                 </View>
               )
             })}
+            </Enter>
             {rungs.map((r, i) => {
               const y = i * ROW + ROW / 2
               if (!r.typical) {
                 return (
-                  <Text
-                    key={r.id}
-                    maxFontSizeMultiplier={1}
-                    style={[TYPE.serif, { position: 'absolute', left: 6, top: y - 9, fontSize: 12, lineHeight: 18, color: MUTE }]}
-                  >
-                    no number yet
-                  </Text>
+                  <Enter key={r.id} delay={i * STAGGER} duration={SLIDE} dx={-24}>
+                    <Text
+                      maxFontSizeMultiplier={1}
+                      style={[TYPE.serif, { position: 'absolute', left: 6, top: y - 9, fontSize: 12, lineHeight: 18, color: MUTE }]}
+                    >
+                      no number yet
+                    </Text>
+                  </Enter>
                 )
               }
               const measured = r.typical.source === 'shots'
               const range = r.range
               return (
-                <View key={r.id} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+                <Enter key={r.id} delay={i * STAGGER} duration={SLIDE} dx={-24}>
                   {range ? (
                     <View
                       style={{
@@ -200,7 +251,7 @@ export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: Dista
                   >
                     {d(r.typical.yards)}
                   </Text>
-                </View>
+                </Enter>
               )
             })}
           </View>
@@ -255,25 +306,19 @@ export function GapChart({ gaps, unit }: { gaps: BagGaps<ChartClub>; unit: Dista
         </Text>
       ) : null}
 
-      {ranked.length > 0 ? (
-        <View style={{ marginTop: 12, borderTopWidth: 1, borderColor: P.line }}>
-          {ranked.map((g, i) => {
-            const hole = shaded(g) === 'hole'
+      {said.length > 0 ? (
+        <View style={{ marginTop: 12, gap: 6 }}>
+          {said.map((g, i) => {
+            const t = bagGapSentence(g, (c) => clubNoun(c.clubType), unit)
             return (
-              <View
-                key={i}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: P.line }}
-              >
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 14, flex: 1 }]}>
-                  {hole ? 'Hole' : 'Overlap'} between {clubNoun(g.longer.clubType)} and {clubNoun(g.shorter.clubType)}
-                  {g.unmeasured.length > 0 ? (
-                    <Text style={{ color: P.inkDim }}> · no number yet for {words(g.unmeasured.map((c) => clubNoun(c.clubType)))}</Text>
-                  ) : null}
-                </Text>
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { fontSize: 15, color: hole ? P.warn : P.neg }]}>
-                  {d(size(g))} {u}
-                </Text>
-              </View>
+              <Text key={i} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 14, lineHeight: 20 }]}>
+                {t.lead}
+                <Text style={[TYPE.serifUpright, { color: P.warn }]}>{t.figure}</Text>
+                {t.tail}
+                {g.unmeasured.length > 0 ? (
+                  <Text style={{ color: P.inkDim }}> No number yet for {words(g.unmeasured.map((c) => clubNoun(c.clubType)))}.</Text>
+                ) : null}
+              </Text>
             )
           })}
         </View>

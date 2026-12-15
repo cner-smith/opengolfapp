@@ -108,6 +108,7 @@ export interface KeyProps {
   /** Multi-select toggle: announce as a checkbox (checked) instead of a
    *  selected button. */
   checkbox?: boolean
+  accessibilityHint?: string
   /** A key over the live map (#1468): the MAP_KEY see-through face on a thin
    *  ink strip instead of the solid ledge block. */
   glass?: boolean
@@ -122,6 +123,7 @@ export function Key({
   onLongPress,
   onRelease,
   accessibilityLabel,
+  accessibilityHint,
   tone = 'raised',
   edge,
   borderWidth = 1,
@@ -181,6 +183,7 @@ export function Key({
     <Pressable
       accessibilityRole={checkbox ? 'checkbox' : 'button'}
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       accessibilityState={checkbox ? { disabled, checked: latched } : { disabled, selected: latched }}
       disabled={disabled || !onPress}
       onPress={onPress}

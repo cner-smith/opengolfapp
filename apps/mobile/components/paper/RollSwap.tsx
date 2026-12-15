@@ -95,3 +95,28 @@ export function RollSwap({
     </View>
   )
 }
+
+// Glides its height to its content's whenever the content's height changes
+// (a longer sentence, a chart that grows once its numbers land), so what sits
+// below moves over 260 ms instead of jumping. The first height is taken as
+// is. Reduce motion: the new height at once.
+export function GlideHeight({ children }: { children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const h = useSharedValue(-1)
+  // Unmeasured: no height, the content's own. RN's flexShrink 0 lets the
+  // inner view keep its natural height inside a fixed one, so onLayout
+  // always reports the content's height.
+  const style = useAnimatedStyle(() => (h.value < 0 ? {} : { height: h.value }))
+  return (
+    <Animated.View style={[{ overflow: 'hidden' }, style]}>
+      <View
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height
+          h.value = h.value < 0 || reduce ? next : withTiming(next, { duration: 260, easing: Easing.out(Easing.cubic) })
+        }}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  )
+}
