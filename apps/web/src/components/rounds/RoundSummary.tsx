@@ -374,10 +374,10 @@ function Of({ n }: { n: number }) {
 }
 
 function RoundNudge({ focus }: { focus: RoundFocus }) {
-  const { data: profile, isError: profileFailed } = useProfile()
+  const { data: profile, isLoading: profileLoading } = useProfile()
   // Wait for the profile before fetching drills — otherwise the query fires
   // once with skillLevel undefined, then refetches when the profile resolves.
-  const { data: drills, isError: drillsFailed } = useDrills(
+  const { data: drills, isError: drillsFailed, isPaused: drillsPaused } = useDrills(
     {
       category: focus.category,
       skillLevel: profile?.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
@@ -386,8 +386,9 @@ function RoundNudge({ focus }: { focus: RoundFocus }) {
   )
   const picks = selectNudgeDrills(drills ?? [], profile?.facilities ?? [])
   // Until the drills answer, hold the list's room unseen so what's below
-  // doesn't jump down when they land (#1816). A failure drops it.
-  const pending = !drills && !profileFailed && !drillsFailed
+  // doesn't jump down when they land (#1816). A failure, offline, or no profile to
+  // fetch them with, drops it.
+  const pending = profile ? !drills && !drillsFailed && !drillsPaused : profileLoading
 
   return (
     <div>

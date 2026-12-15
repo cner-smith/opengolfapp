@@ -330,24 +330,23 @@ function RoundScreen() {
     const focus = pickRoundFocus(round)
     let active = true
     ;(async () => {
-      const { data: profile, error: pErr } = await getProfile(supabase, user.id)
-      if (!active) return
-      if (pErr || !profile) {
-        setNudgeDrills((cur) => cur ?? [])
-        return
+      try {
+        const { data: profile, error: pErr } = await getProfile(supabase, user.id)
+        if (!active || pErr || !profile) return
+        setHandicap(
+          (profile as { handicap_index?: number | null }).handicap_index ?? null,
+        )
+        if (!focus) return
+        setNudgeFacilities(profile.facilities ?? [])
+        const { data: drills, error: dErr } = await getDrills(supabase, {
+          category: focus.category,
+          skillLevel: profile.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
+        })
+        if (active && !dErr) setNudgeDrills(drills ?? [])
+      } finally {
+        // Any failure drops the held room rather than leave a gap.
+        if (active) setNudgeDrills((cur) => cur ?? [])
       }
-      setHandicap(
-        (profile as { handicap_index?: number | null }).handicap_index ?? null,
-      )
-      if (!focus) return
-      setNudgeFacilities(profile.facilities ?? [])
-      const { data: drills, error: dErr } = await getDrills(supabase, {
-        category: focus.category,
-        skillLevel: profile.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
-      })
-      if (!active) return
-      // A failed fetch drops the held room rather than leave a gap.
-      setNudgeDrills((cur) => (dErr ? (cur ?? []) : (drills ?? [])))
     })()
     return () => {
       active = false
