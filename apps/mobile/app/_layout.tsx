@@ -9,6 +9,7 @@ import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
@@ -48,6 +49,7 @@ function RootLayoutContent() {
     'Epilogue-Italic': require('../assets/fonts/Epilogue-Italic.ttf'),
   })
   const { loading: authLoading } = useAuth()
+  const reduceMotion = useReducedMotion()
 
   // A shown slow-start screen lifts when its ball has finished, not before.
   const [hold, setHold] = useState(false)
@@ -96,8 +98,8 @@ function RootLayoutContent() {
           {/* The splash resets the stack to (app), and a reset plays the new
               screen's push animation. Android's default slides the app's
               monogram in over the splash's; a crossfade of the same mark in
-              the same place is still (ONB-11). */}
-          <Stack.Screen name="(app)" options={{ animation: 'fade' }} />
+              the same place is still (ONB-11). Reduce motion: a cut. */}
+          <Stack.Screen name="(app)" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         </Stack>
       </ErrorBoundary>
       {gateMounted && (
