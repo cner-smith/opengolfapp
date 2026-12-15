@@ -267,7 +267,7 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
                       >
                         <View style={{ transform: [{ scale }], transformOrigin: 'left top' }}>
                           {id === current.id ? (
-                            <ToneSwap tone={tone} render={(t, top) => <Preview model={model} tone={t} play={top ? undefined : playKey} />} />
+                            <ToneSwap tone={tone} render={(t, still) => <Preview model={model} tone={t} play={still ? undefined : playKey} />} />
                           ) : (
                             <Preview model={model} tone={tone} />
                           )}
@@ -365,38 +365,79 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
 }
 
 // Light ⇄ Dark crossfade (PST-14): the old tone stays on top and fades out
-// over 200 ms (Reduce Motion 120 ms) above the new one. The fade starts from
-// the old card's onLayout: rendering both cards takes longer than the fade,
-// so a fade started with the state change was over before the old card drew.
-// Keyed per swap, so a swap mid-fade mounts afresh and lays out again.
-function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, top: boolean) => ReactNode }) {
-  const reduce = useReducedMotion()
-  const last = useRef(tone)
-  const swaps = useRef(0)
-  const [old, setOld] = useState<{ tone: ShareTone; n: number } | null>(null)
-  const o = useSharedValue(0)
-  useEffect(() => {
-    if (tone === last.current) return
-    swaps.current += 1
-    setOld({ tone: last.current, n: swaps.current })
-    last.current = tone
-    o.value = 1
-  }, [tone, o])
-  const fade = () => {
-    o.value = withTiming(0, { duration: reduce ? 120 : 200 }, (done) => {
-      if (done) runOnJS(setOld)(null)
-    })
-  }
-  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+// over 200 ms (Reduce Motion 120 ms) above the new one. Each tone is its own
+// layer keyed by tone, so on a swap the old card is the instance already on
+// screen (moved on top, never remounted) and only the new one mounts, under
+// it. The old copy used to be mounted in an effect after the swap, so the new
+// tone painted alone for a frame or two first. The fade starts from the new
+// card's onLayout: rendering a card takes longer than the fade. A quick tap
+// back brings the fading card down again, already drawn. Only the first card
+// plays its draw-in; a card swapped in sits still.
+function ToneSwap({ tone, render }: { tone: ShareTone; render: (t: ShareTone, still: boolean) => ReactNode }) {
+  const [s, setS] = useState<{ tone: ShareTone; old: ShareTone | null; laid: boolean; swapped: boolean }>({
+    tone,
+    old: null,
+    laid: true,
+    swapped: false,
+  })
+  if (s.tone !== tone) setS({ tone, old: s.tone, laid: tone === s.old, swapped: true })
+  const layers = s.old ? [s.tone, s.old] : [s.tone]
   return (
     <>
-      {render(tone, false)}
-      {old && (
-        <Animated.View key={old.n} pointerEvents="none" onLayout={fade} style={[{ position: 'absolute', left: 0, top: 0 }, style]}>
-          {render(old.tone, true)}
-        </Animated.View>
-      )}
+      {layers.map((t) => {
+        const top = t !== s.tone
+        return (
+          <ToneLayer
+            key={t}
+            top={top}
+            fade={top && s.laid}
+            onLayout={top || s.laid ? undefined : () => setS((c) => (c.tone === t ? { ...c, laid: true } : c))}
+            onFaded={() => setS((c) => (c.old === t ? { ...c, old: null } : c))}
+          >
+            {render(t, top || s.swapped)}
+          </ToneLayer>
+        )
+      })}
     </>
+  )
+}
+
+function ToneLayer({
+  top,
+  fade,
+  onLayout,
+  onFaded,
+  children,
+}: {
+  top: boolean
+  fade: boolean
+  onLayout?: () => void
+  onFaded: () => void
+  children: ReactNode
+}) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(1)
+  useEffect(() => {
+    if (!top) {
+      cancelAnimation(o)
+      o.value = 1
+    } else if (fade) {
+      o.value = withTiming(0, { duration: reduce ? 120 : 200 }, (done) => {
+        if (done) runOnJS(onFaded)()
+      })
+    }
+    // onFaded only reads its tone through the state updater.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [top, fade, reduce, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.View
+      pointerEvents={top ? 'none' : 'auto'}
+      onLayout={onLayout}
+      style={[top && { position: 'absolute', left: 0, top: 0 }, style]}
+    >
+      {children}
+    </Animated.View>
   )
 }
 
