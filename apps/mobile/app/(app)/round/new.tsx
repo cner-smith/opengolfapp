@@ -521,18 +521,18 @@ function NewRoundScreen() {
 
       const holes: HoleInsert[] =
         detail.holes.length > 0
-          ? detail.holes.map((h, idx) => ({
+          ? detail.holes.map((h) => ({
               course_id: course.id,
               number: h.number,
               par: h.par,
               yards: h.yards ?? null,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
           : new Array(18).fill(null).map((_, idx) => ({
               course_id: course.id,
               number: idx + 1,
               par: 4,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
       const { error: holeErr } = await createHoles(supabase, holes)
       if (holeErr) throw holeErr
@@ -586,7 +586,7 @@ function NewRoundScreen() {
               course_id: course.id,
               number: idx + 1,
               par,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
             const { error: holeErr } = await createHoles(supabase, holes)
             if (holeErr) throw holeErr

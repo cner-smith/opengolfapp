@@ -370,7 +370,8 @@ function RoundScreen() {
     for (const h of sortedHoles) {
       const teeOverride =
         holeTees.find((ht) => ht.hole_id === h.id && ht.course_tee_id === playedTee?.id) ?? null
-      m.set(h.number, resolveHole(h, teeOverride, { par: scoresByHoleId.get(h.id)?.par }))
+      const hs = scoresByHoleId.get(h.id)
+      m.set(h.number, resolveHole(h, teeOverride, { par: hs?.par, stroke_index: hs?.stroke_index }))
     }
     return m
   }, [sortedHoles, holeTees, playedTee?.id, scoresByHoleId])

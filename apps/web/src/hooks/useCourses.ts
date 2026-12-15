@@ -175,12 +175,12 @@ export function useImportApiCourse() {
 
       const holes: HoleInsert[] =
         detail && detail.holes.length > 0
-          ? detail.holes.map((h, idx) => ({
+          ? detail.holes.map((h) => ({
               course_id: '',
               number: h.number,
               par: h.par,
               yards: h.yards ?? null,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
           : defaultHolesForCourse('')
 
@@ -350,7 +350,7 @@ export function useCreateManualCourse() {
         course_id: course.id,
         number: idx + 1,
         par,
-        stroke_index: idx + 1,
+        stroke_index: null,
       }))
       const { error: holesError } = await createHoles(supabase, holes)
       if (holesError) throw holesError

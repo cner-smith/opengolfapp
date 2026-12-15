@@ -190,6 +190,23 @@ describe('adjustedScore (net double bogey)', () => {
     expect(adjustedScore(nine, 18, tee(36))).toBe(9 * 7)
   })
 
+  it('a nine with odd stroke indexes allocates as 1-9 would', () => {
+    // CH 4 on a nine: the four lowest indexes get a stroke, whatever their values.
+    const nine = (si: number[]) => si.map((strokeIndex, i) => ({ score: i < 4 ? 10 : 4, par: 4, strokeIndex }))
+    const odd = adjustedScore(nine([1, 3, 5, 7, 9, 11, 13, 15, 17]), 8, tee(36))
+    expect(odd).toBe(adjustedScore(nine([1, 2, 3, 4, 5, 6, 7, 8, 9]), 8, tee(36)))
+    expect(odd).toBe(4 * 7 + 5 * 4)
+  })
+
+  it('one blank stroke index: every hole gets the average share', () => {
+    // As the #670 review case above, but only hole 18 is blank: hole 1 (SI 1)
+    // still caps at 5 + 15/18, not the allocated 6.
+    const holes = eighteen(true).map((h, i) =>
+      i === 0 ? { ...h, par: 3, score: 7 } : i === 17 ? { ...h, score: 4, strokeIndex: null } : { ...h, score: 4 },
+    )
+    expect(adjustedScore(holes, 15, tee(71))).toBeCloseTo(5 + 15 / 18 + 17 * 4, 9)
+  })
+
   it('does not raise scores below the cap', () => {
     expect(adjustedScore([{ score: 3, par: 4 }], 8, tee(4))).toBe(3)
   })
