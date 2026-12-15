@@ -3,15 +3,23 @@ import {
   ArticleFooter,
   ArticleHeader,
   BulletList,
-  DevNote,
+  NoteMark,
   H3,
   H4,
   Hr,
   Link,
   P,
+  SourceNotes,
   Sources,
   Strong,
 } from '../primitives'
+
+// Footnotes for the NoteMarks in the text, in reading order.
+const NOTES = [
+  'Golf Sidekick (YouTube), search "Way of the Playa": a practical, ego-free approach to scoring.',
+  'Will Robins, The Scoring Method: thescoringmethod.com and YouTube @thescoringmethod.',
+  'Manu, The Upbeat Golfer (YouTube): a process-driven approach, target commitment, playing without fear.',
+]
 
 export function CourseManagementArticle() {
   return (
@@ -134,11 +142,8 @@ export function CourseManagementArticle() {
         the most impressive shots. It's a contest of who takes the
         fewest. These are different games and most amateurs are
         playing the wrong one.
+        <NoteMark n={1} />
       </P>
-      <DevNote variant="research">
-        Golf Sidekick — YouTube. Search "Way of the Playa." Practical,
-        ego-free approach to scoring.
-      </DevNote>
 
       <Hr />
 
@@ -298,11 +303,8 @@ export function CourseManagementArticle() {
         converts every time will shoot right around 90 or better
         almost regardless of how their ball-striking looks. The
         system shows you what actually matters hole by hole.
+        <NoteMark n={2} />
       </P>
-      <DevNote variant="research">
-        Will Robins — The Scoring Method. thescoringmethod.com and
-        YouTube @thescoringmethod
-      </DevNote>
 
       <Hr />
 
@@ -327,11 +329,8 @@ export function CourseManagementArticle() {
         decided before you address it. Doubt after you've committed
         is the enemy. Indecision kills golf shots more reliably than
         poor mechanics.
+        <NoteMark n={3} />
       </P>
-      <DevNote variant="research">
-        The Upbeat Golfer (Manu) — YouTube. Process-driven approach,
-        target commitment, playing without fear.
-      </DevNote>
 
       <Hr />
 
@@ -498,6 +497,7 @@ export function CourseManagementArticle() {
           },
         ]}
       />
+      <SourceNotes notes={NOTES} />
 
       <ArticleFooter>
         Last reviewed July 2026

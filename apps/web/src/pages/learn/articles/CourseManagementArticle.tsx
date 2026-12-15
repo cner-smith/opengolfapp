@@ -1,5 +1,11 @@
-import { ArticleTitle, SrcBody, SrcLabel, Subhead } from '../components/ArticlePrimitives'
-const DEV = import.meta.env.DEV
+import { ArticleTitle, NoteMark, SourceNotes, SrcBody, SrcLabel, Subhead } from '../components/ArticlePrimitives'
+
+// Footnotes for the NoteMarks in the text, in reading order.
+const NOTES = [
+  'Golf Sidekick (YouTube), search "Way of the Playa": a practical, ego-free approach to scoring.',
+  'Will Robins, The Scoring Method: thescoringmethod.com and YouTube @thescoringmethod.',
+  'Manu, The Upbeat Golfer (YouTube): a process-driven approach, target commitment, playing without fear.',
+]
 
 export function CourseManagementArticle() {
   return (
@@ -145,11 +151,8 @@ export function CourseManagementArticle() {
         the most impressive shots. It's a contest of who takes the
         fewest. These are different games and most amateurs are
         playing the wrong one.
+        <NoteMark n={1} />
       </P>
-      <EditorialNote variant="research">
-        Golf Sidekick — YouTube. Search "Way of the Playa." Practical,
-        ego-free approach to scoring.
-      </EditorialNote>
 
       <Hr />
 
@@ -308,11 +311,8 @@ export function CourseManagementArticle() {
         every time will shoot right around 90 or better almost
         regardless of how their ball-striking looks. The system shows
         you what actually matters hole by hole.
+        <NoteMark n={2} />
       </P>
-      <EditorialNote variant="research">
-        Will Robins — The Scoring Method. thescoringmethod.com and
-        YouTube @thescoringmethod
-      </EditorialNote>
 
       <Hr />
 
@@ -336,11 +336,8 @@ export function CourseManagementArticle() {
         decided before you address it. Doubt after you've committed
         is the enemy. Indecision kills golf shots more reliably than
         poor mechanics.
+        <NoteMark n={3} />
       </P>
-      <EditorialNote variant="research">
-        The Upbeat Golfer (Manu) — YouTube. Process-driven approach,
-        target commitment, playing without fear.
-      </EditorialNote>
 
       <Hr />
 
@@ -485,6 +482,7 @@ export function CourseManagementArticle() {
       <Hr />
 
       <Sources />
+      <SourceNotes notes={NOTES} />
 
       <Footer />
     </article>
@@ -598,60 +596,6 @@ function Src({ href, children }: { href: string; children: React.ReactNode }) {
     >
       {children}
     </a>
-  )
-}
-
-function EditorialNote({
-  variant,
-  inline,
-  children,
-}: {
-  variant: 'research' | 'todo'
-  inline?: boolean
-  children: React.ReactNode
-}) {
-  if (!DEV) return null
-  const tone = variant === 'research' ? '#1F3D2C' : '#A66A1F'
-  const label = variant === 'research' ? 'Source' : 'Todo'
-  if (inline) {
-    return (
-      <span
-        style={{
-          fontSize: 12,
-          color: tone,
-          marginLeft: 8,
-        }}
-      >
-        [{label}: {children}]
-      </span>
-    )
-  }
-  return (
-    <div
-      style={{
-        background: '#EBE5D6',
-        borderLeft: `3px solid ${tone}`,
-        padding: '10px 14px',
-        marginBottom: 14,
-        maxWidth: 680,
-      }}
-    >
-      <div
-        style={{
-          fontSize: 12,
-          color: tone,
-          marginBottom: 4,
-        }}
-      >
-        {label} · dev only
-      </div>
-      <div
-        className="text-caddie-ink-dim"
-        style={{ fontSize: 13, lineHeight: 1.5, fontStyle: 'italic' }}
-      >
-        {children}
-      </div>
-    </div>
   )
 }
 
