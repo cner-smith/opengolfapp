@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../lib/typography'
@@ -40,11 +40,11 @@ interface LiveRoundHeaderProps {
 export function LiveRoundHeader(p: LiveRoundHeaderProps) {
   const insets = useSafeAreaInsets()
   const ordinal = ORDINAL[p.shotNumber - 1] ?? `${p.shotNumber}th`
-  // The hole shown before this one, for the page turn's direction.
-  const lastHole = useRef(p.holeNumber)
-  useEffect(() => {
-    lastHole.current = p.holeNumber
-  }, [p.holeNumber])
+  // The page turn's direction, latched once per hole change. Read from a ref
+  // moved on in an effect, a re-render before RollSwap's turn started (it waits
+  // two frames) saw the new hole as "last" and turned ‹ the way of ›.
+  const [turn, setTurn] = useState({ hole: p.holeNumber, dx: 14 })
+  if (turn.hole !== p.holeNumber) setTurn({ hole: p.holeNumber, dx: p.holeNumber > turn.hole ? 14 : -14 })
   return (
     <PaperSurface style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: P.ink, zIndex: 2 }}>
       <CoachTarget id="live.holes" style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 2 }}>
@@ -58,27 +58,29 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
           {/* Full row width: sized to its content, Android under-measures the
               italic Fraunces title and wraps the number onto a clipped line. */}
           {/* LIV-08: a hole change turns the title like a page, the way the
-              round moved (old leaves 14 dp, 160 ms; new arrives, 200 ms). */}
+              round moved (old leaves 14 dp, 160 ms; new arrives, 200 ms). The
+              Par · yd line turns with it, so it never names the new hole
+              under the old title while the turn waits to start. */}
           <View style={{ alignSelf: 'stretch' }}>
-            <RollSwap swapKey={p.holeNumber} dx={p.holeNumber >= lastHole.current ? 14 : -14} outMs={160} inMs={200}>
+            <RollSwap swapKey={p.holeNumber} dx={turn.dx} outMs={160} inMs={200}>
               <Text maxFontSizeMultiplier={FONT_CAP}
                 numberOfLines={1}
                 style={[TYPE.serif, { alignSelf: 'stretch', textAlign: 'center', fontSize: 24, lineHeight: 28, color: P.ink }]}
               >
                 {`Hole ${p.holeNumber}`}
               </Text>
+              <Text
+                maxFontSizeMultiplier={MAP_FONT_CAP}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                style={[TYPE.body, { fontSize: 13, color: P.ink, textAlign: 'center' }]}
+              >
+                Par {p.par}
+                {p.yardsLabel ? ` · ${p.yardsLabel}` : ''} · {ordinal} shot
+              </Text>
             </RollSwap>
           </View>
-          <Text
-            maxFontSizeMultiplier={MAP_FONT_CAP}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.85}
-            style={[TYPE.body, { fontSize: 13, color: P.ink, textAlign: 'center' }]}
-          >
-            Par {p.par}
-            {p.yardsLabel ? ` · ${p.yardsLabel}` : ''} · {ordinal} shot
-          </Text>
         </View>
         <NavButton label="Next hole" onPress={p.onNext} disabled={p.holeNumber >= p.holeCount}>
           <Icon.next size={20} color={P.inkDim} />
