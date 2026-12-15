@@ -535,6 +535,19 @@ function RollingNumber({ text, style }: { text: string; style: StyleProp<TextSty
           {roll.prev}
         </RollLine>
       )}
+      {roll.prev != null && (
+        // The box takes the incoming line's width, so a wider outgoing number
+        // ('10.2' to '9.2') was clipped on both sides. This zero-height copy
+        // holds the box at the wider of the two until the roll settles.
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[style, { height: 0, opacity: 0 }]}
+        >
+          {roll.prev}
+        </Text>
+      )}
     </View>
   )
 }
