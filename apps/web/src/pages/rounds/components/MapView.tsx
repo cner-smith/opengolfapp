@@ -128,6 +128,9 @@ interface MapViewProps {
   /** A Remove or Add shot is saving. */
   shotBusy: boolean
   onRemoveShot: (shotId: string) => void
+  /** A Remove waiting on its 5 s Undo (#1702): "Shot 3 removed." */
+  removedLabel?: string | null
+  onUndoRemove?: () => void
   /** Resolves to the new shot's id, or null if the save failed. */
   onAddShot: (afterShotId: string, start: PlacedPoint) => Promise<string | null>
   onEditShot: (shotId: string) => void
@@ -173,6 +176,8 @@ export function MapView({
   scoresByHoleId,
   shotBusy,
   onRemoveShot,
+  removedLabel = null,
+  onUndoRemove,
   onAddShot,
   onEditShot,
 }: MapViewProps) {
@@ -646,6 +651,19 @@ export function MapView({
           className="lg:border-r border-caddie-ink"
           style={{ gridArea: 'foot', ...chromeSurface, borderTop: `1px solid ${P.ink}`, padding: '0 12px 10px' }}
         >
+          {removedLabel && onUndoRemove && (
+            <div aria-live="polite" style={{ fontSize: 14, textAlign: 'center', padding: '8px 0' }}>
+              {removedLabel}{' '}
+              <button
+                type="button"
+                onClick={onUndoRemove}
+                className="font-serif"
+                style={{ fontStyle: 'italic', fontSize: 17, textDecoration: 'underline', background: 'none', border: 'none', padding: 0 }}
+              >
+                Undo
+              </button>
+            </div>
+          )}
           {review && selected ? (
             <>
               <StepperRow

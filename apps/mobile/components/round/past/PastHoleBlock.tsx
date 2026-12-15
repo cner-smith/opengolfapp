@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { TYPE } from '../../../lib/typography'
 import { GolfMark } from '../../paper/GolfMark'
 import { HeroRow } from '../../paper/HeroRow'
@@ -6,6 +7,7 @@ import { Icon } from '../../paper/icons'
 import { PaperSurface } from '../../paper/Paper'
 import { FONT_CAP, P } from '../../paper/tokens'
 import { NavButton } from '../LiveRoundHeader'
+import { useSwapIn } from './PastFooter'
 
 export type HoleResult =
   | { scored: true; score: number; toPar: number | null; putts: number | null }
@@ -36,13 +38,15 @@ export function PastHoleBlock(p: PastHoleBlockProps) {
   ]
     .filter(Boolean)
     .join(' · ')
+  // The camera already flies to the new hole; the text only fades (PST-09).
+  const fade = useSwapIn(p.holeNumber, 0, 180)
   return (
     <PaperSurface style={{ borderTopWidth: 1, borderTopColor: P.line, borderBottomWidth: 1, borderBottomColor: P.ink }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 2 }}>
         <NavButton label="Previous hole" onPress={p.onPrev} disabled={p.holeNumber <= 1}>
           <Icon.prev size={20} />
         </NavButton>
-        <View style={{ flex: 1, alignItems: 'center', paddingVertical: 3 }}>
+        <Animated.View style={[{ flex: 1, alignItems: 'center', paddingVertical: 3 }, fade]}>
           <Text maxFontSizeMultiplier={FONT_CAP}
             numberOfLines={1}
             style={[TYPE.serif, { alignSelf: 'stretch', textAlign: 'center', fontSize: 22, lineHeight: 26, color: P.ink }]}
@@ -50,7 +54,7 @@ export function PastHoleBlock(p: PastHoleBlockProps) {
             {`Hole ${p.holeNumber}`}
           </Text>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, lineHeight: 17, color: P.ink, textAlign: 'center' }]}>{sub}</Text>
-        </View>
+        </Animated.View>
         <NavButton label="Next hole" onPress={p.onNext} disabled={p.holeNumber >= p.holeCount}>
           <Icon.next size={20} />
         </NavButton>

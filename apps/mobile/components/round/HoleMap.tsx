@@ -129,6 +129,7 @@ export function HoleMap({
   pastCrumbs,
   tapToSetAim = false,
   onCameraChanged,
+  onMapLoaded,
   onHeading,
   projectRef,
   hideBall = false,
@@ -572,6 +573,7 @@ export function HoleMap({
           attributionPosition={ornamentsTop ? { top: 8, right: 8 } : undefined}
           onPress={handleTap}
           onDidFinishLoadingStyle={() => setStyleLoaded(true)}
+          onDidFinishLoadingMap={onMapLoaded}
           onMapIdle={(state) => {
             const [lng, lat] = state.properties.center
             if (lng != null && lat != null) {

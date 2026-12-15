@@ -26,7 +26,7 @@ const COL_W = 41
 
 // Style 1: clean paper scorecard, each nine as a printed grid with pencil
 // marks, the total and the round's facts beneath.
-export function ShareCardScorecard({ model, tone }: ShareCardProps) {
+export function ShareCardScorecard({ model, tone, play }: ShareCardProps) {
   const c = TONES[tone]
   const { totals, facts, partialLabel, playedNine } = model
   const sub = partialLabel
@@ -46,8 +46,8 @@ export function ShareCardScorecard({ model, tone }: ShareCardProps) {
       <TeeLine model={model} c={c} />
       <View style={{ height: 22 }} />
       {playedNine === 'back' && <Unplayed c={c} text="Front nine not played." />}
-      {model.nines.map((n) => (
-        <Nine key={n.label} nine={n} c={c} />
+      {model.nines.map((n, i) => (
+        <Nine key={n.label} nine={n} c={c} play={play} delay={i * n.holes.length * 40} />
       ))}
       {playedNine === 'front' && <Unplayed c={c} text="Back nine not played." />}
       <View style={{ marginTop: 'auto', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 }}>
@@ -89,7 +89,7 @@ function Unplayed({ c, text }: { c: Ink; text: string }) {
   )
 }
 
-function Nine({ nine, c }: { nine: ShareCardNine; c: Ink }) {
+function Nine({ nine, c, play, delay }: { nine: ShareCardNine; c: Ink; play?: number; delay: number }) {
   const cell = { width: COL_W, textAlign: 'center' as const }
   return (
     <View style={{ marginBottom: 26 }}>
@@ -120,6 +120,8 @@ function Nine({ nine, c }: { nine: ShareCardNine; c: Ink }) {
           top={2}
           s={0.64}
           color={c.pencil}
+          play={play}
+          delay={delay}
         />
       </View>
     </View>

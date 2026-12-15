@@ -349,6 +349,9 @@ export function StepperRow({
 }
 
 // Adding is only offered off the last shot, as on mobile (#593).
+// Both Add shot faces share one width, so the Edit key beside them holds still.
+const ADD_W = 124
+
 export function FooterKeys({
   n,
   isLast,
@@ -377,10 +380,23 @@ export function FooterKeys({
       >
         Remove
       </button>
-      {isLast && (
-        <button type="button" className="key" onClick={onAdd} disabled={busy} style={{ ...label, padding: '0 12px 0 8px', gap: 6 }}>
+      {/* Adding is only off the last shot (#593); elsewhere the key keeps its
+          slot, disabled, so Edit never moves under the pointer (#1711). */}
+      {isLast ? (
+        <button type="button" className="key" onClick={onAdd} disabled={busy} style={{ ...label, padding: '0 12px 0 8px', gap: 6, minWidth: ADD_W }}>
           {Glyph.plus()}
           Add shot
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="key"
+          disabled
+          aria-label="Add shot, from the last shot"
+          style={{ ...label, padding: '0 10px', gap: 0, flexDirection: 'column', lineHeight: 1.15, minWidth: ADD_W }}
+        >
+          Add shot
+          <span style={{ fontSize: 11 }}>from the last shot</span>
         </button>
       )}
       <button

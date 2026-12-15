@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { ActivityIndicator, Alert, DeviceEventEmitter, Pressable, StatusBar, Text, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -14,6 +15,7 @@ import {
   type ResolvedHole,
   formatPlayedDate,
   bestRound,
+  withoutShot,
 } from '@oga/core'
 import {
   deleteRound,
@@ -51,6 +53,7 @@ import { FONT_CAP, P } from '../../../../components/paper/tokens'
 import { useAuth } from '../../../../hooks/useAuth'
 import { useUnits } from '../../../../hooks/useUnits'
 import { TYPE } from '../../../../lib/typography'
+import { haptic } from '../../../../lib/haptics'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -146,6 +149,8 @@ function RoundScreen() {
   // the map places ball + aim geometry. `mapHole` is the hole the map is
   // focused on; its prev/next nav drives it.
   const [view, setView] = useState<'scorecard' | 'map'>('scorecard')
+  // The first body doesn't slide in; only a tab switch does (PST-20).
+  const [tabMoved, setTabMoved] = useState(false)
   const [mapHole, setMapHole] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -678,9 +683,16 @@ function RoundScreen() {
             <Icon.back size={24} />
           </Pressable>
           <View style={{ flex: 1, minWidth: 0, paddingLeft: 4, paddingRight: 8 }}>
-            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.serif, { fontSize: 20, lineHeight: 25, color: P.ink }]}>
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              numberOfLines={1}
+              style={[TYPE.serif, view === 'map' ? { fontSize: 18, lineHeight: 23 } : { fontSize: 20, lineHeight: 25 }, { color: P.ink }]}
+            >
               {courseName}
             </Text>
+            {/* PST-08: the Map tab keeps one line; the Scorecard tab and the hole
+                block carry the date and score there. */}
+            <CollapseLines open={view === 'scorecard'}>
             {/* Date on its own line: at 360 dp the text column beside Share and ?
                 is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran. */}
             <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
@@ -699,6 +711,7 @@ function RoundScreen() {
                 )}
               </Text>
             )}
+            </CollapseLines>
           </View>
           {shareModel && (
             <Key
@@ -721,12 +734,18 @@ function RoundScreen() {
               { value: 'map', label: 'Map' },
             ]}
             value={view}
-            onChange={(v) => v && setView(v)}
+            onChange={(v) => {
+              if (!v || v === view) return
+              haptic('toggleOn')
+              setTabMoved(true)
+              setView(v)
+            }}
           />
         </CoachTarget>
       </View>
 
       {view === 'scorecard' && (
+        <TabBody key="scorecard" dir={-1} animate={tabMoved}>
         <RoundScorecardTab
           round={round}
           holes={sortedHoles}
@@ -786,9 +805,11 @@ function RoundScreen() {
             </KeyText>
           </Key>
         </RoundScorecardTab>
+        </TabBody>
       )}
 
       {view === 'map' && round && user && (
+        <TabBody key="map" dir={1} animate={tabMoved}>
         <PastRoundMap
           roundId={round.id}
           userId={user.id}
@@ -818,13 +839,13 @@ function RoundScreen() {
               return n
             })
           }
-          onShotRemoved={(shotId) =>
-            setShots((prev) => prev.filter((x) => x.id !== shotId))
-          }
+          // As delete_shot leaves them: the later shots renumbered.
+          onShotRemoved={(shotId) => setShots((prev) => withoutShot(prev, shotId))}
           onHoleScoreChanged={(hs) =>
             setHoleScores((prev) => prev.map((x) => (x.id === hs.id ? hs : x)))
           }
         />
+        </TabBody>
       )}
       <PastHoleShotsSheet
         visible={shotsForHole != null}
@@ -872,6 +893,54 @@ function RoundScreen() {
       <CoachOverlay steps={coach.steps} onClose={coach.close} />
     </PaperSurface>
     </CoachProvider>
+  )
+}
+
+// A tab's body after a switch (PST-20): 16 dp in from the rocker side
+// (Scorecard left, Map right) with a 180 ms fade. Reduce Motion: 120 ms fade.
+function TabBody({ dir, animate, children }: { dir: 1 | -1; animate: boolean; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const o = useSharedValue(animate ? 0 : 1)
+  const x = useSharedValue(animate && !reduce ? dir * 16 : 0)
+  useEffect(() => {
+    if (!animate) return
+    o.value = withTiming(1, { duration: reduce ? 120 : 180 })
+    x.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.cubic) })
+    // Mount only: a later prop change must not replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: x.value }] }))
+  return (
+    <Animated.View collapsable={false} style={[{ flex: 1 }, style]}>
+      {children}
+    </Animated.View>
+  )
+}
+
+// Lines that fold away (height 220 ms, out-quad) instead of jumping, so the
+// map below slides up. Reduce Motion: instant. Once measured, the lines sit
+// absolutely inside the clip, so the folded (0 dp) box can't squeeze them and
+// report a 0 height that would keep them folded on the way back.
+function CollapseLines({ open, children }: { open: boolean; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const [h, setH] = useState(0)
+  const p = useSharedValue(open ? 1 : 0)
+  useEffect(() => {
+    p.value = reduce ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
+  }, [open, reduce, p])
+  const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value, opacity: p.value } : { opacity: p.value }))
+  return (
+    <Animated.View style={[{ overflow: 'hidden' }, style]} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!open}>
+      <View
+        style={h > 0 ? { position: 'absolute', top: 0, left: 0, right: 0 } : undefined}
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height
+          if (next > 0) setH(next)
+        }}
+      >
+        {children}
+      </View>
+    </Animated.View>
   )
 }
 

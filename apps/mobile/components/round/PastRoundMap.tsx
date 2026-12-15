@@ -17,6 +17,8 @@ import {
   shotLegReadout,
   summarizeShotStep,
   holeTeeBox,
+  holeScoreAfterDelete,
+  withoutShot,
   PUTTING_RADIUS_YARDS,
   type DistanceUnit,
   FEET_PER_YARD,
@@ -28,7 +30,9 @@ import { MARGIN, P } from '../paper/tokens'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { HoleMap, type LatLng } from './HoleMap'
 import type { HoleMapPhase, PastCrumbs, PlateSide } from './HoleMap.types'
-import { ModeRocker, PastControls } from './past/PastFooter'
+import { MapCurtain, ModeRocker, PastControls, UndoSlip } from './past/PastFooter'
+import { usePendingRemoval } from './past/usePendingRemoval'
+import { haptic } from '../../lib/haptics'
 import { CoachTarget } from '../help/CoachMarks'
 import { PastHoleBlock, type HoleResult } from './past/PastHoleBlock'
 import { ShotCallout, type Projector } from './past/ShotCallout'
@@ -124,7 +128,7 @@ export function PastRoundMap({
   holeScores,
   holeTees,
   resolvedCourseTeeId,
-  shots,
+  shots: shotsProp,
   unit,
   courseCenter,
   holeNumber,
@@ -136,17 +140,42 @@ export function PastRoundMap({
   handicap = DEFAULT_HANDICAP,
 }: PastRoundMapProps) {
 
+  // Remove waits 5 s for Undo before delete_shot runs (PST-02). Until then the
+  // map reads `shots` and the hole score as the RPC will leave them.
+  const seededForRef = useRef<string | null>(null)
+  const removal = usePendingRemoval<{ placed: PlacedShot[]; activeIdx: number }>(async (shotId, holeScoreId) => {
+    const { error } = await supabase.rpc('delete_shot', { p_shot_id: shotId })
+    if (error) {
+      Alert.alert('Remove failed', error.message)
+      seededForRef.current = null // the shot is back: reseed the map from `shots`
+      return false
+    }
+    onShotRemoved(shotId)
+    // The RPC re-tallied hole_scores server-side; read the row back.
+    const { data } = await supabase.from('hole_scores').select('*').eq('id', holeScoreId).single()
+    if (data) onHoleScoreChanged(data as HoleScoreRow)
+    return true
+  })
+  const shots = useMemo(
+    () => removal.hidden.reduce((acc, id) => withoutShot(acc, id), shotsProp),
+    [shotsProp, removal.hidden],
+  )
+
   const currentHole = useMemo(
     () => holes.find((h) => h.number === holeNumber) ?? null,
     [holes, holeNumber],
   )
-  const currentHoleScore = useMemo(
-    () =>
-      currentHole
-        ? holeScores.find((hs) => hs.hole_id === currentHole.id) ?? null
-        : null,
-    [holeScores, currentHole],
-  )
+  const currentHoleScore = useMemo(() => {
+    const hs = currentHole ? holeScores.find((h) => h.hole_id === currentHole.id) ?? null : null
+    if (!hs) return null
+    let rows = shotsProp.filter((s) => s.hole_score_id === hs.id)
+    return removal.hidden.reduce((acc, id) => {
+      const row = rows.find((r) => r.id === id)
+      if (!row) return acc
+      rows = rows.filter((r) => r.id !== id)
+      return holeScoreAfterDelete(acc, row, rows.length)
+    }, hs)
+  }, [holeScores, currentHole, shotsProp, removal.hidden])
 
   // Tee-resolved par/yards/stroke_index/tee-location — hole_tees override
   // for the round's resolved tee (if any) over the base holes row, with
@@ -223,7 +252,6 @@ export function PastRoundMap({
   // shots-prop change, which would clobber an in-progress placement). The
   // ref tracks which hole_score we've seeded so a parent shots update from
   // our own persist doesn't reset the user's work.
-  const seededForRef = useRef<string | null>(null)
   useEffect(() => {
     const key = currentHoleScore?.id ?? `none-${holeNumber}`
     const hsId = currentHoleScore?.id
@@ -355,6 +383,8 @@ export function PastRoundMap({
     if (!currentHoleScore) return false
     const shot = placed[idx]
     if (!shot) return false
+    // A removal still on its Undo slip is deleted (and the hole renumbered) first.
+    await removal.flush()
     const start = next.start !== undefined ? next.start : shot.start
     const aim = next.aim !== undefined ? next.aim : shot.aim
     if (!start) return false
@@ -535,6 +565,7 @@ export function PastRoundMap({
   }
 
   function handleSetAim(loc: LatLng) {
+    void removal.flush()
     setPlaced((prev) =>
       prev.map((s, i) => (i === activeIdx ? { ...s, aim: loc } : s)),
     )
@@ -566,6 +597,7 @@ export function PastRoundMap({
   function handleAddShot() {
     if (!active?.start) return // don't stack two empty drafts
     if (aimTimerRef.current) clearTimeout(aimTimerRef.current)
+    void removal.flush()
     setPlaced((prev) => [
       ...prev,
       { id: null, shotNumber: prev.length + 1, start: null, aim: null },
@@ -577,6 +609,7 @@ export function PastRoundMap({
   function stepTo(pos: number) {
     const target = placedReal[pos]
     if (!target) return
+    haptic('tick')
     setActiveIdx(target.i)
   }
 
@@ -584,6 +617,7 @@ export function PastRoundMap({
   // trailing empty draft (the empty-hole seed) if one exists; otherwise
   // append a fresh draft and select it for placement.
   function handleStartAddShot() {
+    void removal.flush()
     const last = placed[placed.length - 1]
     if (last && last.start == null) {
       setActiveIdx(placed.length - 1)
@@ -610,32 +644,21 @@ export function PastRoundMap({
     setAdding(false)
   }
 
-  async function handleRemoveShot() {
+  // One tap, then a 5 s Undo (PST-02): the delete_shot RPC (delete, renumber,
+  // re-tally in one transaction) runs when the slip goes, never before.
+  function handleRemoveShot() {
     if (!active) return
     if (aimTimerRef.current) clearTimeout(aimTimerRef.current)
-    if (active.id) {
-      // delete_shot is atomic on the server: deletes the row, renumbers the
-      // surviving shots' shot_number, and re-tallies hole_scores (score/putts/
-      // penalties/fairway_hit/gir) in one transaction — a client syncScore
-      // after this would fight that re-tally, so it's deliberately not called
-      // below.
-      const { error } = await supabase.rpc('delete_shot', { p_shot_id: active.id })
-      if (error) {
-        Alert.alert('Remove failed', error.message)
-        return
-      }
-      onShotRemoved(active.id)
-      // The RPC re-tallied hole_scores server-side; READ the updated row (do NOT
-      // overwrite it) and propagate so the parent's shown hole score/round total
-      // reflect the delete instead of going stale until a refetch/remount.
-      if (currentHoleScore) {
-        const { data: updatedHs } = await supabase
-          .from('hole_scores')
-          .select('*')
-          .eq('id', currentHoleScore.id)
-          .single()
-        if (updatedHs) onHoleScoreChanged(updatedHs as HoleScoreRow)
-      }
+    if (active.id && currentHoleScore) {
+      haptic('penalty')
+      removal.start({
+        shotId: active.id,
+        holeScoreId: currentHoleScore.id,
+        label: `Shot ${active.shotNumber} removed.`,
+        restore: { placed, activeIdx },
+      })
+    } else {
+      haptic('press') // an unsaved draft: nothing to undo
     }
     const nextPlaced = placed.filter((_, i) => i !== activeIdx)
     const ensured =
@@ -648,9 +671,20 @@ export function PastRoundMap({
     setAdding(false)
   }
 
+  function handleUndoRemove() {
+    const back = removal.undo()
+    if (!back) return
+    haptic('confirm')
+    setPlaced(back.placed)
+    setActiveIdx(back.activeIdx)
+    setMode('PLACE_BALL')
+    setAdding(false)
+  }
+
   function goToHole(next: number) {
     if (next < 1 || next > holes.length) return
     if (aimTimerRef.current) clearTimeout(aimTimerRef.current)
+    void removal.flush()
     onHoleChange(next)
   }
 
@@ -747,17 +781,15 @@ export function PastRoundMap({
         savedPuttFt: activeShotRow ? savedPuttFt(activeShotRow) : null,
       })
     : null
-  const callout =
-    leg
-      ? {
-          ...splitDisplay(
-            leg.puttFt != null
-              ? formatPuttDistance(leg.puttFt, unit)
-              : formatDistance(leg.yards, unit, 1),
-          ),
-          sub: club ? `${club} · ${legTo}` : legTo,
-        }
-      : null
+  const legText = leg ? (leg.puttFt != null ? formatPuttDistance(leg.puttFt, unit) : formatDistance(leg.yards, unit, 1)) : ''
+  // The holing stroke (every stroke of the scored hole placed) shows the result,
+  // not the hero's distance again (PST-11).
+  const holed = completed && isLastSelected && legTo === 'to the pin' && result.scored && result.score === tally
+  const callout = !leg
+    ? null
+    : holed
+      ? { value: 'Holed', unit: '', sub: club ? `${club} · ${legText}` : legText }
+      : { ...splitDisplay(legText), sub: club ? `${club} · ${legTo}` : legTo }
   const calloutMarkers = useMemo(
     () =>
       [...pastCrumbs.crumbs.map((c) => c.at), effectivePin, active?.aim ?? null].filter(
@@ -771,6 +803,7 @@ export function PastRoundMap({
   const onCameraChanged = useCallback(() => cameraListenerRef.current?.(), [])
 
   const n = active?.shotNumber ?? 1
+  const [mapLoaded, setMapLoaded] = useState(false)
 
   // The green view (#1504 follow-up, owner pick A): the live round's key, view
   // and map layers. On a course with green maps it replaces the rocker's Pin.
@@ -867,7 +900,9 @@ export function PastRoundMap({
           arcWidthYards={0}
           circleRadiusYards={0}
           greenLayers={green.mapLayers}
+          onMapLoaded={() => setMapLoaded(true)}
         />
+        <MapCurtain lifted={mapLoaded} />
         {callout && active?.start && mode !== 'PIN' && (
           <ShotCallout
             projectRef={projectRef}
@@ -894,6 +929,7 @@ export function PastRoundMap({
           </View>
         )}
         {green.hasGreens && <View style={{ position: 'absolute', left: MARGIN, bottom: keyBottom }}><CoachTarget id="past.green">{green.key}</CoachTarget></View>}
+        <UndoSlip label={removal.slip?.label ?? null} bottom={ROCKER_BOTTOM} onUndo={handleUndoRemove} />
       </View>
 
       <PastControls
@@ -917,7 +953,10 @@ export function PastRoundMap({
         onStartAdd={handleStartAddShot}
         onCancelAdd={handleCancelAdd}
         onStep={stepTo}
-        onEdit={() => active?.id && onEditShot(active.id)}
+        onEdit={() => {
+          const id = active?.id
+          if (id) void removal.flush().then(() => onEditShot(id))
+        }}
       />
 
       {/* "On the green?" — mirrors the live round prompt. Yes → it's a putt
