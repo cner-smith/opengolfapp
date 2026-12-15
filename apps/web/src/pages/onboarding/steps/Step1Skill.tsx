@@ -32,7 +32,7 @@ const OPTIONS: Option[] = [
   {
     value: 'professional',
     label: 'Professional',
-    blurb: 'You play for a living or at tour level.',
+    blurb: 'You play or teach golf for a living. Plus 5 or better.',
   },
 ]
 
