@@ -24,6 +24,8 @@ interface LiveRoundHeaderProps {
   /** A pin is set but there's no ball to measure from yet. */
   noBall?: boolean
   expected: number | null
+  /** The handicap index `expected` is for; null = none set (DEFAULT_HANDICAP). */
+  handicap: number | null
   onLeave: () => void
   onPrev: () => void
   onNext: () => void
@@ -95,6 +97,7 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
         rollKey={p.heroRollKey}
         emptyLabel={p.noBall ? 'mark your\nball' : undefined}
         expected={p.expected}
+        handicap={p.handicap}
         trailing={
           <CoachTarget id="live.card">
             <Key

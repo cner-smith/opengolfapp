@@ -23,6 +23,8 @@ interface PastHoleBlockProps {
   /** Hero label with no distance (default: no pin). */
   emptyLabel?: string
   expected: number | null
+  /** The handicap index `expected` is for; null = none set (DEFAULT_HANDICAP). */
+  handicap: number | null
   onPrev: () => void
   onNext: () => void
 }
@@ -59,7 +61,7 @@ export function PastHoleBlock(p: PastHoleBlockProps) {
           <Icon.next size={20} />
         </NavButton>
       </View>
-      <HeroRow distance={p.distance} emptyLabel={p.emptyLabel} expected={p.expected} trailing={<ResultCorner result={p.result} holeNumber={p.holeNumber} />} />
+      <HeroRow distance={p.distance} emptyLabel={p.emptyLabel} expected={p.expected} handicap={p.handicap} trailing={<ResultCorner result={p.result} holeNumber={p.holeNumber} />} />
     </PaperSurface>
   )
 }

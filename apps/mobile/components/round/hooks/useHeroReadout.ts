@@ -47,9 +47,9 @@ export function useHeroReadout({
   // Handicap for the live expected-strokes / SG readouts. Read once from the
   // canonical profiles.handicap_index (player-entered, refined by the web
   // round-complete recompute); falls back to DEFAULT_HANDICAP until it loads
-  // or if unset. NOTE: mobile does not yet recompute the index after rounds —
+  // or if unset (null here, so the hero caption says so). NOTE: mobile does not yet recompute the index after rounds —
   // it consumes whatever web/onboarding last wrote.
-  const [handicap, setHandicap] = useState(DEFAULT_HANDICAP)
+  const [handicap, setHandicap] = useState<number | null>(null)
   useEffect(() => {
     if (!userId) return
     let active = true
@@ -70,7 +70,7 @@ export function useHeroReadout({
   // A putt reads its saved length first (played-hole mode); a putt being played has none yet.
   const savedPuttFt = editMode ? selected?.putt_distance_ft ?? null : null
   const hero = useMemo(
-    () => ballReadout({ toPinYards: ballToPinYards, putt: putting, savedPuttFt, teeShot, handicap }),
+    () => ballReadout({ toPinYards: ballToPinYards, putt: putting, savedPuttFt, teeShot, handicap: handicap ?? DEFAULT_HANDICAP }),
     [ballToPinYards, putting, savedPuttFt, teeShot, handicap],
   )
   const heroDistance = useMemo(() => {
@@ -82,5 +82,5 @@ export function useHeroReadout({
     const [value = '', u = ''] = text.split(' ')
     return { value, unit: u }
   }, [hero, unit, toDisplay])
-  return { ballToPinYards, puttDistanceFt, hero, heroDistance }
+  return { ballToPinYards, puttDistanceFt, hero, heroDistance, handicap }
 }

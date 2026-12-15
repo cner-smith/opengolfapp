@@ -175,7 +175,8 @@ function RoundScreen() {
   // "Today's focus" nudge data — fetched lazily, only when the round has a leak.
   const [nudgeFacilities, setNudgeFacilities] = useState<string[]>([])
   const [nudgeDrills, setNudgeDrills] = useState<DrillRow[]>([])
-  // Captions the SG total ("vs a 14 handicap"); read off the same profile fetch.
+  // Captions the SG total ("vs a 14 handicap") and the map hero's expected
+  // strokes; read off the same profile fetch.
   const [handicap, setHandicap] = useState<number | null>(null)
   // One paper confirm at a time — iOS presents one modal per presenter (#293).
   const [dialog, setDialog] = useState<'leave' | 'delete' | 'share' | null>(null)
@@ -822,6 +823,7 @@ function RoundScreen() {
           unit={unit}
           courseCenter={courseCenter}
           holeNumber={mapHole}
+          handicap={handicap}
           onHoleChange={setMapHole}
           onEditShot={(shotId) => {
             const hole = sortedHoles.find((h) => h.number === mapHole)

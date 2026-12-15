@@ -13,7 +13,6 @@ import { ShareCardChooser } from '../../components/round/share/ShareCardChooser'
 import { HoleReviewSheet } from '../../components/round/HoleReviewSheet'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import {
-  DEFAULT_HANDICAP,
   inferHoleCount,
   roundHoleCount,
   isFinishedRound,
@@ -437,7 +436,7 @@ export function RoundDetailPage() {
           holes={holes}
           userId={user?.id}
           selectClub={selectClub}
-          handicap={profile.data?.handicap_index ?? DEFAULT_HANDICAP}
+          handicap={profile.data?.handicap_index ?? null}
           activeHoleNumber={activeHoleNumber}
           onSwitchHole={switchHole}
           activeHoleGeo={activeHoleGeo}

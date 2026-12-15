@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { expectedStrokesCaption } from '@oga/core'
 import { Text, View } from 'react-native'
 import Svg, { Text as SvgText } from 'react-native-svg'
 import { FONT, TYPE } from '../../lib/typography'
@@ -82,6 +83,7 @@ function HeroNumber({ value, unit }: { value: string; unit: string }) {
 export function HeroRow({
   distance,
   expected,
+  handicap,
   trailing,
   emptyLabel = 'no pin\nset yet',
   rollKey = 0,
@@ -89,6 +91,8 @@ export function HeroRow({
   /** Already converted + formatted, e.g. { value: '156.4', unit: 'yd' }; null = no distance. */
   distance: { value: string; unit: string } | null
   expected: number | null
+  /** The handicap index `expected` was computed for; null = none set (DEFAULT_HANDICAP). */
+  handicap: number | null
   trailing?: ReactNode
   /** Beside the "—" when there's no distance: why (no pin / no ball). */
   emptyLabel?: string
@@ -98,6 +102,7 @@ export function HeroRow({
   rollKey?: string | number
 }) {
   const long = (distance?.value.split('.')[0]?.length ?? 0) >= 4
+  const { caption, label } = expectedStrokesCaption(handicap, expected)
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: 58, paddingHorizontal: 12, paddingBottom: 8 }}
@@ -125,23 +130,27 @@ export function HeroRow({
         )}
         </RollSwap>
       </View>
-      <View style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, paddingBottom: 3 }}>
+      <View
+        style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, paddingBottom: 3 }}
+        accessible={label != null}
+        accessibilityLabel={label ?? undefined}
+      >
         <RollSwap swapKey={rollKey} dy={10} outMs={220} inMs={220}>
           <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 22, lineHeight: 24, color: expected == null ? P.ink35 : P.ink }]}>
             {expected == null ? '—' : expected.toFixed(1)}
           </Text>
         </RollSwap>
         {/* A 4-digit hero (ball far off the hole) squeezes this column: shrink the
-            caption onto one line. The fixed lineHeight blocks Android's shrink, so
-            it's dropped only then — 3 digits keep the tuned baseline. */}
+            caption to keep its two lines. The fixed lineHeight blocks Android's
+            shrink, so it's dropped only then — 3 digits keep the tuned baseline. */}
         <Text
           allowFontScaling={false}
-          numberOfLines={long ? 1 : undefined}
+          numberOfLines={long ? 2 : undefined}
           adjustsFontSizeToFit={long}
           minimumFontScale={0.75}
           style={[TYPE.body, { fontSize: 12, color: P.ink }, !long && { lineHeight: 15 }]}
         >
-          strokes to hole out
+          {caption}
         </Text>
       </View>
       {trailing}

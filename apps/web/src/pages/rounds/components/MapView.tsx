@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  DEFAULT_HANDICAP,
   ballReadout,
   placedStartIsPutt,
   shotLegReadout,
@@ -66,8 +67,9 @@ interface MapViewProps {
   userId: string | undefined
   /** Picks the dispersion-dots overlay's club (the page's useClubDispersion). */
   selectClub: UseClubDispersionResult['selectClub']
-  /** Player handicap index — calibrates the live expected-strokes / SG HUD. */
-  handicap: number
+  /** Player handicap index — calibrates the live expected-strokes / SG HUD;
+   *  null = none set, so DEFAULT_HANDICAP. */
+  handicap: number | null
   activeHoleNumber: number
   onSwitchHole: (n: number) => void
   activeHoleGeo: HoleGeo | null
@@ -331,7 +333,7 @@ export function MapView({
       par,
       selected ? selected.shotNumber === 1 : placedPoints.length === 1 && existingShots.length === 0,
     ),
-    handicap,
+    handicap: handicap ?? DEFAULT_HANDICAP,
   })
   const heroDistance =
     hero?.puttFt != null
@@ -521,6 +523,7 @@ export function MapView({
             result={result}
             distance={heroDistance}
             expected={expected}
+            handicap={handicap}
             onPrev={() => onSwitchHole(activeHoleNumber - 1)}
             onNext={() => onSwitchHole(activeHoleNumber + 1)}
             rollKey={selected?.id ?? 'hole'}
