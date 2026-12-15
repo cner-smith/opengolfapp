@@ -14,7 +14,7 @@ import Animated, {
 // The old content leaves by (-dx, -dy) and fades in `outMs`; the new arrives
 // from (dx, dy) in `inMs`. The incoming side is the live children, so a value
 // that lands a render after the key still rolls in. Reduce motion: a 120 ms
-// crossfade. Never blocks touches: the leaving copy is pointerEvents none.
+// crossfade (a picture with fadeIn false: at once). Never blocks touches: the leaving copy is pointerEvents none.
 //
 // The turn is laid out in the render that sees the new key, so the leaving
 // copy, the hidden new content and the held height all reach the screen in
