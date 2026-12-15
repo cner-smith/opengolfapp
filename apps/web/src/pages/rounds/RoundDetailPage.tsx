@@ -236,8 +236,12 @@ export function RoundDetailPage() {
   }
   // Plain words and a retry, never the raw fetch error (#1837, mobile parity).
   // getRound uses .single(), so a missing round is PGRST116, not a load failure.
-  if (round.error && (round.error as { code?: string }).code !== 'PGRST116') {
-    console.error('[RoundDetailPage/load]', round.error)
+  // Offline, React Query pauses the fetch instead of failing it: no data and no
+  // error, so a paused first load reads as the same load failure. It resumes by
+  // itself when the browser comes back online.
+  const roundPaused = round.isPending && round.fetchStatus === 'paused'
+  if (roundPaused || (round.error && (round.error as { code?: string }).code !== 'PGRST116')) {
+    if (round.error) console.error('[RoundDetailPage/load]', round.error)
     return (
       <div role="alert" style={{ fontSize: 13 }}>
         <p className="font-serif text-caddie-ink" style={{ fontSize: 24, margin: '0 0 6px' }}>
