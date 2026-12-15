@@ -14,6 +14,7 @@ import {
 import { getShotsForUser } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
 import { logReadError } from '../../../lib/offlineCache'
+import { useAuth } from '../../../hooks/useAuth'
 
 // One club's shot pattern from the player's own history. Every club with a
 // shot appears; `dispersion` is null below MIN_SAMPLES_FOR_STATS (the wheel's
@@ -99,10 +100,20 @@ export function useClubDispersion(
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  // Signed in from the stored session: the query would first wait out
+  // auth-js's failed token refresh, queued behind every other request's
+  // (Patterns sat on Loading… 100 s+), so read it as failed now. Signal back
+  // clears `offline` and this runs again.
+  const { offline } = useAuth()
 
   useEffect(() => {
     if (!userId) {
       setRows([])
+      return
+    }
+    if (offline) {
+      setError(true)
+      setLoading(false)
       return
     }
     let active = true
@@ -117,7 +128,7 @@ export function useClubDispersion(
     return () => {
       active = false
     }
-  }, [userId, attempt])
+  }, [userId, offline, attempt])
 
   const byClub = useMemo(() => {
     const grouped = new Map<Club, Shot[]>()
