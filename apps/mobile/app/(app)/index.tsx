@@ -394,6 +394,11 @@ export default function Home() {
           )}
         </Entrance>
 
+        {/* Everything under the slot waits for it: the Resume banner is taller
+            than Start (and its height follows the course name), so whatever
+            drew below the held slot would drop when Resume lands (#1802). */}
+        {!slotHeld && (
+        <>
         {wholeRounds.length > 0 && (
           <Entrance index={3}>
             <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
@@ -490,6 +495,8 @@ export default function Home() {
         >
           <LearnPreview />
         </View>
+        </>
+        )}
       </ScrollView>
       <ConfirmDialog
         visible={!!pendingDelete}
