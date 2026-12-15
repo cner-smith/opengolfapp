@@ -374,10 +374,10 @@ function Of({ n }: { n: number }) {
 }
 
 function RoundNudge({ focus }: { focus: RoundFocus }) {
-  const { data: profile } = useProfile()
+  const { data: profile, isLoading: profileLoading } = useProfile()
   // Wait for the profile before fetching drills — otherwise the query fires
   // once with skillLevel undefined, then refetches when the profile resolves.
-  const { data: drills } = useDrills(
+  const { data: drills, isError: drillsFailed, isPaused: drillsPaused } = useDrills(
     {
       category: focus.category,
       skillLevel: profile?.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
@@ -385,12 +385,25 @@ function RoundNudge({ focus }: { focus: RoundFocus }) {
     { enabled: !!profile },
   )
   const picks = selectNudgeDrills(drills ?? [], profile?.facilities ?? [])
+  // Until the drills answer, hold the list's room unseen so what's below
+  // doesn't jump down when they land (#1816). A failure, offline, or no profile to
+  // fetch them with, drops it.
+  const pending = profile ? !drills && !drillsFailed && !drillsPaused : profileLoading
 
   return (
     <div>
       <p className="font-serif italic text-caddie-ink" style={{ fontSize: 22, lineHeight: 1.3, fontWeight: 500 }}>
         {roundFocusHeadline(focus)}
       </p>
+      {pending && (
+        <div aria-hidden style={{ visibility: 'hidden' }}>
+          <p style={{ fontSize: 14, marginTop: 8, marginBottom: 12 }}>Two drills for your next range session:</p>
+          <div className="flex flex-col" style={{ gap: 12 }}>
+            <span className="key" style={{ fontSize: 15 }}>Drill</span>
+            <span className="key" style={{ fontSize: 15 }}>Drill</span>
+          </div>
+        </div>
+      )}
       {picks.length > 0 && (
         <>
           <p className="text-caddie-ink" style={{ fontSize: 14, marginTop: 8, marginBottom: 12 }}>

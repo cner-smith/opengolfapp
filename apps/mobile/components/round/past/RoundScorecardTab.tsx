@@ -91,7 +91,8 @@ export function RoundScorecardTab({
   /** Set when this is the best whole round of the player's last `bestOf`. */
   bestOf?: number
   focus: RoundFocus | null
-  drills: DrillRow[]
+  /** null while the drills load. */
+  drills: DrillRow[] | null
   /** Resolves true once the hole score is saved. */
   onCommit: (holeId: string, patch: { score?: number; putts?: number | null }) => Promise<boolean>
   onOpenShots: (hole: HoleRow) => void
@@ -362,12 +363,28 @@ export function UpdateSGKey({
 // Post-round nudge — mirrors the web RoundSummary's RoundNudge. Drill keys
 // open the practice library on the focus's category (#1718), as the web's
 // /practice/drills?category= does.
-function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] }) {
+// picks null = the drills haven't answered: the list's room is held, unseen,
+// so "Your card" doesn't jump down when they land (#1816).
+function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] | null }) {
   const router = useRouter()
   return (
     <View style={{ marginTop: 28 }}>
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 28, color: P.ink }]}>{roundFocusHeadline(focus)}</Text>
-      {picks.length > 0 && (
+      {picks == null && (
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ opacity: 0 }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, marginTop: 6, marginBottom: 10 }]}>
+            Two drills for your next range session:
+          </Text>
+          <View style={{ gap: 10 }}>
+            {[0, 1].map((i) => (
+              <Key key={i} accessibilityLabel="" faceStyle={NUDGE_KEY_FACE}>
+                <NudgeDrillLabel name="Drill" minutes={10} />
+              </Key>
+            ))}
+          </View>
+        </View>
+      )}
+      {picks != null && picks.length > 0 && (
         <>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, color: P.ink, marginTop: 6, marginBottom: 10 }]}>
             {picks.length === 1 ? 'One drill' : `${picks.length === 2 ? 'Two' : picks.length} drills`} for your next
@@ -379,20 +396,36 @@ function RoundNudge({ focus, picks }: { focus: RoundFocus; picks: DrillRow[] }) 
                 key={drill.id}
                 accessibilityLabel={`${drill.name}${drill.duration_min ? `, ${drill.duration_min} minutes` : ''}`}
                 onPress={() => router.push({ pathname: '/(app)/drills', params: { category: focus.category } } as never)}
-                faceStyle={{ minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', gap: 8 }}
+                faceStyle={NUDGE_KEY_FACE}
               >
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, fontSize: 15, color: P.ink }]}>
-                  {drill.name}
-                  {drill.duration_min ? (
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { fontSize: 13 }]}>{`  ·  ${drill.duration_min} min`}</Text>
-                  ) : null}
-                </Text>
+                <NudgeDrillLabel name={drill.name} minutes={drill.duration_min} />
                 <Icon.next size={16} />
               </Key>
             ))}
           </View>
         </>
       )}
+    </View>
+  )
+}
+
+const NUDGE_KEY_FACE = { minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', gap: 8 } as const
+
+// One line at every font scale: a long name ellipsizes and the minutes never
+// wrap, so a row is the same height whatever drill lands and the held room
+// above (same label, same styles) matches it (#1816). The key's
+// accessibilityLabel still reads the full name.
+function NudgeDrillLabel({ name, minutes }: { name: string; minutes: number | null }) {
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline' }}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flexShrink: 1, fontSize: 15, color: P.ink }]}>
+        {name}
+      </Text>
+      {minutes ? (
+        <Text numberOfLines={1} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { flexShrink: 0, fontSize: 13, color: P.ink }]}>
+          {`  ·  ${minutes} min`}
+        </Text>
+      ) : null}
     </View>
   )
 }
