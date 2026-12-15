@@ -334,16 +334,13 @@ export function MapView({
     ),
     handicap,
   })
-  // PST-09: a past round's hero ticks old → new; a step between feet and yards
-  // shows the new value at once (snapKey). Live rolls (LIV-08).
+  // PST-09: past hero ticks old → new; a feet/yards switch shows at once. Live rolls (LIV-08).
   const heroInFeet = hero?.puttFt != null
   const heroValue = heroInFeet ? hero.puttFt : hero?.yards ?? null
   const ticked = useCountUp(heroValue, { duration: 260, snapKey: heroInFeet ? 'ft' : 'yd' })
-  const heroShown = isLiveEntry ? heroValue : ticked
+  const heroNum = isLiveEntry ? heroValue : ticked
   const heroDistance =
-    heroShown == null
-      ? null
-      : splitDisplay(heroInFeet ? toDisplayFt(heroShown) : toDisplay(heroShown, 1))
+    heroNum == null ? null : splitDisplay(heroInFeet ? toDisplayFt(heroNum) : toDisplay(heroNum, 1))
   const expected = hero?.expected ?? null
   const score = holeScore?.score ?? 0
   const result: HoleResult =
