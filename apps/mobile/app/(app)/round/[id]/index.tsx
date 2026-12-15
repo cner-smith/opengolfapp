@@ -17,6 +17,8 @@ import {
   bestRound,
   withoutShot,
   practiceSkillLevel,
+  belowShotsMessage,
+  BELOW_SHOTS_ERROR_CODE,
 } from '@oga/core'
 import {
   deleteRound,
@@ -28,7 +30,7 @@ import {
   upsertHoleScore,
 } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
-import { supabase } from '../../../../lib/supabase'
+import { supabase, userMessage } from '../../../../lib/supabase'
 import { isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
 import { fetchResumeHole } from '../../../../hooks/useActiveRound'
 import { askForStoreReviewOnce, completeRound } from '../../../../lib/completeRound'
@@ -616,7 +618,8 @@ function RoundScreen() {
       ...(patch.putts !== undefined ? { putts: patch.putts } : {}),
     })
     if (hsErr || !data) {
-      Alert.alert('Save failed', hsErr?.message ?? 'Could not save score')
+      if (hsErr?.code === BELOW_SHOTS_ERROR_CODE) Alert.alert('Score not saved', belowShotsMessage())
+      else Alert.alert('Save failed', hsErr ? userMessage(hsErr) : 'Could not save score')
       return false
     }
     const updatedRow = data as HoleScoreRow
