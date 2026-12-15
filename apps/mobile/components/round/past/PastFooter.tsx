@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { PixelRatio, Text, View } from 'react-native'
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../../lib/typography'
 import { Icon } from '../../paper/icons'
 import { HardShadow, Key, PaperSurface, Rocker } from '../../paper/Paper'
-import { FONT_CAP, GAP, MARGIN, P, R } from '../../paper/tokens'
+import { FONT_CAP, GAP, MAP_FONT_CAP, MARGIN, P, R } from '../../paper/tokens'
 import { Em, NoPinVoice, Primary, Secondary, SmallKey, Voice } from '../../paper/Dock'
 import { CoachTarget } from '../../help/CoachMarks'
 
@@ -153,6 +153,11 @@ export function PastControls(p: {
 }) {
   const { completed, mode, hasPin, n, placedNow, startedCount, onlyDraft, adding, addingNumber, count, pos, summary, isLast, canEdit } = p
   const { onMode, onRemove, onAdd, onStartAdd, onCancelAdd, onStep, onEdit } = p
+  // Past the map cap (as the Dock drops Primary's sub line), the disabled Add
+  // shot keeps the last shot's glyph + label and drops its caption: the
+  // caption's extra lines made the row, and "Shot N of M" above it, jump as
+  // the stepper crossed the last shot (PST-12).
+  const largeText = PixelRatio.getFontScale() > MAP_FONT_CAP
   return (
     <CoachTarget id="past.footer">
     <PastFooter>
@@ -243,10 +248,11 @@ export function PastControls(p: {
             <Secondary
               even
               label="Add shot"
-              caption={isLast ? undefined : 'from the last shot'}
+              caption={isLast || largeText ? undefined : 'from the last shot'}
               a11y={isLast ? 'Add another shot' : 'Add shot, from the last shot'}
-              // No glyph while disabled: label and caption then fit the 49 dp row.
-              icon={isLast ? <Icon.plus size={18} /> : undefined}
+              // No glyph while disabled at normal sizes: label and caption then
+              // fit the 49 dp row.
+              icon={isLast ? <Icon.plus size={18} /> : largeText ? <Icon.plus size={18} color={P.ink35} /> : undefined}
               disabled={!isLast}
               onPress={onStartAdd}
             />
