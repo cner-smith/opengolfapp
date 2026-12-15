@@ -434,6 +434,7 @@ export type Database = {
           sg_around_green: number | null
           sg_off_tee: number | null
           sg_putting: number | null
+          stroke_index: number | null
         }
         Insert: {
           fairway_hit?: boolean | null
@@ -452,6 +453,7 @@ export type Database = {
           sg_around_green?: number | null
           sg_off_tee?: number | null
           sg_putting?: number | null
+          stroke_index?: number | null
         }
         Update: {
           fairway_hit?: boolean | null
@@ -470,6 +472,7 @@ export type Database = {
           sg_around_green?: number | null
           sg_off_tee?: number | null
           sg_putting?: number | null
+          stroke_index?: number | null
         }
         Relationships: [
           {
@@ -1018,6 +1021,10 @@ export type Database = {
       admin_odd_hole_course_count: { Args: never; Returns: number }
       delete_my_account: { Args: never; Returns: undefined }
       delete_shot: { Args: { p_shot_id: string }; Returns: boolean }
+      fill_course_stroke_index: {
+        Args: { p_round_id: string }
+        Returns: number
+      }
       insert_shot: {
         Args: {
           p_id: string
