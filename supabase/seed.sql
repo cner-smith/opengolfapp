@@ -998,7 +998,7 @@ begin
          case when n in (3, 7, 12, 17) then 165
               when n in (5, 14) then 540
               else 410 end,
-         n
+         null
   from generate_series(1, 18) as n;
 
   insert into public.holes (course_id, number, par, yards, stroke_index)
@@ -1009,7 +1009,7 @@ begin
          case when n in (4, 8, 11, 16) then 175
               when n in (2, 13) then 555
               else 425 end,
-         n
+         null
   from generate_series(1, 18) as n;
 
   insert into public.holes (course_id, number, par, yards, stroke_index)
@@ -1020,7 +1020,7 @@ begin
          case when n in (2, 9, 13, 17) then 155
               when n in (6, 15) then 525
               else 395 end,
-         n
+         null
   from generate_series(1, 18) as n;
 
   alter table public.courses enable trigger courses_rate_limit_before_insert;

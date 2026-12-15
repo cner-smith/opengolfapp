@@ -7,20 +7,24 @@
 --     hole_tees), never over a value. Shared data (#677): see #1821.
 --   * Placeholders: app-created and synthetic holes got stroke_index =
 --     hole number (#546), a fake value that reads as real to the net
---     double bogey cap. A course whose every hole has SI = its number is
---     cleared to null, and insert_synthetic_hole now writes null.
+--     double bogey cap. A course whose every set SI equals its hole number
+--     is cleared to null, and insert_synthetic_hole now writes null.
 
 alter table public.hole_scores
   add column stroke_index smallint check (stroke_index between 1 and 18);
 
--- Placeholder cleanup. A printed card never ranks every hole in hole order.
+-- Placeholder cleanup. A printed card never ranks its holes in hole order.
+-- A course counts when every hole that has a stroke index has its own number
+-- (bool_and skips nulls), so a course whose placeholder holes sit beside
+-- blank ones (synthetic holes added to a partly mapped course) is cleared
+-- too; otherwise it could never take a whole card.
 update public.holes h set stroke_index = null
 where h.loop_of is not null
    or h.course_id in (
      select course_id from public.holes
      where loop_of is null
      group by course_id
-     having bool_and(coalesce(stroke_index = number, false))
+     having bool_and(stroke_index = number) and count(stroke_index) > 0
    );
 
 -- insert_synthetic_hole: body as 0066, with stroke_index null in both inserts.
