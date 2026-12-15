@@ -130,7 +130,7 @@ export function PatternsBody() {
     if (club !== 'putter' && clubOptions.length && !clubOptions.includes(club)) setClub(clubOptions[0]!)
   }, [clubOptions, club])
   // Per-club shot counts with start + aim + finish, the wheel's count (#1076).
-  const { byClub, loading: countsLoading, error: countsError } = useClubDispersion(user?.id)
+  const { byClub, loading: countsLoading, error: countsError, retry: retryCounts } = useClubDispersion(user?.id)
   const aimed = (c: Club) => byClub.get(c)?.points.length ?? 0
   const anyAimed = clubOptions.some((c) => aimed(c) > 0)
   // Open on the club with the most aimed shots when the 7i has none, so a
@@ -338,9 +338,14 @@ export function PatternsBody() {
         {countsLoading ? (
           <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13, padding: 18 }]}>Loading…</Text>
         ) : countsError ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, padding: 18 }]}>
-            Couldn't load your shots — go back and try again.
-          </Text>
+          <View style={{ padding: 18, alignItems: 'flex-start', gap: 12 }}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13 }]}>
+              Couldn't load your shots. Check your connection and try again.
+            </Text>
+            <Key accessibilityLabel="Try again" onPress={retryCounts} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>
+              <KeyText size={13}>Try again</KeyText>
+            </Key>
+          </View>
         ) : !anyAimed ? (
           <PatternsEmpty />
         ) : (

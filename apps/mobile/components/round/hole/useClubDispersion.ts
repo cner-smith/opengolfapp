@@ -46,6 +46,8 @@ export interface UseClubDispersionResult {
    * enough data.
    */
   selectClub: (distanceToTargetYards: number | null, among?: ReadonlySet<Club>) => ClubDispersion | null
+  /** Fetch the history again (after a failed load). */
+  retry: () => void
 }
 
 // Minimal row shape from getShotsForUser (a subset of SHOT_COLUMNS). Only the
@@ -95,6 +97,8 @@ export function useClubDispersion(
   // preview before the history arrives.
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
   useEffect(() => {
     if (!userId) {
@@ -113,7 +117,7 @@ export function useClubDispersion(
     return () => {
       active = false
     }
-  }, [userId])
+  }, [userId, attempt])
 
   const byClub = useMemo(() => {
     const grouped = new Map<Club, Shot[]>()
@@ -162,5 +166,5 @@ export function useClubDispersion(
     [byClub],
   )
 
-  return { loading, error, byClub, selectClub }
+  return { loading, error, byClub, selectClub, retry }
 }
