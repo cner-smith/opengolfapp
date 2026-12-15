@@ -284,7 +284,7 @@ export const SHOT_CONTACTS = ['solid', 'fat', 'thin', 'topped', 'shank'] as cons
 export const SHOT_SHAPES = ['hook', 'draw', 'straight', 'fade', 'slice'] as const
 export const SHOT_START_LINES = ['pull', 'on_line', 'push'] as const
 
-export const SKILL_LEVELS = ['beginner', 'casual', 'developing', 'competitive'] as const
+export const SKILL_LEVELS = ['beginner', 'casual', 'developing', 'competitive', 'professional'] as const
 
 export const GOALS = ['break_100', 'break_90', 'break_80', 'break_70s', 'scratch'] as const
 

@@ -105,6 +105,15 @@ test.describe('Onboarding step 2 (signed in)', () => {
     await expect(page.getByRole('button', { name: /^Handicap index 28\.1/ })).toBeVisible()
     await expect(page.getByText(/No handicap yet\? Keep this/)).toHaveCount(0)
   })
+  // A professional starts on a plus 2, with Plus already on (#1824).
+  test('a professional starts on +2.0 with Plus on', async ({ page }) => {
+    await page.goto('/onboarding')
+    await page.getByRole('radio', { name: /^Professional/ }).click()
+    await page.getByRole('button', { name: /Continue/ }).click()
+    await expect(page.getByRole('button', { name: /^Handicap index \+2\.0/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Plus handicap' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('group', { name: 'Turn on plus handicap?' })).toHaveCount(0)
+  })
   test('the Plus handicap key asks first, then signs the number', async ({ page }) => {
     await page.goto('/onboarding')
     await page.getByRole('radio', { name: /^Casual/ }).click()

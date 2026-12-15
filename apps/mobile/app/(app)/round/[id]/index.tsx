@@ -16,6 +16,7 @@ import {
   formatPlayedDate,
   bestRound,
   withoutShot,
+  practiceSkillLevel,
 } from '@oga/core'
 import {
   deleteRound,
@@ -335,7 +336,7 @@ function RoundScreen() {
       setNudgeFacilities(profile.facilities ?? [])
       const { data: drills, error: dErr } = await getDrills(supabase, {
         category: focus.category,
-        skillLevel: profile.skill_level ?? undefined,
+        skillLevel: profile.skill_level ? practiceSkillLevel(profile.skill_level) : undefined,
       })
       if (!active || dErr) return
       setNudgeDrills(drills ?? [])

@@ -1,5 +1,6 @@
 import type { SkillLevel, Goal } from '../constants'
 import type { PlanDraft, PlanCategory } from './types'
+import { practiceSkillLevel } from './targets'
 
 // Baseline plans are static content (same `PlanDraft` shape the UI renders).
 // Block `drill_name` is the canonical corpus name; `serveBaseline` resolves
@@ -190,7 +191,7 @@ export function selectBaselinePlan(args: {
   weekIndex: number
   worstCategory?: PlanCategory
 }): PlanDraft {
-  const cell = (args.skill && args.goal ? `${args.skill}:${args.goal}` : 'default') as Cell
+  const cell = (args.skill && args.goal ? `${practiceSkillLevel(args.skill)}:${args.goal}` : 'default') as Cell
   const variants = BASELINE_PLANS[cell] ?? BASELINE_PLANS.default ?? []
   if (!variants.length) throw new Error(`no baseline variant for ${cell}`)
   const matched = args.worstCategory
