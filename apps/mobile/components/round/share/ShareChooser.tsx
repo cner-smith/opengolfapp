@@ -92,7 +92,6 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
   useEffect(() => {
     if (!visible) return
     let active = true
-    setLoaded(false)
     readChoice().then((saved) => {
       if (!active) return
       setStyle(saved.style)
@@ -101,6 +100,9 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
     })
     return () => {
       active = false
+      // Reset on close, so the next open starts unloaded: a stale true
+      // started a play that the load then restarted (#1842).
+      setLoaded(false)
     }
   }, [visible])
 
@@ -127,7 +129,8 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
   const nameStyle = useAnimatedStyle(() => ({ opacity: nameO.value }))
 
   // The settled page's preview draws itself on open and after each page
-  // change (PST-14); the captured copy never plays.
+  // change (PST-14); the captured copy never plays. Until the remembered
+  // choice loads it holds its first frame (play 0), never the finished card.
   const [playKey, setPlayKey] = useState(0)
   useEffect(() => {
     if (visible && loaded) setPlayKey((k) => k + 1)
@@ -268,7 +271,7 @@ export function ShareChooser({ model, visible, onClose }: { model: ShareCardMode
                       >
                         <View style={{ transform: [{ scale }], transformOrigin: 'left top' }}>
                           {id === current.id ? (
-                            <ToneSwap tone={tone} render={(t, still) => <Preview model={model} tone={t} play={still ? undefined : playKey} />} />
+                            <ToneSwap tone={tone} render={(t, still) => <Preview model={model} tone={t} play={still ? undefined : loaded ? playKey : 0} />} />
                           ) : (
                             <Preview model={model} tone={tone} />
                           )}

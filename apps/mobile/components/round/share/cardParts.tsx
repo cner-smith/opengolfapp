@@ -34,23 +34,27 @@ export interface ShareCardProps {
   model: ShareCardModel
   tone: ShareTone
   /** On-screen preview only (PST-14): each new value replays the card's
-   *  drawing. Never set on the captured copy, so the PNG stays exact. */
+   *  drawing; 0 holds its first frame until the play starts. Never set on
+   *  the captured copy, so the PNG stays exact. */
   play?: number
 }
 
 /**
- * Milliseconds since `play` last changed, ticking each frame for `ms`; null
- * when nothing plays (no `play`, or Reduce Motion), which draws the finished card.
+ * Milliseconds since `play` last changed, ticking each frame for `ms`; 0 while
+ * `play` is 0 (about to play); null when nothing plays (no `play`, or Reduce
+ * Motion), which draws the finished card. Holding at 0 keeps the finished card
+ * from showing while the sheet slides in, only to drop and redraw (#1842).
  */
 export function usePlayClock(play: number | undefined, ms: number): number | null {
   const reduce = useReducedMotion()
-  const on = !!play && !reduce
+  const on = play != null && !reduce
   const [t, setT] = useState<number | null>(on ? 0 : null)
   useEffect(() => {
     if (!on) {
       setT(null)
       return
     }
+    if (!play) return setT(0)
     let raf = 0
     let t0 = 0
     const tick = (now: number) => {
