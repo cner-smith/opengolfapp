@@ -12,7 +12,6 @@ import Animated, {
   useSharedValue,
   withTiming,
   type AnimatedStyle,
-  type SharedValue,
 } from 'react-native-reanimated'
 import Svg, { Defs, Line, LinearGradient, Polyline, Rect as SvgRect, Stop } from 'react-native-svg'
 import {
@@ -36,6 +35,10 @@ import {
   GREEN_DATA_HELP_LINE,
   GREEN_DATA_URL,
   greenDataHelpShown,
+  endPictures,
+  firstPictures,
+  switchPictures,
+  type GreenPictures,
 } from '@oga/core'
 import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
@@ -48,7 +51,7 @@ import { fitGreen, fitGreenWithBars, GreenDrawing, screenFrame, type ScreenFrame
 import { keyColor, sendGreenReport, SLOPE_FULL_PCT, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
-import { endPictures, nextPictures, PictureSlot, turnTop, type Pictures } from './PictureSlot'
+import { fadeTop, PictureSlot, type TopOpacity } from './PictureSlot'
 import { BunkersOnMap, withSand } from './Bunkers'
 
 // The green view (#1381, design locked on #1379). Nothing is on the map
@@ -62,11 +65,6 @@ const PACE_M = 0.9144
 const EASE = Easing.out(Easing.cubic)
 const MODE_KEY = (userId: string | undefined) => `oga.green-view-v1.${userId ?? 'anon'}`
 const KEY_W = 124
-// Greens whose Slope picture has been drawn once this session (#1851).
-const slopeWarmed = new WeakSet<object>()
-// How long the warm Slope stays mounted: a guess with margin for a mount,
-// a draw and the heat image's decode, not a measurement.
-const WARM_MS = 600
 const MINI = { w: 110, h: 64 }
 
 type Rect = { x: number; y: number; w: number; h: number }
@@ -414,14 +412,10 @@ function GreenDetail(p: {
   const [box, setBox] = useState<{ w: number; h: number; x: number; y: number } | null>(null)
   const t = useSharedValue(0)
   const dur = reduce ? 0 : 350
-  // Open and still: the Slope picture is warmed then (#1851).
-  const [settled, setSettled] = useState(false)
 
   useEffect(() => {
     if (!box) return
-    t.value = withTiming(1, { duration: dur, easing: EASE }, (done) => {
-      if (done) runOnJS(setSettled)(true)
-    })
+    t.value = withTiming(1, { duration: dur, easing: EASE })
   }, [box != null])
   useEffect(() => {
     if (!p.closing) return
@@ -498,7 +492,6 @@ function GreenDetail(p: {
               {...p}
               green={p.green}
               frame={p.frame}
-              settled={settled && !p.closing}
               panel={panel}
               G0={G0}
               gsq={gsq}
@@ -555,8 +548,6 @@ function Detail(
   p: Parameters<typeof GreenDetail>[0] & {
     green: PreparedGreen
     frame: ScreenFrame
-    /** The view is open and not moving. */
-    settled: boolean
     panel: Rect
     G0: number
     gsq: { x: number; y: number }
@@ -605,6 +596,7 @@ function Detail(
     .onBegin(() => {
       start.current = frame.to(flagPin)
       moved.current = null
+      switchTo(shownFor(p.mode, true))
       setDragging(true)
     })
     .onUpdate((e) => {
@@ -619,6 +611,7 @@ function Detail(
     .onFinalize(() => {
       cancelAnimationFrame(frameReq.current)
       frameReq.current = 0
+      switchTo(shownFor(p.mode, false))
       setDragging(false)
       if (moved.current) {
         setPin(moved.current)
@@ -629,37 +622,37 @@ function Detail(
 
   const depth = Math.round((frame.box.y1 - frame.box.y0) / PACE_M)
   // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
+  const shownFor = (mode: GreenMode, held: boolean): GreenMode =>
+    greenLayersVisible({ held, view: mode, lidar: lidar != null, paceLines: false }).colour ? mode : 'plain'
   const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
-  const shown: GreenMode = layers.colour ? p.mode : 'plain'
-  // The pictures on screen (#1829): the target at full underneath, the one it
-  // replaces fading over it. Reduce Motion swaps at once.
+  const shown = shownFor(p.mode, dragging)
+  // The pictures on screen (#1829, rules in core switchPictures): the target at
+  // full underneath, the one it replaces fading over it. Reduce Motion swaps at
+  // once. The latest pictures live in a ref, so a switch decides on them at the
+  // tap, before React renders it (#1840); the state follows for the render.
   const reduce = useReducedMotion()
-  const [pics, setPics] = useState<Pictures>({ bottom: shown, top: null, topIn: false, n: 0 })
-  // The top picture's opacity. It is never read on JS (#1840): turnTop reads
-  // it on the UI thread, turns its fade there, and reports back.
-  const topOpacity = useRef<SharedValue<number> | null>(null)
-  const switches = useRef(0)
-  useLayoutEffect(() => {
-    const at = ++switches.current
-    const top = topOpacity.current
-    if (reduce || !pics.top || !top) {
-      setPics((c) => {
-        if (c.bottom === shown && !c.top) return c
-        return reduce ? { bottom: shown, top: null, topIn: false, n: c.n + 1 } : nextPictures(c, shown, false)
-      })
-      return
-    }
-    const seenTop = pics.top
-    const toward = shown === seenTop ? 1 : shown === pics.bottom && pics.topIn ? 0 : null
-    turnTop(top, toward, (topFaint) => {
-      // A later switch has its own report coming.
-      if (at !== switches.current) return
-      // A top made since the read is fresh, at full.
-      setPics((c) => (c.bottom === shown && !c.top ? c : nextPictures(c, shown, c.top === seenTop && topFaint)))
-    })
-    // On a switch only: `pics` is as committed, and the reply's updater sees the latest.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, reduce])
+  const [pics, setPics] = useState(() => firstPictures(shown))
+  const picsRef = useRef(pics)
+  const topRef = useRef<TopOpacity | null>(null)
+  const setPictures = (next: GreenPictures<GreenMode>) => {
+    if (next === picsRef.current) return
+    picsRef.current = next
+    setPics(next)
+  }
+  const fadeEnded = (fadeN: number) => setPictures(endPictures(picsRef.current, fadeN))
+  const fadeLive = (fadeN: number) => picsRef.current.top !== null && picsRef.current.fadeN === fadeN
+  const switchTo = (to: GreenMode) => {
+    const c = picsRef.current
+    // Only a top already on screen is read and turned; one not drawn yet is at full.
+    const top = c.top && topRef.current?.id === c.top.id ? topRef.current : null
+    const { pics: next, turn } = switchPictures(c, to, top ? top.o.value : 1, reduce)
+    if (turn !== null && top) fadeTop(top.o, turn, next.fadeN, fadeEnded)
+    setPictures(next)
+  }
+  // Anything else that changes the mode shown (Reduce Motion, a mode loaded
+  // from storage) switches after the render; the tap and the flag switch at once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => switchTo(shown), [shown, reduce])
   const picture = {
     green,
     frame: drawn,
@@ -674,27 +667,6 @@ function Detail(
     rails: layers.rails,
     pinToSand: p.sandPacesOn,
   }
-  // The first Slope drawn for a green froze and cut in (#1851): a one-off
-  // first-draw cost (its heat image decoded, its code run for the first time)
-  // made a long commit, and the fade ran out while React's mount held
-  // Reanimated's view updates. Once the view is open and still, Slope is drawn
-  // once under a sheet of the panel's paper, then dropped.
-  const [warm, setWarm] = useState(false)
-  useEffect(() => {
-    if (!p.settled || !lidar || shown === 'slope' || slopeWarmed.has(lidar)) return
-    setWarm(true)
-    const done = setTimeout(() => {
-      slopeWarmed.add(lidar)
-      setWarm(false)
-    }, WARM_MS)
-    // Closed before the warm-up was done: it runs again next time.
-    return () => {
-      clearTimeout(done)
-      setWarm(false)
-    }
-    // Once per green, when the view settles.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.settled, lidar])
   const tilt = lidar?.tilt ?? null
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
@@ -706,17 +678,6 @@ function Detail(
 
   return (
     <>
-      {warm && p.settled && (
-        <View
-          pointerEvents="none"
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          style={{ position: 'absolute', left: gsq.x, top: gsq.y, width: G0, height: G0 }}
-        >
-          <GreenDrawing {...picture} mode="slope" />
-          <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: P.raised }} />
-        </View>
-      )}
       <Animated.View style={[{ position: 'absolute', left: panel.x + 14, top: panel.y + 12, width: panel.w - 28 }, p.controlsStyle]}>
         <Text style={[TYPE.serif, { fontSize: 22, color: P.ink }]}>Green · {depth} paces deep</Text>
         <Rocker
@@ -728,26 +689,32 @@ function Detail(
             { value: 'slope', label: 'Slope', disabled: !lidar },
           ]}
           value={lidar ? p.mode : 'plain'}
-          onChange={(m) => m && p.onMode(m)}
+          onChange={(m) => {
+            if (!m) return
+            switchTo(shownFor(m, dragging))
+            p.onMode(m)
+          }}
         />
       </Animated.View>
       <Animated.View style={[{ position: 'absolute', left: gsq.x, top: gsq.y, width: G0, height: G0 }, p.greenStyle]}>
         {/* LIV-18: a mode switch crossfades the old picture away over the new
             (180 ms); outline, rulers and flag are the same in both, so only
             the data changes. */}
-        <PictureSlot key={pics.bottom} fade={null} turn={pics.n}>
-          <GreenDrawing {...picture} mode={pics.bottom} />
-        </PictureSlot>
-        {pics.top && (
-          <PictureSlot
-            key={pics.top}
-            fade={pics.topIn ? 'in' : 'out'}
-            turn={pics.n}
-            opacityRef={topOpacity}
-            onDone={(n) => setPics((c) => endPictures(c, n))}
-          >
-            <GreenDrawing {...picture} mode={pics.top} />
-          </PictureSlot>
+        {[pics.bottom, pics.top].map(
+          (pic, i) =>
+            pic && (
+              <PictureSlot
+                key={pic.id}
+                id={pic.id}
+                fade={i === 0 ? null : pics.topIn ? 'in' : 'out'}
+                fadeN={pics.fadeN}
+                topRef={topRef}
+                live={fadeLive}
+                onEnd={fadeEnded}
+              >
+                <GreenDrawing {...picture} mode={pic.mode} />
+              </PictureSlot>
+            ),
         )}
         <GestureDetector gesture={pan}>
           <View
