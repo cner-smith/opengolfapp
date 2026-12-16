@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect, usePathname } from 'expo-router'
-import { resumeHoleNumber } from '@oga/core'
+import { resumeHoleFromScores, resumeHoleNumber } from '@oga/core'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { dropRoundCaches, isNetworkFailure, offlineKeys, readCache, writeCache } from '../lib/offlineCache'
@@ -43,6 +43,27 @@ export async function fetchResumeHole(roundId: string, holeCount: number | null)
   return resumeHoleNumber(await fetchHoleRows(roundId), holeCount)
 }
 
+// The same pick from the round as this phone last held it (useHoleData keeps
+// that cache in step with play), for a reopen without signal (#1850). null =
+// no cached copy.
+type CachedRound = {
+  round: { hole_count: number | null }
+  holes: Array<{ id: string; number: number }>
+  holeScores: Array<{ hole_id: string; score: number | null; finished_at: string | null }>
+}
+
+export async function cachedResume(
+  userId: string,
+  roundId: string,
+): Promise<{ hole: number; holesPlayed: number } | null> {
+  const saved = await readCache<CachedRound>(offlineKeys.round(userId, roundId))
+  if (!saved?.holes || !saved.holeScores) return null
+  return {
+    hole: resumeHoleFromScores(saved.holes, saved.holeScores, saved.round.hole_count),
+    holesPlayed: saved.holeScores.filter((r) => (r.score ?? 0) > 0).length,
+  }
+}
+
 // Active = not finalized (completed_at IS NULL) AND no score yet
 // (total_score IS NULL) AND played_at within the last day, so a round
 // abandoned a week ago doesn't haunt the home screen forever. completed_at
@@ -61,10 +82,14 @@ async function loadActiveRound(
     .slice(0, 10)
   const cacheKey = offlineKeys.activeRound(userId)
   // Offline (#993): show the last banner this device saw, under the
-  // same one-day window as the query.
+  // same one-day window as the query. The banner is only written from Home,
+  // so its hole is where the player was when they last left Home; the round's
+  // own cache follows play, so the hole comes from it when there (#1850).
   const cachedRound = async () => {
     const cached = await readCache<CachedActiveRound>(cacheKey)
-    return cached && cached.playedAt >= oneDayAgo ? cached : null
+    if (!cached || cached.playedAt < oneDayAgo) return null
+    const now = await cachedResume(userId, cached.id)
+    return now ? { ...cached, currentHole: now.hole, holesPlayed: now.holesPlayed } : cached
   }
   // Signed in from the stored session (#1005): the query would first
   // wait out auth-js's failed refresh, so skip it.

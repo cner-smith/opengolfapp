@@ -204,6 +204,21 @@ export function resumeHoleNumber(
   return Math.min(count, next)
 }
 
+// The same pick from hole_scores rows as the phone caches them, keyed by hole
+// id (offline reopen, #1850). A row whose hole isn't in the list is left out.
+export function resumeHoleFromScores(
+  holes: ReadonlyArray<{ id: string; number: number }>,
+  scores: ReadonlyArray<{ hole_id: string | null; score: number | null; finished_at: string | null }>,
+  holeCount?: number | null,
+): number {
+  const numberById = new Map(holes.map((h) => [h.id, h.number]))
+  const rows = scores.flatMap((s) => {
+    const number = s.hole_id != null ? numberById.get(s.hole_id) : undefined
+    return number != null ? [{ number, score: s.score, finished_at: s.finished_at }] : []
+  })
+  return resumeHoleNumber(rows, holeCount)
+}
+
 // Sorted hole numbers as prose with consecutive runs collapsed, for copy like
 // "Holes 3–17 aren't finished" (#940): [3,4,5] → "3–5", [3,7] → "3 and 7",
 // [1,3,4,5,9] → "1, 3–5 and 9".
