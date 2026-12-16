@@ -646,7 +646,8 @@ function Detail(
     // Only a top already on screen is read and turned; one not drawn yet is at full.
     const top = c.top && topRef.current?.id === c.top.id ? topRef.current : null
     const { pics: next, turn } = switchPictures(c, to, top ? top.o.value : 1, reduce)
-    if (turn !== null && top) fadeTop(top.o, turn, next.fadeN, fadeEnded)
+    // A dropped top is turned out too: it is drawn until the commit that removes it.
+    if (turn && top) fadeTop(top.o, turn.to, turn.fadeN, fadeEnded)
     setPictures(next)
   }
   // Anything else that changes the mode shown (Reduce Motion, a mode loaded

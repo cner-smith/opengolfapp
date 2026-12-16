@@ -32,20 +32,23 @@ function view(start: M) {
     // not drawn yet is at full and starts its fade once it is.
     const top = pics.top && pics.top.id === topId ? pics.top : null
     const { pics: next, turn } = switchPictures(pics, to, top ? opacity.get(top.id)! : 1, reduce)
-    if (turn !== null && top) fades.set(top.id, { to: turn, fadeN: next.fadeN })
+    if (turn && top) fades.set(top.id, turn)
     pics = next
   }
-  // The top's fade moves `by` toward its end; at the end it reports.
+  // Every running fade moves `by` toward its end, as on the UI thread: a
+  // picture the switch has dropped is still drawn, and its fade still runs,
+  // until the commit that unmounts it. At the end a fade reports.
   const run = (by = 1) => {
-    const top = pics.top
-    const fade = top && fades.get(top.id)
-    if (!top || !fade) return
-    const at = opacity.get(top.id)!
-    const next = fade.to > at ? Math.min(1, at + by) : Math.max(0, at - by)
-    opacity.set(top.id, next)
-    if (next === fade.to) {
-      fades.delete(top.id)
-      reports.push(fade.fadeN)
+    for (const [id, fade] of [...fades]) {
+      const at = opacity.get(id)!
+      const next = fade.to > at ? Math.min(1, at + by) : Math.max(0, at - by)
+      // A dropped picture is on its way out: it never shows more (fast8b).
+      if (id !== pics.bottom.id && id !== pics.top?.id) expect(next).toBeLessThanOrEqual(at)
+      opacity.set(id, next)
+      if (next === fade.to) {
+        fades.delete(id)
+        reports.push(fade.fadeN)
+      }
     }
   }
   const deliver = () => {
@@ -94,7 +97,7 @@ describe('switchPictures', () => {
   it('switch back mid-fade: the top turns back to full from where it is (#1840)', () => {
     const c = switchPictures(firstPictures<M>('height'), 'plain', 0, false).pics
     const { pics, turn } = switchPictures(c, 'height', 0.9, false)
-    expect(turn).toBe(1)
+    expect(turn).toEqual({ to: 1, fadeN: pics.fadeN })
     expect(pics.top).toEqual(c.top)
     expect(pics.bottom).toEqual(c.bottom)
     expect(picturesTarget(pics)).toBe('height')
@@ -104,7 +107,7 @@ describe('switchPictures', () => {
     let c = switchPictures(firstPictures<M>('plain'), 'height', 0, false).pics
     c = switchPictures(c, 'plain', 0.95, false).pics
     const { pics, turn } = switchPictures(c, 'height', 0.97, false)
-    expect(turn).toBe(0)
+    expect(turn).toEqual({ to: 0, fadeN: pics.fadeN })
     expect(pics.topIn).toBe(false)
     expect(pics.bottom).toEqual(c.bottom)
   })
@@ -113,9 +116,18 @@ describe('switchPictures', () => {
     let c = switchPictures(firstPictures<M>('slope'), 'height', 0, false).pics
     c = switchPictures(c, 'slope', 0.8, false).pics
     const { pics, turn } = switchPictures(c, 'plain', 0.85, false)
-    expect(turn).toBe(0)
+    expect(turn).toEqual({ to: 0, fadeN: pics.fadeN })
     expect(pics.top?.mode).toBe('slope')
     expect(pics.bottom.mode).toBe('plain')
+  })
+
+  it('a faint top coming back and a third mode: the dropped top turns out, its end ends nothing', () => {
+    let c = switchPictures(firstPictures<M>('slope'), 'height', 0, false).pics
+    c = switchPictures(c, 'slope', 0.1, false).pics
+    const { pics, turn } = switchPictures(c, 'plain', 0.2, false)
+    expect(pics.top?.mode).toBe('height')
+    expect(turn).toEqual({ to: 0, fadeN: c.fadeN })
+    expect(endPictures(pics, turn!.fadeN)).toBe(pics)
   })
 
   it('a faint top and a third mode: the faint top goes, the bottom fades over the new one', () => {
@@ -128,6 +140,26 @@ describe('switchPictures', () => {
 })
 
 describe('the bottom is always at full, whatever the order of a fade end and a tap', () => {
+  it('fast8b: a top coming back, then a third mode while it is faint: the dropped top stops rising', () => {
+    const v = view('slope')
+    v.tap('height')
+    v.commit()
+    v.run(0.9)
+    // Slope, at 0.1, is picked again and turns back in.
+    v.tap('slope')
+    v.commit()
+    // Plain, before Slope is half back: Slope is dropped, Height goes on top.
+    v.tap('plain')
+    expect(v.pics.top?.mode).toBe('height')
+    expect(v.pics.bottom.mode).toBe('plain')
+    // JS is late: Slope stays drawn until the commit, and its fade runs on.
+    v.run(0.3)
+    v.run(0.3)
+    v.commit()
+    v.settle()
+    expect(v.pics.bottom.mode).toBe('plain')
+  })
+
   it('Height, Plain, fade ends, Height in the same batch as the end (#1840 blank)', () => {
     const v = view('height')
     v.tap('plain')
