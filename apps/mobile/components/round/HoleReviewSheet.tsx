@@ -37,6 +37,7 @@ import {
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
+  reviewedShotYards,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
@@ -375,6 +376,7 @@ export function HoleReviewSheet({
                   // picker-open state to the wrong shot.
                   key={row._shotId ?? `shot-${row.shotNumber}`}
                   row={row}
+                  shotYards={reviewedShotYards(rows, idx)}
                   onOpenAimer={() => setAimingShot(row.shotNumber)}
                   onChange={(nextRow) => setRow(idx, nextRow)}
                   onDelete={() => confirmDelete(row)}
@@ -549,12 +551,15 @@ function Swap<T extends string | number>({
 
 function ShotRow({
   row,
+  shotYards,
   onChange,
   onOpenAimer,
   onDelete,
   deleteDisabled,
 }: {
   row: ReviewedShotRow
+  /** How far it went; none for the last shot (#1848). */
+  shotYards: number | null
   onChange: (next: ReviewedShotRow) => void
   /** Open the full-screen green aimer for this putt row. */
   onOpenAimer: () => void
@@ -610,6 +615,9 @@ function ShotRow({
     .join(' · ')
   const speedText = SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
+  const headline = isPutt
+    ? lengthFt != null ? `${toDisplayFt(lengthFt)} putt` : 'Putt'
+    : shotYards != null ? toDisplay(shotYards) : null
   const expand = (children: React.ReactNode) => <View style={{ marginTop: 10, gap: 7 }}>{children}</View>
   // The quiet ✕ goes to ink while held and its row's rule thickens, so the
   // player sees which shot it hits. Brick red is kept for the confirm's Delete.
@@ -619,11 +627,11 @@ function ShotRow({
     <View style={{ paddingVertical: 12, borderBottomWidth: deleteHeld ? 1.5 : 1, borderColor: deleteHeld ? P.lineStrong : P.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 9 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {row.shotNumber}</Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
-          {isPutt
-            ? lengthFt != null ? `${toDisplayFt(lengthFt)} putt` : 'Putt'
-            : toDisplay(row.distanceYards)}
-        </Text>
+        {headline != null && (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
+            {headline}
+          </Text>
+        )}
         {/* A putt's headline already is its distance to the pin (its putt length). */}
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginLeft: 'auto' }]}>
           {isPutt ? '' : `${toDisplay(row.distanceToPin)} to pin`}

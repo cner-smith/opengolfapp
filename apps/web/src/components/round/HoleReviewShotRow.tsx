@@ -61,10 +61,13 @@ const SPEED_OPTIONS: { value: GreenSpeed; label: string }[] = [
 ]
 export function ShotRow({
   row,
+  shotYards,
   onChange,
   onOpenAimer,
 }: {
   row: ReviewedShotRow
+  /** How far it went; none for the last shot (#1848). */
+  shotYards: number | null
   onChange: (next: ReviewedShotRow) => void
   /** Open the full-sheet green aimer for this putt row. */
   onOpenAimer: () => void
@@ -173,16 +176,18 @@ export function ShotRow({
         <span className="text-caddie-ink" style={{ fontSize: 13 }}>
           Shot {row.shotNumber}
         </span>
-        <span
-          className="font-serif tabular text-caddie-ink"
-          style={{ fontSize: 20, fontStyle: 'italic' }}
-        >
-          {isPutt
-            ? puttLengthFt != null
-              ? `${toDisplayFt(puttLengthFt)} putt`
-              : 'Putt'
-            : toDisplay(row.distanceYards)}
-        </span>
+        {(isPutt || shotYards != null) && (
+          <span
+            className="font-serif tabular text-caddie-ink"
+            style={{ fontSize: 20, fontStyle: 'italic' }}
+          >
+            {isPutt
+              ? puttLengthFt != null
+                ? `${toDisplayFt(puttLengthFt)} putt`
+                : 'Putt'
+              : shotYards != null && toDisplay(shotYards)}
+          </span>
+        )}
         {puttTourPct != null && (
           <span className="text-caddie-ink-mute" style={{ fontSize: 12 }}>
             tour {puttTourPct}%
