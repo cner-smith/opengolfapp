@@ -236,10 +236,8 @@ function RoundScreen() {
     const reopenFromCache = async () => {
       if (!user || mode === 'past') return false
       const saved = await readCache<{ round: RoundRow }>(offlineKeys.round(user.id, id))
+      const resumeAt = hole ? null : ((await cachedResume(user.id, id))?.hole ?? null) // where they left off (#1850)
       if (!active || !saved || saved.round.completed_at != null || saved.round.total_score != null) return false
-      // No ?hole=: open where the player left off, as with signal (#1850).
-      const resumeAt = hole ? null : ((await cachedResume(user.id, id))?.hole ?? null)
-      if (!active) return false
       setRound(saved.round)
       setResumeHole(resumeAt)
       setRedirectToLive(true)
