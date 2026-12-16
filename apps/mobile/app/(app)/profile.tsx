@@ -644,10 +644,14 @@ function SaveStrip({
   onGone: () => void
 }) {
   const reduce = useReducedMotion()
-  const justSaved = savedAt > 0
-  const up = dirty || justSaved
+  const up = dirty || savedAt > 0
   const [mounted, setMounted] = useState(up)
   if (up && !mounted) setMounted(true)
+  // The strip keeps the words it rose with while it drops: clearing savedAt is
+  // what sends it down, and reading that straight flipped it back to 'Unsaved
+  // changes' for the 160 ms drop (#1841).
+  const [justSaved, setJustSaved] = useState(savedAt > 0)
+  if (up && justSaved !== savedAt > 0) setJustSaved(savedAt > 0)
   const y = useSharedValue(up ? 0 : STRIP_TRAVEL)
   const x = useSharedValue(0)
 
@@ -662,7 +666,7 @@ function SaveStrip({
   }, [up, reduce, y])
 
   useEffect(() => {
-    if (!justSaved) return
+    if (savedAt === 0) return
     haptic('success')
     const t = setTimeout(onGone, 900)
     return () => clearTimeout(t)

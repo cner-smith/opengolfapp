@@ -559,8 +559,12 @@ function SyncLine({ pending }: { pending: number }) {
     }, 300 + 1500)
     return () => clearTimeout(hold)
   }, [pending, reduce, opacity, height, measured])
+  // Always return height and overflow (#1847): Reanimated only sends the keys a
+  // style returns, so a dropped key would leave the folded 0 on the view.
   const style = useAnimatedStyle(() =>
-    height.value < 0 ? { opacity: opacity.value } : { opacity: opacity.value, height: height.value, overflow: 'hidden' },
+    height.value < 0
+      ? { opacity: opacity.value, height: 'auto', overflow: 'visible' }
+      : { opacity: opacity.value, height: height.value, overflow: 'hidden' },
   )
   if (!shown) return null
   return (

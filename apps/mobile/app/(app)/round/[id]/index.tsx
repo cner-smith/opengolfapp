@@ -32,7 +32,7 @@ import {
 import type { Database } from '@oga/supabase'
 import { supabase, userMessage } from '../../../../lib/supabase'
 import { isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
-import { fetchResumeHole } from '../../../../hooks/useActiveRound'
+import { cachedResume, fetchResumeHole } from '../../../../hooks/useActiveRound'
 import { askForStoreReviewOnce, completeRound } from '../../../../lib/completeRound'
 import {
   clearScreenCache,
@@ -236,8 +236,10 @@ function RoundScreen() {
     const reopenFromCache = async () => {
       if (!user || mode === 'past') return false
       const saved = await readCache<{ round: RoundRow }>(offlineKeys.round(user.id, id))
+      const resumeAt = hole ? null : ((await cachedResume(user.id, id))?.hole ?? null) // where they left off (#1850)
       if (!active || !saved || saved.round.completed_at != null || saved.round.total_score != null) return false
       setRound(saved.round)
+      setResumeHole(resumeAt)
       setRedirectToLive(true)
       return true
     }
