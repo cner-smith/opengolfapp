@@ -135,7 +135,9 @@ export function Secondary({
           {label}
         </KeyText>
         {caption ? (
-          <KeyText disabled={disabled} size={11} numberOfLines={2} adjustsFontSizeToFit style={{ textAlign: 'center' }}>
+          // One line, shrunk to fit: a wrapped caption pressed on the key's
+          // bottom edge (#1843).
+          <KeyText disabled={disabled} size={11} fit>
             {caption}
           </KeyText>
         ) : null}

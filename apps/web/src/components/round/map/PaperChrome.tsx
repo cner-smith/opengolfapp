@@ -400,7 +400,7 @@ export function FooterKeys({
           style={{ ...label, padding: '0 10px', gap: 0, flexDirection: 'column', lineHeight: 1.15, minWidth: ADD_W }}
         >
           Add shot
-          <span style={{ fontSize: 11 }}>from the last shot</span>
+          <span style={{ fontSize: 11 }}>last shot only</span>
         </button>
       )}
       <button

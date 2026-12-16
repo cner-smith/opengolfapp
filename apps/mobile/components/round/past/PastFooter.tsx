@@ -248,7 +248,7 @@ export function PastControls(p: {
             <Secondary
               even
               label="Add shot"
-              caption={isLast || largeText ? undefined : 'from the last shot'}
+              caption={isLast || largeText ? undefined : 'last shot only'}
               a11y={isLast ? 'Add another shot' : 'Add shot, from the last shot'}
               // No glyph while disabled at normal sizes: label and caption then
               // fit the 49 dp row.
