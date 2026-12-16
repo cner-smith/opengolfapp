@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -48,6 +48,7 @@ import { fitGreen, fitGreenWithBars, GreenDrawing, screenFrame, type ScreenFrame
 import { keyColor, sendGreenReport, SLOPE_FULL_PCT, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
+import { endPictures, nextPictures, PictureSlot, turnTop, type Pictures } from './PictureSlot'
 import { BunkersOnMap, withSand } from './Bunkers'
 
 // The green view (#1381, design locked on #1379). Nothing is on the map
@@ -61,6 +62,8 @@ const PACE_M = 0.9144
 const EASE = Easing.out(Easing.cubic)
 const MODE_KEY = (userId: string | undefined) => `oga.green-view-v1.${userId ?? 'anon'}`
 const KEY_W = 124
+// Greens whose Slope picture has been drawn once this session (#1851).
+const slopeWarmed = new WeakSet<object>()
 const MINI = { w: 110, h: 64 }
 
 type Rect = { x: number; y: number; w: number; h: number }
@@ -408,10 +411,14 @@ function GreenDetail(p: {
   const [box, setBox] = useState<{ w: number; h: number; x: number; y: number } | null>(null)
   const t = useSharedValue(0)
   const dur = reduce ? 0 : 350
+  // Open and still: the Slope picture is warmed then (#1851).
+  const [settled, setSettled] = useState(false)
 
   useEffect(() => {
     if (!box) return
-    t.value = withTiming(1, { duration: dur, easing: EASE })
+    t.value = withTiming(1, { duration: dur, easing: EASE }, (done) => {
+      if (done) runOnJS(setSettled)(true)
+    })
   }, [box != null])
   useEffect(() => {
     if (!p.closing) return
@@ -488,6 +495,7 @@ function GreenDetail(p: {
               {...p}
               green={p.green}
               frame={p.frame}
+              settled={settled && !p.closing}
               panel={panel}
               G0={G0}
               gsq={gsq}
@@ -544,6 +552,8 @@ function Detail(
   p: Parameters<typeof GreenDetail>[0] & {
     green: PreparedGreen
     frame: ScreenFrame
+    /** The view is open and not moving. */
+    settled: boolean
     panel: Rect
     G0: number
     gsq: { x: number; y: number }
@@ -577,8 +587,9 @@ function Detail(
   const sand = green.bunkers.length > 0
   // The view zooms out to take in the bunkers; the pin-sheet bars sit past them.
   const drawn = useMemo(() => withSand(frame, green.bunkers), [frame, green.bunkers])
-  const layout = fitGreenWithBars(drawn, G0, G0, sand ? 0.7 : 0.64)
-  const flagPin = pin ?? greenMiddle(green.ring)
+  // Kept between renders, with flagPin, so a switch's commits skip the pictures already drawn (#1840).
+  const layout = useMemo(() => fitGreenWithBars(drawn, G0, G0, sand ? 0.7 : 0.64), [drawn, G0, sand])
+  const flagPin = useMemo(() => pin ?? greenMiddle(green.ring), [pin, green.ring])
   const [fx, fy] = frame.to(flagPin)
   const flagPx = [(fx - layout.vx) * layout.s, (fy - layout.vy) * layout.s] as const
   const start = useRef<[number, number]>([0, 0])
@@ -621,16 +632,30 @@ function Detail(
   // replaces fading over it. Reduce Motion swaps at once.
   const reduce = useReducedMotion()
   const [pics, setPics] = useState<Pictures>({ bottom: shown, top: null, topIn: false, n: 0 })
-  // The top picture's opacity as drawn (the UI thread's, read in sync: the
-  // JS end of a fade can lag it), read on a switch to tell which picture shows most.
+  // The top picture's opacity. It is never read on JS (#1840): turnTop reads
+  // it on the UI thread, turns its fade there, and reports back.
   const topOpacity = useRef<SharedValue<number> | null>(null)
+  const switches = useRef(0)
   useLayoutEffect(() => {
-    const topAt = topOpacity.current?.value ?? 0
-    setPics((c) => {
-      if (c.bottom === shown && !c.top) return c
-      if (reduce) return { bottom: shown, top: null, topIn: false, n: c.n + 1 }
-      return nextPictures(c, shown, topAt < 0.5)
+    const at = ++switches.current
+    const top = topOpacity.current
+    if (reduce || !pics.top || !top) {
+      setPics((c) => {
+        if (c.bottom === shown && !c.top) return c
+        return reduce ? { bottom: shown, top: null, topIn: false, n: c.n + 1 } : nextPictures(c, shown, false)
+      })
+      return
+    }
+    const seenTop = pics.top
+    const toward = shown === seenTop ? 1 : shown === pics.bottom && pics.topIn ? 0 : null
+    turnTop(top, toward, (topFaint) => {
+      // A later switch has its own report coming.
+      if (at !== switches.current) return
+      // A top made since the read is fresh, at full.
+      setPics((c) => (c.bottom === shown && !c.top ? c : nextPictures(c, shown, c.top === seenTop && topFaint)))
     })
+    // On a switch only: `pics` is as committed, and the reply's updater sees the latest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, reduce])
   const picture = {
     green,
@@ -646,6 +671,24 @@ function Detail(
     rails: layers.rails,
     pinToSand: p.sandPacesOn,
   }
+  // The first Slope drawn for a green froze and cut in (#1851): a one-off
+  // first-draw cost (its heat image decoded, its code run for the first time)
+  // made a long commit, and the fade ran out while React's mount held
+  // Reanimated's view updates. Once the view is open and still, Slope is drawn
+  // once under a sheet of the panel's paper, then dropped.
+  const [warm, setWarm] = useState(false)
+  useEffect(() => {
+    if (!p.settled || !lidar || shown === 'slope' || slopeWarmed.has(lidar)) return
+    slopeWarmed.add(lidar)
+    setWarm(true)
+    const done = setTimeout(() => setWarm(false), 600)
+    return () => {
+      clearTimeout(done)
+      setWarm(false)
+    }
+    // Once per green, when the view settles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.settled, lidar])
   const tilt = lidar?.tilt ?? null
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
@@ -657,6 +700,17 @@ function Detail(
 
   return (
     <>
+      {warm && p.settled && (
+        <View
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={{ position: 'absolute', left: gsq.x, top: gsq.y, width: G0, height: G0 }}
+        >
+          <GreenDrawing {...picture} mode="slope" />
+          <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: P.raised }} />
+        </View>
+      )}
       <Animated.View style={[{ position: 'absolute', left: panel.x + 14, top: panel.y + 12, width: panel.w - 28 }, p.controlsStyle]}>
         <Text style={[TYPE.serif, { fontSize: 22, color: P.ink }]}>Green · {depth} paces deep</Text>
         <Rocker
@@ -853,95 +907,6 @@ function Check({ label, on, onChange }: { label: string; on: boolean; onChange: 
       </View>
       <Text style={[TYPE.body, { fontSize: 14, color: P.ink }]}>{label}</Text>
     </Pressable>
-  )
-}
-
-// The green's pictures during a mode switch (#1829): `bottom` is the mode
-// picked, drawn at full; `top`, when set, is the picture it replaces, fading
-// out over it (or back in, `topIn`, when its mode is picked again). The
-// bottom only ever changes under a top that is still showing, so the paper
-// is never bare, and a top only becomes the bottom once it is back at full.
-// `topFaint`: the top is under half shown, so the bottom is the picture on screen.
-type Pictures = { bottom: GreenMode; top: GreenMode | null; topIn: boolean; n: number }
-
-function nextPictures(c: Pictures, to: GreenMode, topFaint: boolean): Pictures {
-  const n = c.n + 1
-  // The top is picked again: it fades back in, from wherever it is, over the
-  // bottom, which stays until the top is at full.
-  if (c.top && to === c.top) return { ...c, topIn: true, n }
-  // The top keeps fading out: over the bottom picked again, or, while it is
-  // what shows most, over the new mode, which replaces the bottom under it.
-  if (c.top && (to === c.bottom || !topFaint)) return { bottom: to, top: c.top, topIn: false, n }
-  // The bottom is what shows (most): it becomes the top, at full, over the new
-  // one; a faint top is dropped.
-  return { bottom: to, top: c.bottom, topIn: false, n }
-}
-
-function endPictures(c: Pictures, n: number): Pictures {
-  if (c.n !== n || !c.top) return c
-  return c.topIn ? { bottom: c.top, top: null, topIn: false, n } : { ...c, top: null }
-}
-
-// One picture of the green, keyed by its mode. The top one sits on the panel's
-// paper, so nothing of the picture under it (the plates past the outline)
-// shows through while it is at full. It fades as one layer
-// (needsOffscreenAlphaCompositing): Android otherwise applies the opacity to
-// each child, so the paper went see-through and the outline, rulers and flag
-// the two pictures share dimmed mid-fade. A fade out waits two frames: the
-// switch can also add map layers, which rnmapbox does on the UI thread, and
-// a fade started then stalled, then cut.
-function PictureSlot({
-  fade,
-  turn,
-  opacityRef,
-  onDone,
-  children,
-}: {
-  fade: 'in' | 'out' | null
-  turn: number
-  opacityRef?: MutableRefObject<SharedValue<number> | null>
-  onDone?: (turn: number) => void
-  children: ReactNode
-}) {
-  const o = useSharedValue(1)
-  useLayoutEffect(() => {
-    if (!opacityRef) return
-    opacityRef.current = o
-    return () => {
-      if (opacityRef.current === o) opacityRef.current = null
-    }
-  }, [opacityRef, o])
-  useEffect(() => {
-    if (!fade) return
-    const run = () => {
-      o.value = withTiming(fade === 'in' ? 1 : 0, { duration: 180, easing: EASE }, (done) => {
-        if (done && onDone) runOnJS(onDone)(turn)
-      })
-    }
-    if (fade === 'in') {
-      run()
-      return
-    }
-    let second = 0
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(run)
-    })
-    return () => {
-      cancelAnimationFrame(first)
-      cancelAnimationFrame(second)
-    }
-    // A fade starts on the turn alone; onDone checks the turn through the updater.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fade, turn])
-  const style = useAnimatedStyle(() => ({ opacity: o.value }))
-  return (
-    <Animated.View
-      pointerEvents="none"
-      needsOffscreenAlphaCompositing
-      style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, fade && { backgroundColor: P.raised }, style]}
-    >
-      {children}
-    </Animated.View>
   )
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { View } from 'react-native'
 import Svg, { G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
@@ -127,7 +127,7 @@ export function fitGreenWithBars(frame: ScreenFrame, w: number, h: number, fit: 
   }
 }
 
-export function GreenDrawing({
+export const GreenDrawing = memo(function GreenDrawing({
   green,
   frame,
   layout,
@@ -287,7 +287,7 @@ export function GreenDrawing({
       )}
     </View>
   )
-}
+})
 
 // The rails (#1385): while the flag is held, dashed cream lines with an ink
 // halo from the pin to the front edge along the player's line and to the
