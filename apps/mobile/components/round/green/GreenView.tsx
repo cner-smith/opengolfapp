@@ -64,6 +64,9 @@ const MODE_KEY = (userId: string | undefined) => `oga.green-view-v1.${userId ?? 
 const KEY_W = 124
 // Greens whose Slope picture has been drawn once this session (#1851).
 const slopeWarmed = new WeakSet<object>()
+// How long the warm Slope stays mounted: a guess with margin for a mount,
+// a draw and the heat image's decode, not a measurement.
+const WARM_MS = 600
 const MINI = { w: 110, h: 64 }
 
 type Rect = { x: number; y: number; w: number; h: number }
@@ -679,9 +682,12 @@ function Detail(
   const [warm, setWarm] = useState(false)
   useEffect(() => {
     if (!p.settled || !lidar || shown === 'slope' || slopeWarmed.has(lidar)) return
-    slopeWarmed.add(lidar)
     setWarm(true)
-    const done = setTimeout(() => setWarm(false), 600)
+    const done = setTimeout(() => {
+      slopeWarmed.add(lidar)
+      setWarm(false)
+    }, WARM_MS)
+    // Closed before the warm-up was done: it runs again next time.
     return () => {
       clearTimeout(done)
       setWarm(false)
