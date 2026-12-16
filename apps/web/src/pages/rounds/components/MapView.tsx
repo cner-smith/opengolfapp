@@ -350,12 +350,12 @@ export function MapView({
       ? { scored: true, score, toPar: par != null ? score - par : null, putts: holeScore?.putts ?? null }
       : { scored: false, shots: placedPoints.length }
 
-  // Leg length of each saved shot: its start to the next start, or the pin
-  // (a putt's leg to the pin is its saved length first, core shotLegReadout).
+  // Leg of each saved shot: start to next start; a last putt's is its saved length first (core shotLegReadout).
+  // The last full shot has none: its finish is never recorded (#1858, the rule of core reviewedShotYards).
   const legOf = (i: number): string | null => {
     const s = steps[i]
-    if (!s) return null
     const nx = steps[i + 1]
+    if (!s || (!nx && s.category !== 'putt')) return null
     const end = nx ? { lat: nx.startLat!, lng: nx.startLng! } : effectivePin
     if (!end) return null
     const leg = shotLegReadout({
