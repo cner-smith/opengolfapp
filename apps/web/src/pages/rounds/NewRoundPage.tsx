@@ -20,6 +20,8 @@ import { toUserMessage } from '../../lib/errors'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Rocker } from '../../components/ui/Rocker'
 
+const NO_COURSE = 'Pick a course first'
+
 const HOLE_KEYS: { value: number | 'other'; label: string }[] = [
   ...HOLE_COUNT_KEYS.map((n) => ({ value: n, label: String(n) })),
   { value: 'other', label: 'Other' },
@@ -76,7 +78,7 @@ export function NewRoundPage() {
     setError(null)
     if (!user) return
     if (!courseId) {
-      setError('Pick a course first.')
+      setError(NO_COURSE)
       setCourseNudge(false)
       requestAnimationFrame(() => setCourseNudge(true))
       courseSection.current?.querySelector('input')?.focus()
@@ -324,7 +326,7 @@ export function NewRoundPage() {
           )}
         </Group>
 
-        {error && (
+        {error && error !== NO_COURSE && (
           <p className="text-caddie-neg" role="alert" style={{ fontSize: 13, marginTop: -14, marginBottom: 18 }}>
             {error}
           </p>
@@ -355,11 +357,18 @@ export function NewRoundPage() {
               </>
             )}
           </button>
-          {!courseId && (
-            <span className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
-              Pick a course first
-            </span>
-          )}
+          {/* The one place this reads (#1846): grey until a press, then red. The
+              key remounts it so the role=alert copy is announced. */}
+          {!courseId &&
+            (error === NO_COURSE ? (
+              <span key="alert" role="alert" className="text-caddie-neg" style={{ fontSize: 13 }}>
+                {NO_COURSE}
+              </span>
+            ) : (
+              <span key="hint" className="text-caddie-ink-dim" style={{ fontSize: 13 }}>
+                {NO_COURSE}
+              </span>
+            ))}
           <button
             type="button"
             onClick={() => navigate('/rounds')}
