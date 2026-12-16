@@ -590,6 +590,42 @@ function Detail(
   const moved = useRef<GeoPoint | null>(null)
   // Touch moves can outrun the screen: the pin (and its paces) move at most once a frame.
   const frameReq = useRef(0)
+  const depth = Math.round((frame.box.y1 - frame.box.y0) / PACE_M)
+  // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
+  const shownFor = (mode: GreenMode, held: boolean): GreenMode =>
+    greenLayersVisible({ held, view: mode, lidar: lidar != null, paceLines: false }).colour ? mode : 'plain'
+  const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
+  const shown = shownFor(p.mode, dragging)
+  // The pictures on screen (#1829, rules in core switchPictures): the target at
+  // full underneath, the one it replaces fading over it. Reduce Motion swaps at
+  // once. The latest pictures live in a ref, so a switch decides on them at the
+  // tap, before React renders it (#1840); the state follows for the render.
+  const reduce = useReducedMotion()
+  const [pics, setPics] = useState(() => firstPictures(shown))
+  const picsRef = useRef(pics)
+  const topRef = useRef<TopOpacity | null>(null)
+  const setPictures = (next: GreenPictures<GreenMode>) => {
+    if (next === picsRef.current) return
+    picsRef.current = next
+    setPics(next)
+  }
+  const fadeEnded = (fadeN: number) => setPictures(endPictures(picsRef.current, fadeN))
+  const fadeLive = (fadeN: number) => picsRef.current.top !== null && picsRef.current.fadeN === fadeN
+  const switchTo = (to: GreenMode) => {
+    const c = picsRef.current
+    // Only a top already on screen is read and turned; one not drawn yet is at full.
+    const top = c.top && topRef.current?.id === c.top.id ? topRef.current : null
+    const { pics: next, turn } = switchPictures(c, to, top ? top.o.value : 1, reduce)
+    // A dropped top is turned out too: it is drawn until the commit that removes it.
+    if (turn && top) fadeTop(top, turn.to, turn.fadeN, fadeEnded)
+    setPictures(next)
+  }
+  // Anything else that changes the mode shown (Reduce Motion, a mode loaded
+  // from storage) switches after the render; the tap and the flag switch at once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => switchTo(shown), [shown, reduce])
+  // Built after switchTo and shownFor: the gesture callbacks are worklets, which
+  // capture what they use when built, so a later const is undefined in them.
   const pan = Gesture.Pan()
     .runOnJS(true)
     .minDistance(0)
@@ -619,41 +655,6 @@ function Detail(
         void p.onSetPin(moved.current)
       }
     })
-
-  const depth = Math.round((frame.box.y1 - frame.box.y0) / PACE_M)
-  // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
-  const shownFor = (mode: GreenMode, held: boolean): GreenMode =>
-    greenLayersVisible({ held, view: mode, lidar: lidar != null, paceLines: false }).colour ? mode : 'plain'
-  const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
-  const shown = shownFor(p.mode, dragging)
-  // The pictures on screen (#1829, rules in core switchPictures): the target at
-  // full underneath, the one it replaces fading over it. Reduce Motion swaps at
-  // once. The latest pictures live in a ref, so a switch decides on them at the
-  // tap, before React renders it (#1840); the state follows for the render.
-  const reduce = useReducedMotion()
-  const [pics, setPics] = useState(() => firstPictures(shown))
-  const picsRef = useRef(pics)
-  const topRef = useRef<TopOpacity | null>(null)
-  const setPictures = (next: GreenPictures<GreenMode>) => {
-    if (next === picsRef.current) return
-    picsRef.current = next
-    setPics(next)
-  }
-  const fadeEnded = (fadeN: number) => setPictures(endPictures(picsRef.current, fadeN))
-  const fadeLive = (fadeN: number) => picsRef.current.top !== null && picsRef.current.fadeN === fadeN
-  const switchTo = (to: GreenMode) => {
-    const c = picsRef.current
-    // Only a top already on screen is read and turned; one not drawn yet is at full.
-    const top = c.top && topRef.current?.id === c.top.id ? topRef.current : null
-    const { pics: next, turn } = switchPictures(c, to, top ? top.o.value : 1, reduce)
-    // A dropped top is turned out too: it is drawn until the commit that removes it.
-    if (turn && top) fadeTop(top.o, turn.to, turn.fadeN, fadeEnded)
-    setPictures(next)
-  }
-  // Anything else that changes the mode shown (Reduce Motion, a mode loaded
-  // from storage) switches after the render; the tap and the flag switch at once.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => switchTo(shown), [shown, reduce])
   const picture = {
     green,
     frame: drawn,

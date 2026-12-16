@@ -11,6 +11,8 @@ function view(start: M) {
   const opacity = new Map<number, number>([[0, 1]])
   const fades = new Map<number, { to: 0 | 1; fadeN: number }>()
   const reports: number[] = []
+  // The fadeN each picture last started or was turned to, as PictureSlot keeps it.
+  const started = new Map<number, number>()
   let topId: number | null = null
 
   const commit = () => {
@@ -21,8 +23,13 @@ function view(start: M) {
       }
     }
     if (!opacity.has(pics.bottom.id)) opacity.set(pics.bottom.id, 1)
-    // A picture that has just become the top starts its own fade.
-    if (pics.top && pics.top.id !== topId) fades.set(pics.top.id, { to: pics.topIn ? 1 : 0, fadeN: pics.fadeN })
+    // The top starts its own fade for a fadeN it is not already running: when
+    // it has just become the top, or stayed the top across a fade end and a
+    // switch in one render.
+    if (pics.top && started.get(pics.top.id) !== pics.fadeN) {
+      fades.set(pics.top.id, { to: pics.topIn ? 1 : 0, fadeN: pics.fadeN })
+      started.set(pics.top.id, pics.fadeN)
+    }
     topId = pics.top?.id ?? null
     // The rule under test: whatever the order, the bottom is drawn at full.
     expect(opacity.get(pics.bottom.id)).toBe(1)
@@ -32,7 +39,10 @@ function view(start: M) {
     // not drawn yet is at full and starts its fade once it is.
     const top = pics.top && pics.top.id === topId ? pics.top : null
     const { pics: next, turn } = switchPictures(pics, to, top ? opacity.get(top.id)! : 1, reduce)
-    if (turn && top) fades.set(top.id, turn)
+    if (turn && top) {
+      fades.set(top.id, turn)
+      started.set(top.id, turn.fadeN)
+    }
     pics = next
   }
   // Every running fade moves `by` toward its end, as on the UI thread: a
@@ -216,6 +226,23 @@ describe('the bottom is always at full, whatever the order of a fade end and a t
     v.deliver()
     v.commit()
     expect(v.pics.top?.mode).toBe('plain')
+    v.settle()
+    expect(v.pics.bottom.mode).toBe('height')
+  })
+
+  it('a top back at full turns bottom and is picked away in the same batch: it still fades out', () => {
+    const v = view('plain')
+    v.tap('height')
+    v.commit()
+    v.run(0.4)
+    v.tap('plain')
+    v.commit()
+    v.run()
+    // The end and the next tap land in one React batch: Plain is the top in
+    // both renders, so the view never sees it stop being the top.
+    v.deliver()
+    v.tap('height')
+    v.commit()
     v.settle()
     expect(v.pics.bottom.mode).toBe('height')
   })

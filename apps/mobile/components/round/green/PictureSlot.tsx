@@ -4,8 +4,8 @@ import { P } from '../../paper/tokens'
 
 const FADE = { duration: 180, easing: Easing.out(Easing.cubic) }
 
-/** The top picture on screen: its id and opacity, for a switch to read and turn. */
-export type TopOpacity = { id: number; o: SharedValue<number> }
+/** The top picture on screen: its id, opacity and the fade it runs, for a switch to read and turn. */
+export type TopOpacity = { id: number; o: SharedValue<number>; fadeN: number }
 
 /**
  * Runs a top's fade toward `to`, from the opacity it is at; `onEnd(fadeN)`
@@ -14,8 +14,9 @@ export type TopOpacity = { id: number; o: SharedValue<number> }
  * holds Reanimated's view updates until it is mounted (ReanimatedCommitHook),
  * so a fade still running the old way meanwhile showed a drop toward the other mode.
  */
-export function fadeTop(o: SharedValue<number>, to: 0 | 1, fadeN: number, onEnd: (fadeN: number) => void) {
-  o.value = withTiming(to, FADE, (done) => {
+export function fadeTop(top: TopOpacity, to: 0 | 1, fadeN: number, onEnd: (fadeN: number) => void) {
+  top.fadeN = fadeN
+  top.o.value = withTiming(to, FADE, (done) => {
     'worklet'
     if (done) runOnJS(onEnd)(fadeN)
   })
@@ -26,8 +27,10 @@ export function fadeTop(o: SharedValue<number>, to: 0 | 1, fadeN: number, onEnd:
 // past the outline) shows through while it is at full. It fades as one layer
 // (needsOffscreenAlphaCompositing): Android otherwise applies the opacity to
 // each child, so the paper went see-through and the outline, rulers and flag
-// the two pictures share dimmed mid-fade. A picture starts its own fade when
-// it becomes the top; later turns come from the switch (fadeTop). A fade out
+// the two pictures share dimmed mid-fade. The top starts its own fade for each
+// fadeN it is not already running: when it becomes the top, or when a fade end
+// and a switch land in one render, so it stays the top with a new fade (a
+// turn at the tap already runs its fadeN, fadeTop). A fade out
 // waits two frames: the switch can also add map layers, which rnmapbox does
 // on the UI thread, and a fade started then stalled, then cut.
 export function PictureSlot({
@@ -49,18 +52,18 @@ export function PictureSlot({
   children: ReactNode
 }) {
   const o = useSharedValue(1)
+  const mine = useRef<TopOpacity>({ id, o, fadeN: -1 }).current
   const isTop = fade !== null
   useLayoutEffect(() => {
     if (!isTop) return
-    const mine = { id, o }
     topRef.current = mine
     return () => {
       if (topRef.current === mine) topRef.current = null
     }
-  }, [isTop, id, o, topRef])
+  }, [isTop, mine, topRef])
   useEffect(() => {
-    if (!fade) return
-    const run = () => live(fadeN) && fadeTop(o, fade === 'in' ? 1 : 0, fadeN, onEnd)
+    if (!fade || mine.fadeN === fadeN) return
+    const run = () => live(fadeN) && mine.fadeN !== fadeN && fadeTop(mine, fade === 'in' ? 1 : 0, fadeN, onEnd)
     if (fade === 'in') {
       run()
       return
@@ -73,9 +76,9 @@ export function PictureSlot({
       cancelAnimationFrame(first)
       cancelAnimationFrame(second)
     }
-    // Starts when the picture becomes the top only; a turn after that is fadeTop's.
+    // A turn of the fade it runs is fadeTop's, at the tap.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isTop])
+  }, [isTop, fadeN])
   const style = useAnimatedStyle(() => ({ opacity: o.value }))
   return (
     <Animated.View
