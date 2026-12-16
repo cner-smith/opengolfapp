@@ -92,8 +92,8 @@ describe('reviewedShotYards', () => {
   const rows = buildInitialRows([tee, second], 4, pin.lat, pin.lng)
 
   it('gives a shot its start to the next start', () => {
-    expect(reviewedShotYards(rows, 0)).toBe(rows[0]!.distanceYards)
-    expect(rows[0]!.distanceYards).not.toBe(rows[0]!.distanceToPin)
+    // 0.0018° of latitude, about 219 yd; the tee is about 438 yd from the pin.
+    expect(reviewedShotYards(rows, 0)).toBeCloseTo(219, -1)
   })
 
   it('gives the last shot none, as its finish is only assumed to be the pin', () => {

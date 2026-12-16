@@ -729,8 +729,9 @@ export function reviewedPuttLengthFt(row: Pick<ReviewedShotRow, 'puttLengthFt' |
 }
 
 // How far reviewed shot `index` went (start → finish), or null when unknown.
-// The last shot's finish is taken to be the pin, so its own "distance" is just
-// its distance to the pin (shown beside it anyway), and false when Finish hole
+// The review builds rows from shot starts only: the last shot's finish is
+// never recorded, just taken to be the pin. So its "distance" is only its
+// distance to the pin (shown beside it anyway), and wrong when Finish hole
 // came before the hole's later shots were marked (#1848).
 export function reviewedShotYards(rows: readonly Pick<ReviewedShotRow, 'distanceYards'>[], index: number): number | null {
   return index === rows.length - 1 ? null : rows[index]!.distanceYards
