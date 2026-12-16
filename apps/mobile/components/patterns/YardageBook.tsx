@@ -23,9 +23,10 @@ const short = (c: Club) => (c === 'driver' ? 'dr' : c === 'putter' ? 'Putter' : 
 // ⓘ here: the gap numbers ride the rules between the club keys, too small and
 // too close to the keys to be their own tap target.
 const CELL = 54
-// mass 1 set explicitly: Reanimated 4 defaults to mass 4, which would make
-// this spring slow and bouncy (zeta 0.3 instead of 0.6).
-const MARKER_SPRING = { damping: 18, stiffness: 220, mass: 1 }
+// mass 1 set explicitly: Reanimated 4 defaults to mass 4. Critically damped
+// (zeta = 30 / (2 * sqrt(220)) = 1.01): damping 18 (zeta 0.6) overshot about 9%
+// of the travel, so a long slide ran into the cell past the chosen club (#1845).
+const MARKER_SPRING = { damping: 30, stiffness: 220, mass: 1 }
 // The right-edge fade: four strips of page paper, strongest at the edge
 // (no gradient library in the app).
 const FADE = [0.1, 0.35, 0.6, 0.85]

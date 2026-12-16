@@ -74,7 +74,8 @@ export function AppBar({ title, scrolledTitle, progress, right, back }: AppBarPr
   )
 }
 
-// 2 dp of forest along the bar's bottom edge, growing from the left as the
+// 2 dp of forest along the bar's bottom edge (forestOnInk: plain forest all
+// but vanished on the near-black bar, #1844), growing from the left as the
 // reader scrolls (it follows the finger, so it stays under Reduce Motion).
 // At the end it holds 600 ms, then fades to the line colour; Reduce Motion
 // skips that fade.
@@ -90,7 +91,7 @@ function ReadingLine({ progress }: { progress: SharedValue<number> }) {
   )
   const style = useAnimatedStyle(() => ({
     transform: [{ scaleX: Math.min(1, Math.max(0, progress.value)) }],
-    backgroundColor: interpolateColor(settled.value, [0, 1], [P.forest, P.line]),
+    backgroundColor: interpolateColor(settled.value, [0, 1], [P.forestOnInk, P.line]),
   }))
   return (
     <Animated.View
