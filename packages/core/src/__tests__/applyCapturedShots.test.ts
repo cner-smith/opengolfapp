@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyCapturedShots, reviewedPuttLengthFt, reviewedRowToShotFields, type ReviewedShotRow } from '../round'
+import { applyCapturedShots, buildInitialRows, reviewedPuttLengthFt, reviewedRowToShotFields, reviewedShotYards, type ReviewedShotRow } from '../round'
 
 const row = (overrides: Partial<ReviewedShotRow> = {}): ReviewedShotRow => ({
   shotNumber: 3,
@@ -80,5 +80,24 @@ describe('applyCapturedShots', () => {
     const before = { ...input }
     applyCapturedShots([input], [{ club: 'putter', lie_type: 'green', putt_result: 'made' }])
     expect(input).toEqual(before)
+  })
+})
+
+describe('reviewedShotYards', () => {
+  // Finish hole after two marks on a par 4: the last row is drawn to the pin,
+  // so its start → end is its distance to the pin, not how far it went (#1848).
+  const tee = { lat: 35.5556, lng: -97.6012 }
+  const second = { lat: 35.5574, lng: -97.6012 }
+  const pin = { lat: 35.5594, lng: -97.6012 }
+  const rows = buildInitialRows([tee, second], 4, pin.lat, pin.lng)
+
+  it('gives a shot its start to the next start', () => {
+    expect(reviewedShotYards(rows, 0)).toBe(rows[0]!.distanceYards)
+    expect(rows[0]!.distanceYards).not.toBe(rows[0]!.distanceToPin)
+  })
+
+  it('gives the last shot none, as its finish is only assumed to be the pin', () => {
+    expect(rows[1]!.distanceYards).toBe(rows[1]!.distanceToPin)
+    expect(reviewedShotYards(rows, 1)).toBeNull()
   })
 })

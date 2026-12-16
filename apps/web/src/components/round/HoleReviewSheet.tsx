@@ -10,6 +10,7 @@ import {
   holeReviewHeadline,
   horizontalBreakFromAim,
   reviewRowsAfterEdit,
+  reviewedShotYards,
   reviewedPuttLengthFt,
   seedReviewTally,
   withReplayLies,
@@ -280,6 +281,7 @@ export function HoleReviewSheet({
             <ShotRow
               key={row.shotNumber}
               row={row}
+              shotYards={reviewedShotYards(rows, idx)}
               onOpenAimer={() => setAimingShot(row.shotNumber)}
               onChange={(next) => {
                 // `row` is this render's rows[idx]. The tally moves here, not
