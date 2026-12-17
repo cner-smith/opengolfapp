@@ -162,7 +162,6 @@ export function userMessage(e: unknown): string {
 
 const NO_SIGNAL = "No signal. Try again once you're back online."
 
-
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? ''
 
