@@ -549,15 +549,13 @@ function RoundScreen() {
       const { error: delErr } = await deleteRound(supabase, round.id, user.id)
       if (delErr) throw delErr
       // Wipe ALL cached screens — home/list/detail caches would
-      // resurrect the deleted round as a ghost (#705 redux). Home draws its
-      // saved list on focus, so that goes first (#1869).
+      // resurrect the deleted round as a ghost (#705 redux); so would Home's saved list (#1869).
       clearScreenCache()
       await forgetSavedRound(user.id, round.id)
       setDialog(null)
       router.replace('/(app)')
     } catch (e) {
-      // Reset so the `deleting` guard can't wedge the button on retry;
-      // surface the reason instead of hanging on "Deleting…" forever.
+      // Reset so the `deleting` guard can't wedge the button on retry; say why.
       setDeleting(false)
       setDialog(null)
       Alert.alert('Delete failed', userMessage(e))
