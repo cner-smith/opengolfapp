@@ -10,7 +10,7 @@ name: iOS smoke — sign in, tabs, live round
     permissions:
       all: allow
 - extendedWaitUntil:
-    visible: "Sign in to OGA"
+    visible: "Welcome back."
     timeout: 60000
 - takeScreenshot: 01-login
 - tapOn:
@@ -20,7 +20,7 @@ name: iOS smoke — sign in, tabs, live round
     below: "Password"
 - inputText: ${E2E_PASSWORD}
 # hideKeyboard can't dismiss the iOS keyboard here; tapping the heading does.
-- tapOn: "Sign in to OGA"
+- tapOn: "Welcome back."
 - tapOn: "Sign in"
 - extendedWaitUntil:
     visible: "Not Now"
