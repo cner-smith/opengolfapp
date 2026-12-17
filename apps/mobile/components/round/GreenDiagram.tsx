@@ -10,7 +10,7 @@ import Animated, {
   useAnimatedProps,
   useSharedValue,
 } from 'react-native-reanimated'
-import type { BreakDirection } from '@oga/core'
+import { MAX_PUTT_BREAK_INCHES, type BreakDirection } from '@oga/core'
 import { useUnits } from '../../hooks/useUnits'
 import { TYPE } from '../../lib/typography'
 import { Rocker } from '../paper/Paper'
@@ -31,7 +31,6 @@ export interface GreenDiagramProps {
 
 const SVG_WIDTH = 300
 const SVG_HEIGHT = 240
-const PX_PER_INCH = 3
 const CENTER_X = 150
 // Handle visual range, in SVG units. Stays inside the green trapezoid
 // (front edge 30→270). Both the worklet handle position and the
@@ -41,10 +40,11 @@ const CENTER_X = 150
 // updating the stored value while the handle stopped, producing drift.
 const HANDLE_MIN_X = 50
 const HANDLE_MAX_X = 250
-// Max aim offset the handle (and therefore the numeric input) can reach,
-// derived from the handle's visual range so the two controls can never
-// disagree — typing 40 clamps to the same edge dragging past it does.
-const MAX_OFFSET_INCHES = Math.round((HANDLE_MAX_X - CENTER_X) / PX_PER_INCH)
+// The handle's edge stop is the break cap, so the typed number and the
+// dragged handle reach the same edge (typing 150 clamps to where dragging
+// past the stop does).
+const MAX_OFFSET_INCHES = MAX_PUTT_BREAK_INCHES
+const PX_PER_INCH = (HANDLE_MAX_X - CENTER_X) / MAX_OFFSET_INCHES
 
 type AimDir = 'left' | 'straight' | 'right'
 const SEG_LABEL: Record<AimDir, string> = {
