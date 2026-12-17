@@ -307,8 +307,8 @@ describe('expectedStrokesCaption', () => {
     expect(expectedStrokesCaption(18, 4).caption).toBe('for an 18.0\nto hole out')
     expect(expectedStrokesCaption(-8, 4).caption).toBe('for a +8.0\nto hole out')
   })
-  it('has no spoken sentence without a number', () => {
-    expect(expectedStrokesCaption(14, null).label).toBeNull()
+  it('says the number is not known yet without one', () => {
+    expect(expectedStrokesCaption(14, null).label).toBe('Expected strokes not known yet')
   })
 })
 
