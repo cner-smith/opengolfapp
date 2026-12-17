@@ -71,8 +71,8 @@ export function GreenSpeedStepper({
 
 // The round's details: saves rounds.green_stimp once the presses stop, so a
 // run of clicks is one write and can't land out of order. A failed save puts
-// the last saved value back and says why. Leaving the page sends a pending
-// value at once.
+// the last saved value back and says why. Leaving the page, or closing or
+// reloading the tab, sends a pending value at once.
 export function RoundGreenSpeed({
   roundId,
   userId,
@@ -87,12 +87,23 @@ export function RoundGreenSpeed({
   const [error, setError] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pending = useRef<{ v: number | null } | null>(null)
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-    if (!pending.current) return
-    void updateRound(supabase, roundId, { green_stimp: pending.current.v }, userId).then(() =>
-      qc.invalidateQueries({ queryKey: ['round', roundId] }),
-    )
+  // Unmount (in-app navigation) or a reload / tab close (pagehide): send a
+  // pending value now. On pagehide it's best effort; supabase-js has no keepalive.
+  useEffect(() => {
+    const flush = () => {
+      if (timer.current) clearTimeout(timer.current)
+      const p = pending.current
+      if (!p) return
+      pending.current = null
+      void updateRound(supabase, roundId, { green_stimp: p.v }, userId).then(() =>
+        qc.invalidateQueries({ queryKey: ['round', roundId] }),
+      )
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
   }, [roundId, userId, qc])
 
   function change(next: number | null) {
