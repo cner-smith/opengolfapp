@@ -118,6 +118,7 @@ export function HoleBlock(p: {
     .filter(Boolean)
     .join(' · ')
   const { caption, label } = expectedStrokesCaption(p.handicap, p.expected)
+  const long = (p.distance?.value.split('.')[0]?.length ?? 0) >= 4
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 50, padding: '0 2px' }}>
@@ -156,9 +157,10 @@ export function HoleBlock(p: {
         {/* "to hole out" sits on the hero's baseline, as "to the pin" does (see
             mobile HeroRow). */}
         <div style={{ flex: 1, minWidth: 0, padding: '0 8px', marginBottom: -1 }} role={label ? 'img' : undefined} aria-label={label ?? undefined}>
-          <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '20px', color: p.expected == null ? P.ink35 : P.ink }}>
+          <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '20px', whiteSpace: 'nowrap', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
-            {p.expected != null && <span style={{ ...body, fontStyle: 'normal', fontSize: 12 }}> strokes</span>}
+            {/* Beside a 4-digit hero the column is too narrow for the word (as mobile). */}
+            {p.expected != null && !long && <span style={{ ...body, fontStyle: 'normal', fontSize: 12 }}> strokes</span>}
           </div>
           <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink, whiteSpace: 'pre-line', textWrap: 'balance' }}>{caption}</div>
         </div>
