@@ -112,7 +112,10 @@ export default function RoundsList() {
         clearScreenCache()
         // The round screen stays mounted behind this one; tell it (#613).
         DeviceEventEmitter.emit('oga:roundDeleted', id)
-        setRounds((prev) => prev.filter((r) => r.id !== id))
+        const kept = rounds.filter((r) => r.id !== id)
+        setRounds(kept)
+        // The saved offline list too, or it would bring the round back offline.
+        writeCache(offlineKeys.roundsList(user.id), kept)
         // Delay so VoiceOver doesn't swallow the announce while focus
         // shifts from the dismissing ConfirmDialog.
         setTimeout(() => {
@@ -125,7 +128,7 @@ export default function RoundsList() {
         setPendingDelete(null)
       }
     },
-    [user],
+    [user, rounds],
   )
 
   // The best whole round of the newest 20 carries its pencil ring (#1723).
