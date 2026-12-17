@@ -448,7 +448,8 @@ export function savedPuttFt(
 }
 
 // One-line putt summary parts — unit-aware distance + result, e.g.
-// ["4 ft", "Made"] or ["12 ft", "Short Left"]. The miss is derived
+// ["4 ft", "Made"] or ["12 ft", "Short Left"]. A long miss reads "Past", as
+// the miss keys say (#1873); the stored value stays 'long'. The miss is derived
 // axes-first (putt_distance_result / putt_direction_result are the canonical
 // columns; legacy combined putt_result is the back-compat fallback) so web
 // and mobile can't drift on derivation again (#601). Callers join with ' · '
@@ -463,13 +464,15 @@ export function summarizePuttParts(
   if (shot.putt_result === 'made') {
     result = 'Made'
   } else {
-    const miss = [shot.putt_distance_result, shot.putt_direction_result]
+    const miss = [shot.putt_distance_result === 'long' ? 'past' : shot.putt_distance_result, shot.putt_direction_result]
       .filter((v): v is string => Boolean(v))
       .map(cap)
       .join(' ')
     result =
       miss ||
-      (shot.putt_result
+      (shot.putt_result === 'long'
+        ? 'Past'
+        : shot.putt_result
         ? PUTT_RESULT_LABELS[
             shot.putt_result as keyof typeof PUTT_RESULT_LABELS
           ] ?? shot.putt_result

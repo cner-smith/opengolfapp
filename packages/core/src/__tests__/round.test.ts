@@ -279,6 +279,15 @@ describe('summarizePuttParts', () => {
       ),
     ).toEqual(['12 ft', 'Short Left'])
   })
+  it('a long miss reads Past, as the miss keys say (#1873), legacy putt_result too', () => {
+    expect(
+      summarizePuttParts(
+        summaryFields({ putt_distance_ft: 26, putt_distance_result: 'long', putt_direction_result: 'left' }),
+        'yards',
+      ),
+    ).toEqual(['26 ft', 'Past Left'])
+    expect(summarizePuttParts(summaryFields({ putt_distance_ft: 9, putt_result: 'long' }), 'yards')).toEqual(['9 ft', 'Past'])
+  })
   it('single-axis miss', () => {
     expect(
       summarizePuttParts(

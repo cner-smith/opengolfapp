@@ -30,6 +30,7 @@ import {
   savedPuttFt,
   isPuttShot,
   shotRowToDraft,
+  summarizePuttParts,
   summarizeShotParts,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
@@ -275,7 +276,6 @@ function ShotRowView({
   onPress: () => void
 }) {
   const isPutt = isPuttShot(shot.lie_type)
-  const puttFt = savedPuttFt(shot)
   const clubLabel = isPutt
     ? 'Putt'
     : shot.club
@@ -283,17 +283,8 @@ function ShotRowView({
       : '—'
   const lieLabel = shot.lie_type ? LIE_TYPE_LABELS[shot.lie_type as LieType] : null
   const sub = isPutt
-    ? [
-        // formatPuttDistance: metres mode read "6 ft" here.
-        puttFt != null ? formatPuttDistance(puttFt, unit) : null,
-        shot.putt_result === 'made'
-          ? 'Made'
-          : [shot.putt_distance_result, shot.putt_direction_result]
-              .filter(Boolean)
-              .join(' '),
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    ? // Same core summary as web's shot list: unit-aware length, "Past Left" (#1873).
+      summarizePuttParts(shot, unit).join(' · ')
     : // Distance + the result axes ("Thin · Draw"), same helper as web's list.
       [lieLabel, ...summarizeShotParts(shot, null, unit)].filter(Boolean).join(' · ')
 
