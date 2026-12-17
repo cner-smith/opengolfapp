@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BreakDirection } from '@oga/core'
+import { MAX_PUTT_BREAK_INCHES, type BreakDirection } from '@oga/core'
 import { useUnits } from '../../hooks/useUnits'
 
 export type { BreakDirection }
@@ -41,9 +41,9 @@ export function GreenDiagram({
   const rightBackY = 100 + (breakDirection === 'uphill' ? -10 : 0)
   const trapezoid = `M30 ${leftFrontY} L270 ${rightFrontY} L240 ${rightBackY} L60 ${leftBackY} Z`
 
-  // Aim handle x is driven by aimOffsetInches. Show ±20 in range covering
-  // ~70 px each side. Clamp visually so the handle stays on the green.
-  const PX_PER_INCH = 3
+  // Aim handle x is driven by aimOffsetInches. The edge stops (x 50–250)
+  // are the break cap, so the handle always shows what a drag saves.
+  const PX_PER_INCH = 100 / MAX_PUTT_BREAK_INCHES
   const handleX = clamp(150 + aimOffsetInches * PX_PER_INCH, 50, 250)
   const handleY = 150
   // Curve: quadratic bezier from ball through handle area to pin x.
@@ -59,7 +59,7 @@ export function GreenDiagram({
     const inv = ctm.inverse()
     const local = pt.matrixTransform(inv)
     const offsetInches = (local.x - 150) / PX_PER_INCH
-    onAimChange(Math.round(clamp(offsetInches, -50, 50)))
+    onAimChange(Math.round(clamp(offsetInches, -MAX_PUTT_BREAK_INCHES, MAX_PUTT_BREAK_INCHES)))
   }
 
   useEffect(() => {

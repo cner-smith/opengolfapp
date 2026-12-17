@@ -14,6 +14,10 @@ export const FEET_TO_CM = 30.48
 
 // A putt's aim offset: inches left (−) or right (+) of the hole on the green
 // diagram, stored as aim_offset_yards to 0.1 yd.
+// The most break either app lets a player enter, typed or dragged (10 ft:
+// steep greens need several feet).
+export const MAX_PUTT_BREAK_INCHES = 120
+
 export function aimOffsetInchesToYards(inches: number): number {
   return Math.round((inches / 36) * 10) / 10
 }
