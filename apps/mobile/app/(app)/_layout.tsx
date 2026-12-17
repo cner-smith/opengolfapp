@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Tabs, Redirect, router, usePathname } from 'expo-router'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
@@ -198,6 +198,7 @@ export default function AppLayout() {
         name="index"
         options={{
           title: 'Home',
+          tabBarAccessibilityLabel: tabName('Home', 1),
           tabBarIcon: ({ focused }) => <TabIcon name="home-outline" on={focused} />,
         }}
       />
@@ -205,6 +206,7 @@ export default function AppLayout() {
         name="rounds"
         options={{
           title: 'Rounds',
+          tabBarAccessibilityLabel: tabName('Rounds', 2),
           tabBarIcon: ({ focused }) => <TabIcon name="format-list-bulleted" on={focused} />,
         }}
       />
@@ -216,6 +218,7 @@ export default function AppLayout() {
         name="insights"
         options={{
           title: 'Insights',
+          tabBarAccessibilityLabel: tabName('Insights', 4),
           tabBarIcon: ({ focused }) => <TabIcon name="chart-line" on={focused} />,
         }}
       />
@@ -223,6 +226,7 @@ export default function AppLayout() {
         name="practice"
         options={{
           title: 'Practice',
+          tabBarAccessibilityLabel: tabName('Practice', 5),
           tabBarIcon: ({ focused }) => <TabIcon name="golf-tee" on={focused || practiceLit} />,
           tabBarLabel: ({ focused, children }) => <TabLabel on={focused || practiceLit} text={children} />,
           ...(practiceLit && {
@@ -255,6 +259,14 @@ export default function AppLayout() {
     </UnitsProvider>
     </ErrorBoundary>
   )
+}
+
+// The cross-fade label (a function tabBarLabel) leaves the tab with no name:
+// bottom-tabs names a tab only from a string label, so iOS fell back to reading
+// the icon glyph and both label copies. Name it as bottom-tabs did, counting
+// the 5 tabs on the bar.
+function tabName(title: string, n: number) {
+  return Platform.OS === 'ios' ? `${title}, tab, ${n} of 5` : title
 }
 
 // The splash's 'oga.' at rest: cream, the period in forest lifted for the ink.
