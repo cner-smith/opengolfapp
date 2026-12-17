@@ -20,6 +20,7 @@ import { FONT_CAP, P } from '../paper/tokens'
 // "Not sure" (the default) beside a − value + stepper, 7 to 14 in halves.
 // To a screen reader the stepper is one adjustable control that says its
 // value ("Not sure" or the reading); "Not sure" says whether it's selected.
+// The − and + keys inside it are hidden from screen readers, so it is one stop.
 export function GreenSpeedStepper({
   value,
   onChange,
@@ -71,16 +72,21 @@ export function GreenSpeedStepper({
             const dir = e.nativeEvent.actionName === 'increment' ? 1 : -1
             if (value !== (dir < 0 ? STIMP_MIN : STIMP_MAX)) step(dir)
           }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
         >
-          {stepKey(-1)}
-          <Text
-            maxFontSizeMultiplier={FONT_CAP}
-            style={[TYPE.serif, { minWidth: 52, textAlign: 'center', fontSize: 24, lineHeight: 30, color: value == null ? P.ink35 : P.ink }]}
+          <View
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
           >
-            {value == null ? '–' : formatStimp(value)}
-          </Text>
-          {stepKey(1)}
+            {stepKey(-1)}
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              style={[TYPE.serif, { minWidth: 52, textAlign: 'center', fontSize: 24, lineHeight: 30, color: value == null ? P.ink35 : P.ink }]}
+            >
+              {value == null ? '–' : formatStimp(value)}
+            </Text>
+            {stepKey(1)}
+          </View>
         </View>
       </View>
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
