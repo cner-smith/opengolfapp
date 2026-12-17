@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { calculateHandicapIndex, finishRoundPlan } from '@oga/core'
+import { calculateHandicapIndex, finishRoundPlan, handicapIndexStorable } from '@oga/core'
 import {
   getCourseTees,
   getHoleScoresForRound,
@@ -116,14 +116,15 @@ export async function completeRound({
       .map((r) => r.score_differential)
       .filter((d): d is number => d != null)
     const newIndex = calculateHandicapIndex(diffs)
-    if (newIndex != null) {
-      const { error: profileError } = await updateProfile(
-        supabase,
-        userId,
-        { handicap_index: newIndex },
-      )
-      if (profileError) console.warn('[completeRound] handicap index update failed', profileError.message)
+    if (newIndex == null) return
+    // Past the profiles CHECK (handicap_range, -10..54) the update fails and
+    // the old index stays (#1883): skip it, and say so.
+    if (!handicapIndexStorable(newIndex)) {
+      console.error('[completeRound] recomputed handicap index out of range, not saved', newIndex)
+      return
     }
+    const { error: profileError } = await updateProfile(supabase, userId, { handicap_index: newIndex })
+    if (profileError) console.error('[completeRound] handicap index update failed', profileError.message)
   }
 }
 

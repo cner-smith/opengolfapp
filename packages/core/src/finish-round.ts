@@ -181,8 +181,14 @@ export function inferHoleStatUpserts(
 }
 
 // WHS score differential from the net-double-bogey-adjusted gross, or null:
-// no rated tee (most crawled courses), or not a complete 9- or 18-hole round
+// no rated tee (most crawled courses), or not a complete 18-hole round
 // (#711, #727; see playedRowsForDifferential).
+// A 9 never gets one (#1883). WHS (2024 Rule 5.1b) rates a 9-hole score with
+// the 9-hole Course and Slope Rating and adds an expected 9-hole differential
+// from the player's index. OGA can do neither: course_tees doesn't say whether
+// its rating is for 9 or 18 holes (a 9-hole course with an 18-hole 62.5 gave a
+// beginner -17.3), and the expected-score formula isn't published. A wrong
+// differential moves the index, so a 9 stays out of it.
 export function roundDifferential(args: {
   tee: CourseTeeRow | null
   roundHoleCount: number | null | undefined
@@ -201,7 +207,7 @@ export function roundDifferential(args: {
     args.roundHoleCount,
     holes.filter((h) => !h.loop_of).map((h) => h.number),
   )
-  const played = holeCount == null ? null : playedRowsForDifferential(rows, holeCount)
+  const played = holeCount === 18 ? playedRowsForDifferential(rows, holeCount) : null
   if (!played) return null
   const adjusted = adjustedScore(played, args.handicap, {
     courseRating: tee.course_rating,
