@@ -282,8 +282,13 @@ export function HoleReviewSheet({
       style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 40 }}
     >
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: P.scrim }, scrimStyle]} />
-      {/* Hole review sheet (#611 §11): paper, top ≈ 85 % of the screen. */}
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, top: insets.top + 123 }, sheetStyle]}>
+      {/* Hole review sheet (#611 §11): paper, top ≈ 85 % of the screen. Hidden
+          from screen readers while Aim & break covers it (#1881). */}
+      <Animated.View
+        accessibilityElementsHidden={aimingShot != null}
+        importantForAccessibility={aimingShot != null ? 'no-hide-descendants' : 'auto'}
+        style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, top: insets.top + 123 }, sheetStyle]}
+      >
       <PaperSurface
         style={{
           flex: 1,
@@ -847,7 +852,10 @@ function AimerOverlay({
       horizontal: row.breakDirectionHorizontal ?? null,
     }) ?? 'straight'
   return (
-    <PaperSurface style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, paddingTop: insets.top }}>
+    <PaperSurface
+      accessibilityViewIsModal
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, paddingTop: insets.top }}
+    >
       <View style={{ paddingHorizontal: 22, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderColor: P.ink }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>Aim & break</Text>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>Shot {row.shotNumber} · read the green</Text>

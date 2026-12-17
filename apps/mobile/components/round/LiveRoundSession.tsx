@@ -362,6 +362,7 @@ export default function LiveRoundSession({
   const projectRef = useRef<((pts: LatLng[]) => Promise<[number, number][] | null>) | null>(null)
   const [puttDrop, setPuttDrop] = useState<{ from: [number, number]; to: [number, number] } | null>(null)
   const [sheetHeld, setSheetHeld] = useState(false)
+  const reviewOpen = finalState.roundState === 'SUMMARY' && !sheetHeld
   const reduceMotion = useReducedMotion()
   const endPuttDrop = useCallback(() => setPuttDrop(null), [])
   const playPuttDrop = async () => {
@@ -500,7 +501,7 @@ export default function LiveRoundSession({
       // The review sheet owns Back while it shows. This effect re-subscribes on
       // most renders, and RN runs the newest listener first, so without this
       // it jumped ahead of the sheet's and asked "Leave round?" (#971).
-      if (finalState.roundState === 'SUMMARY' && !sheetHeld) return false
+      if (reviewOpen) return false
       // Editing a hole that isn't saved yet (review ✕ / Back): Back returns
       // to its review rather than asking to leave the round (#938).
       const editingUnsaved = holeNumber < furthestHoleReached && data.shots.length > 0 &&
@@ -597,6 +598,12 @@ export default function LiveRoundSession({
   return (
     <CoachProvider>
     <View style={{ flex: 1, backgroundColor: P.chrome }} {...bothTouchProps(idle.touchProps, keysIdle.touchProps)}>
+      {/* The review sheet covers the round: screen readers can't reach behind it either (#1881). */}
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={reviewOpen}
+        importantForAccessibility={reviewOpen ? 'no-hide-descendants' : 'auto'}
+      >
       <LiveRoundHeader
         onHelp={coach.openHelp}
         holeNumber={holeNumber}
@@ -889,6 +896,7 @@ export default function LiveRoundSession({
           />
         )}
       </View>
+      </View>
 
       <HoleModals
         scorecardOpen={scorecardOpen}
@@ -955,7 +963,7 @@ export default function LiveRoundSession({
         onCancel={() => setDeleteShotId(null)}
       />
       <HoleReviewSheet
-        visible={finalState.roundState === 'SUMMARY' && !sheetHeld}
+        visible={reviewOpen}
         holeNumber={holeNumber}
         isLastHole={actions.finishesRound}
         par={data.resolvedHole?.par ?? data.currentHole.par}
