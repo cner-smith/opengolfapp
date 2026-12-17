@@ -16,7 +16,6 @@ import {
   shortClubLabel,
   shotLegReadout,
   summarizeShotStep,
-  holeTeeBox,
   holeScoreAfterDelete,
   withoutShot,
   PUTTING_RADIUS_YARDS,
@@ -339,14 +338,6 @@ export function PastRoundMap({
     () => placed.filter((s) => s.start != null).length,
     [placed],
   )
-
-  // Tee box: core holeTeeBox, the same rule as the live round and web (#1483).
-  // `placed[0]` is shot 1 (saved or a draft); the course tee only before it has a start.
-  const teeBox = useMemo<[LatLng, LatLng] | null>(() => {
-    const first = placed[0]
-    const shot1 = first?.start ? { start: first.start, aim: first.aim ?? null } : null
-    return holeTeeBox(shot1, null, tee, effectivePin)
-  }, [placed, tee, effectivePin])
 
   // Keep hole_scores.score honest with the placed-shot count (a placed shot
   // IS a stroke) plus this hole's penalty strokes — a stroke-and-distance OB
@@ -877,8 +868,6 @@ export function PastRoundMap({
           fitHole={(placed[0]?.start ?? tee) && effectivePin ? [(placed[0]?.start ?? tee)!, effectivePin] : null}
           pin={storedPin}
           roundPin={roundPin}
-          tee={tee}
-          teeBox={teeBox}
           aim={active?.aim ?? null}
           ball={active?.start ?? null}
           pastCrumbs={pastCrumbs}

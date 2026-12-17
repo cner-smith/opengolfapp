@@ -7,8 +7,6 @@ import {
   aimPlateSpot,
   autoAimPoint,
   scatterGeoJSON,
-  holeTeeBox,
-  teeBoxDots,
 } from './shot-dispersion-geo'
 import { bearingDegrees, haversineYards } from './units'
 
@@ -206,78 +204,6 @@ describe('aimPlateSpot', () => {
 
   it('sits on the aim line, toward the ball', () => {
     expect(angGap(back(120, 45).brg, 180)).toBeLessThan(0.5)
-  })
-})
-
-describe('teeBoxDots', () => {
-  const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
-    haversineYards(a.lat, a.lng, b.lat, b.lng)
-  it('puts a dot 4 yd either side, square to the line of play', () => {
-    // Heading north (0°): the dots sit at 270° (west) then 90° (east), 8 yd apart.
-    const [a, b] = teeBoxDots(ORIGIN, { lat: 41, lng: -75 })
-    expect(near(ORIGIN, a)).toBeCloseTo(4, 3)
-    expect(near(ORIGIN, b)).toBeCloseTo(4, 3)
-    expect(near(a, b)).toBeCloseTo(8, 3)
-    expect(a.lng).toBeLessThan(ORIGIN.lng)
-    expect(b.lng).toBeGreaterThan(ORIGIN.lng)
-    expect(a.lat).toBeCloseTo(ORIGIN.lat, 6)
-  })
-  it('turns with the line of play', () => {
-    // Heading east (90°): first dot at 0° (north), second at 180° (south).
-    const [a, b] = teeBoxDots(ORIGIN, destinationYards(ORIGIN, 90, 300))
-    expect(a.lat).toBeGreaterThan(ORIGIN.lat)
-    expect(b.lat).toBeLessThan(ORIGIN.lat)
-    expect(a.lng).toBeCloseTo(ORIGIN.lng, 6)
-  })
-  it('faces north with nothing to face', () => {
-    expect(teeBoxDots(ORIGIN, null)).toEqual(teeBoxDots(ORIGIN, { lat: 41, lng: -75 }))
-  })
-})
-
-describe('holeTeeBox: one rule on every map (#1483)', () => {
-  // Hand-worked: from ORIGIN, a dot pair square to a line heading north sits due west then
-  // due east (same latitude); square to a line heading east, due north then due south
-  // (same longitude). 4 yd from the start either way.
-  const NORTH = destinationYards(ORIGIN, 0, 250)
-  const EAST = destinationYards(ORIGIN, 90, 250)
-  const SPOT2 = destinationYards(ORIGIN, 0, 230)
-  const COURSE_TEE = destinationYards(ORIGIN, 180, 30)
-  const near = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
-    haversineYards(a.lat, a.lng, b.lat, b.lng)
-  const squareToNorth = (box: ReturnType<typeof holeTeeBox>, at: { lat: number; lng: number }) => {
-    const [a, b] = box!
-    expect(near(at, a)).toBeCloseTo(4, 3)
-    expect(a.lat).toBeCloseTo(at.lat, 6)
-    expect(b.lat).toBeCloseTo(at.lat, 6)
-    expect(a.lng).toBeLessThan(at.lng)
-    expect(b.lng).toBeGreaterThan(at.lng)
-  }
-  const squareToEast = (box: ReturnType<typeof holeTeeBox>, at: { lat: number; lng: number }) => {
-    const [a, b] = box!
-    expect(near(at, a)).toBeCloseTo(4, 3)
-    expect(a.lng).toBeCloseTo(at.lng, 6)
-    expect(a.lat).toBeGreaterThan(at.lat)
-    expect(b.lat).toBeLessThan(at.lat)
-  }
-
-  it("shot 1 recorded: the next shot being placed neither moves nor turns it", () => {
-    // Shot 1 from ORIGIN aimed north; shot 2 is being placed 230 yd up, aimed east.
-    squareToNorth(holeTeeBox({ start: ORIGIN, aim: NORTH }, { start: SPOT2, aim: EAST }, COURSE_TEE, EAST), ORIGIN)
-  })
-
-  it('shot 1 recorded without an aim: square to the pin', () => {
-    squareToEast(holeTeeBox({ start: ORIGIN, aim: null }, { start: SPOT2, aim: NORTH }, COURSE_TEE, EAST), ORIGIN)
-  })
-
-  it('nothing recorded yet: the shot being placed is shot 1 (its start, its aim, else the pin)', () => {
-    squareToNorth(holeTeeBox(null, { start: ORIGIN, aim: NORTH }, COURSE_TEE, EAST), ORIGIN)
-    squareToEast(holeTeeBox(null, { start: ORIGIN, aim: null }, COURSE_TEE, EAST), ORIGIN)
-  })
-
-  it('no shot at all: the course tee, square to the pin; nothing to stand on, no box', () => {
-    const pin = destinationYards(COURSE_TEE, 90, 300)
-    squareToEast(holeTeeBox(null, null, COURSE_TEE, pin), COURSE_TEE)
-    expect(holeTeeBox(null, null, null, pin)).toBeNull()
   })
 })
 

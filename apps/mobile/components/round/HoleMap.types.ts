@@ -28,12 +28,6 @@ export interface HoleMapProps {
    * absent.
    */
   roundPin?: LatLng | null
-  tee?: LatLng | null
-  // Two dots framing the tee shot (perpendicular to the line of play), used
-  // by the past-round logger in place of the single TeeBadge. The caller
-  // (PastRoundMap) computes the positions; we only render them. When set,
-  // it supersedes the `tee` badge.
-  teeBox?: [LatLng, LatLng] | null
   aim?: LatLng | null
   ball?: LatLng | null
   /**

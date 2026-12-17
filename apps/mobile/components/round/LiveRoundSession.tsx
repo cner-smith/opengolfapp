@@ -10,7 +10,6 @@ import { ShotStepper } from './ShotStepper'
 import {
   insertedShotStart,
   isTeeLineShot,
-  holeTeeBox,
   liveStrokeNumber,
   playedHoleShotIndex,
   playedHoleStroke,
@@ -283,30 +282,6 @@ export default function LiveRoundSession({
   // The wind key over the map (6 dp of air): the wayfinder and bunker tags keep off it.
   const [windBox, setWindBox] = useState<ScreenBox | null>(null)
   const wind = useWind(user?.id, isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
-
-  // Tee box: core holeTeeBox, the same rule as web and the past-round map
-  // (#1483). Shot 1 is the saved first shot; before it is saved, the ball and
-  // aim being placed (shotNumber 1). `data.tee` is the stored course tee until
-  // a first shot exists, never the surveyed tee once one does.
-  const teeBox = useMemo<[LatLng, LatLng] | null>(() => {
-    const placing = data.shotNumber === 1 && finalState.ball
-      ? { start: finalState.ball, aim: finalState.aim }
-      : null
-    return holeTeeBox(data.shots[0] ?? null, placing, data.tee, data.roundPin ?? data.storedPin)
-  }, [
-    data.tee?.lat,
-    data.tee?.lng,
-    data.shotNumber,
-    data.shots,
-    finalState.ball?.lat,
-    finalState.ball?.lng,
-    finalState.aim?.lat,
-    finalState.aim?.lng,
-    data.roundPin?.lat,
-    data.roundPin?.lng,
-    data.storedPin?.lat,
-    data.storedPin?.lng,
-  ])
 
   // Per-club dispersion from the player's whole history (one query/session).
   // The overlay shows the club whose median distance best matches the current
@@ -649,8 +624,6 @@ export default function LiveRoundSession({
           center={center}
           pin={data.storedPin}
           roundPin={data.roundPin}
-          tee={data.tee}
-          teeBox={teeBox}
           aim={finalState.aim}
           ball={heroBall}
           overlayMode={overlayMode}
