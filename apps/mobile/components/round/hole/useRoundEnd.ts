@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import { deleteRound, getProfile } from '@oga/supabase'
 import { isNetworkTimeout, supabase, timeoutError, userMessage } from '../../../lib/supabase'
 import { logDiag, pendingCount } from '../../../lib/db'
+import { forgetSavedRound } from '../../../lib/offlineCache'
 import { syncPendingShots } from '../../../lib/sync'
 import { askForStoreReviewOnce, completeRound } from '../../../lib/completeRound'
 import type { ActiveDialog } from './types'
@@ -130,6 +131,8 @@ export function useRoundEnd({ user, round, setActiveDialog, onRoundCompleted }: 
         Alert.alert('Delete failed', userMessage(delErr))
         return
       }
+      // Home draws its saved list on focus: the round leaves it first (#1869).
+      await forgetSavedRound(user.id, round.id)
       router.replace('/(app)')
     } finally {
       setDeleting(false)

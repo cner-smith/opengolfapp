@@ -31,7 +31,7 @@ import {
 } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase, userMessage } from '../../../../lib/supabase'
-import { isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
+import { forgetSavedRound, isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
 import { cachedResume, fetchResumeHole } from '../../../../hooks/useActiveRound'
 import { askForStoreReviewOnce, completeRound } from '../../../../lib/completeRound'
 import {
@@ -549,8 +549,10 @@ function RoundScreen() {
       const { error: delErr } = await deleteRound(supabase, round.id, user.id)
       if (delErr) throw delErr
       // Wipe ALL cached screens — home/list/detail caches would
-      // resurrect the deleted round as a ghost (#705 redux).
+      // resurrect the deleted round as a ghost (#705 redux). Home draws its
+      // saved list on focus, so that goes first (#1869).
       clearScreenCache()
+      await forgetSavedRound(user.id, round.id)
       setDialog(null)
       router.replace('/(app)')
     } catch (e) {
@@ -558,7 +560,7 @@ function RoundScreen() {
       // surface the reason instead of hanging on "Deleting…" forever.
       setDeleting(false)
       setDialog(null)
-      Alert.alert('Delete failed', (e as Error).message)
+      Alert.alert('Delete failed', userMessage(e))
     }
   }
 
