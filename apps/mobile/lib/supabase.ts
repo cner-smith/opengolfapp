@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import type { Session, User } from '@supabase/supabase-js'
 import { createOgaClient } from '@oga/supabase'
 import { logDiag } from './db'
+import { isNetworkFailure } from './offlineCache'
 
 // expo-secure-store persists AES-GCM-encrypted blobs in
 // SharedPreferences on Android and Keychain on iOS. Neither has a
@@ -151,11 +152,15 @@ export function isNetworkTimeout(e: unknown): boolean {
 }
 
 /** What an Alert shows for a failed action: the timeout's own advice, without
- *  supabase-js's "AbortError:" prefix. */
+ *  supabase-js's "AbortError:" prefix, and plain words for no signal, never
+ *  RN's "TypeError: Network request failed" (#1880). */
 export function userMessage(e: unknown): string {
   const msg = (e as { message?: string } | null)?.message ?? String(e)
-  return isNetworkTimeout(e) ? msg.slice(msg.indexOf(NETWORK_TIMEOUT)) : msg
+  if (isNetworkTimeout(e)) return msg.slice(msg.indexOf(NETWORK_TIMEOUT))
+  return isNetworkFailure(e) ? NO_SIGNAL : msg
 }
+
+const NO_SIGNAL = "No signal. Try again once you're back online."
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? ''
