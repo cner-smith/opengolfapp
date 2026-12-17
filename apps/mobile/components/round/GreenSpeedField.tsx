@@ -92,7 +92,7 @@ export function GreenSpeedStepper({
 
 // The round's details: saves rounds.green_stimp once the presses stop, so a
 // run of taps is one write and can't land out of order. A failed save puts
-// the last saved value back.
+// the last saved value back. Leaving the screen sends a pending value at once.
 export function RoundGreenSpeed({
   roundId,
   userId,
@@ -106,14 +106,25 @@ export function RoundGreenSpeed({
 }) {
   const [shown, setShown] = useState(value)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<{ v: number | null } | null>(null)
+  // A tab switch unmounts this but not the screen: the screen still hears of the save.
+  const saved = useRef(onSaved)
+  saved.current = onSaved
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
-  }, [])
+    const p = pending.current
+    if (!p) return
+    void updateRound(supabase, roundId, { green_stimp: p.v }, userId).then(({ error }) => {
+      if (!error) saved.current(p.v)
+    })
+  }, [roundId, userId])
 
   function change(next: number | null) {
     setShown(next)
+    pending.current = { v: next }
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(async () => {
+      pending.current = null
       const { error } = await updateRound(supabase, roundId, { green_stimp: next }, userId)
       if (error) {
         setShown(value)
