@@ -2,6 +2,10 @@ import type { ReactNode } from 'react'
 import { Pressable, Text, View, useWindowDimensions } from 'react-native'
 import Svg, { Circle, Line, Path } from 'react-native-svg'
 import {
+  PUTT_MISS_CAPTION,
+  PUTT_MISS_DIRECTION_OPTIONS,
+  PUTT_MISS_DISTANCE_OPTIONS,
+  PUTT_MISS_ROW_LABEL,
   SHOT_CONTACT_LABELS,
   SHOT_CONTACTS,
   SHOT_SHAPE_LABELS,
@@ -12,6 +16,8 @@ import {
   splitBalancedRows,
   type LieSlopeForward,
   type LieSlopeSide,
+  type PuttDirectionResult,
+  type PuttDistanceResult,
   type ShotContact,
   type ShotResultAxes,
   type ShotShape,
@@ -50,6 +56,7 @@ export function PickerRow({ label, stacked, children }: { label: string; stacked
 export interface Opt<T extends string> {
   value: T
   label: string
+  accessibilityLabel?: string
 }
 
 // A field head: Fraunces-italic label, then its rows.
@@ -90,6 +97,32 @@ export function RockerRows<T extends string>({
           </PickerRow>
         )
       })}
+    </>
+  )
+}
+
+// A missed putt's two independent axes (CLAUDE.md), never one picker: where it
+// stopped, short or past and left or right of the hole (#1873).
+export function PuttMissRows({
+  distance,
+  direction,
+  onDistance,
+  onDirection,
+  stacked,
+}: {
+  distance: PuttDistanceResult | null
+  direction: PuttDirectionResult | null
+  onDistance: (v: PuttDistanceResult | null) => void
+  onDirection: (v: PuttDirectionResult | null) => void
+  stacked: boolean
+}) {
+  return (
+    <>
+      <RockerRows label={PUTT_MISS_ROW_LABEL} options={[...PUTT_MISS_DISTANCE_OPTIONS]} value={distance} onChange={onDistance} stacked={stacked} />
+      <RockerRows label={PUTT_MISS_ROW_LABEL} options={[...PUTT_MISS_DIRECTION_OPTIONS]} value={direction} onChange={onDirection} stacked={stacked} />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12.5 }]}>
+        {PUTT_MISS_CAPTION}
+      </Text>
     </>
   )
 }

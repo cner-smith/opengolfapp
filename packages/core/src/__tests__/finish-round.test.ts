@@ -19,13 +19,13 @@ function hs(o: Partial<HoleScoreRow> & { id: string; hole_id: string }): HoleSco
   return {
     round_id: 'r', score: 0, par: null, putts: null, penalties: 0, fairway_hit: null, gir: null, finished_at: null,
     pin_lat: null, pin_lng: null, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null,
-    stroke_index: null, ...o,
+    stroke_index: null, green_stimp: null, ...o,
   }
 }
 
 function shot(o: Partial<ShotRow> & { hole_score_id: string; shot_number: number }): ShotRow {
   return {
-    id: `${o.hole_score_id}-${o.shot_number}`, user_id: 'u', start_lat: null, start_lng: null, end_lat: null,
+    id: `${o.hole_score_id}-${o.shot_number}`, user_id: 'u', start_lat: null, start_lng: null, start_source: null, end_lat: null,
     end_lng: null, aim_lat: null, aim_lng: null, distance_to_target: null, club: null, lie_type: null, lie_slope: null,
     lie_slope_forward: null, lie_slope_side: null, shot_result: null, contact: null, shape: null, start_line: null,
     penalty: false, ob: false, aim_offset_yards: null, break_direction: null, break_direction_vertical: null,

@@ -258,6 +258,7 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
     return {
       id: overrides.id ?? 'hs',
       round_id: overrides.round_id ?? 'r',
+      green_stimp: null,
       hole_id: overrides.hole_id ?? 'h1',
       score: overrides.score ?? 4,
       par: overrides.par ?? null,
@@ -298,6 +299,7 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
       contact: null,
       shape: null,
       start_line: null,
+      start_source: null,
       penalty: overrides.penalty ?? false,
       ob: overrides.ob ?? false,
       aim_offset_yards: overrides.aim_offset_yards ?? null,

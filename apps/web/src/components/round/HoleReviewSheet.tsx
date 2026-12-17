@@ -25,6 +25,7 @@ import { GreenDiagram } from './GreenDiagram'
 import { chromeSurface } from './map/PaperChrome'
 import type { PlacedPoint } from './RoundMap'
 import { ShotRow } from './HoleReviewShotRow'
+import { HoleGreenStimp } from '../rounds/StimpField'
 export type { ReviewedShotRow }
 
 interface HoleReviewSheetProps {
@@ -55,6 +56,8 @@ interface HoleReviewSheetProps {
     rows: ReviewedShotRow[],
     summary: { score: number; putts: number; penalties: number },
   ) => void | Promise<void>
+  /** This green (#1873): the hole's own stimp, saved as it's typed. */
+  green: { holeScore: { id: string; round_id: string; green_stimp: number | null }; courseStimp: number | null } | null
 }
 
 
@@ -69,6 +72,7 @@ export function HoleReviewSheet({
   saving,
   onEditOnMap,
   onSave,
+  green,
 }: HoleReviewSheetProps) {
   const [rows, setRows] = useState<ReviewedShotRow[]>([])
   // Score / putts / penalties are editable tickers on the summary. Score and
@@ -293,6 +297,14 @@ export function HoleReviewSheet({
             />
           ))}
           </>
+        )}
+        {green && (
+          <section aria-label="This green" style={{ display: 'grid', gap: 8, paddingTop: 18, paddingBottom: 8 }}>
+            <h3 className="font-serif text-caddie-ink" style={{ fontSize: 16, fontWeight: 500 }}>
+              This green
+            </h3>
+            <HoleGreenStimp key={green.holeScore.id} {...green} />
+          </section>
         )}
       </div>
 

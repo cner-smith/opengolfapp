@@ -41,14 +41,12 @@ import {
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
-  type GreenSpeed,
   type LieType,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
   type ReviewTally,
   type ReviewedShotRow,
 } from '@oga/core'
 import { GreenDiagram } from './GreenDiagram'
+import { HoleGreenStimp } from './StimpField'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
@@ -59,6 +57,7 @@ import {
   ClubPicker,
   ResultPicker,
   RockerRows,
+  PuttMissRows,
   SlopeGrid,
   resultSummary,
   useStackedLabels,
@@ -93,18 +92,16 @@ export interface HoleReviewSheetProps {
   /** Live round: the last putt's "Made it" switched off means the hole isn't
    *  done. Resolves false when it couldn't, and the switch stays a plain edit. */
   onUnhole?: (shotId: string) => Promise<boolean>
+  /** This green (#1873): the hole's own stimp, saved as it's typed. */
+  green: {
+    holeScore: { id: string; round_id: string; green_stimp: number | null }
+    courseStimp: number | null
+    onSaved: (v: number | null) => void
+  } | null
 }
 
 type EditableRow = ReviewedShotRow & { _shotId: string | undefined }
 
-const PUTT_DISTANCE_OPTIONS: Opt<PuttDistanceResult>[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-const PUTT_DIRECTION_OPTIONS: Opt<PuttDirectionResult>[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
 // Putt read vocab. Break line = the horizontal read, slope = up/down.
 const BREAK_LINE_OPTIONS: Opt<BreakDirectionHorizontal>[] = [
   { value: 'left_to_right', label: 'L → R' },
@@ -115,11 +112,6 @@ const BREAK_SLOPE_OPTIONS: Opt<BreakDirectionVertical>[] = [
   { value: 'uphill', label: 'Uphill' },
   { value: 'flat', label: 'Level' },
   { value: 'downhill', label: 'Downhill' },
-]
-const SPEED_OPTIONS: Opt<GreenSpeed>[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
 ]
 
 export function HoleReviewSheet({
@@ -134,6 +126,7 @@ export function HoleReviewSheet({
   shotIds,
   onDeleteShot,
   onUnhole,
+  green,
 }: HoleReviewSheetProps): JSX.Element | null {
   const insets = useSafeAreaInsets()
   const [rows, setRows] = useState<EditableRow[]>([])
@@ -390,6 +383,12 @@ export function HoleReviewSheet({
               ))}
             </>
           )}
+          {green && (
+            <View style={{ paddingTop: 18, gap: 8 }}>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 16 }]}>This green</Text>
+              <HoleGreenStimp key={green.holeScore.id} {...green} />
+            </View>
+          )}
         </ScrollView>
 
         <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderColor: P.ink }}>
@@ -594,7 +593,7 @@ function ShotRow({
     return base
   }, [bag, row.club])
   // Which field's options are unfolded inline. One at a time.
-  const [open, setOpen] = useState<'club' | 'lie' | 'slope' | 'result' | 'break' | 'speed' | 'length' | null>(null)
+  const [open, setOpen] = useState<'club' | 'lie' | 'slope' | 'result' | 'break' | 'length' | null>(null)
   const lengthFt = reviewedPuttLengthFt(row)
   const toggle = (f: NonNullable<typeof open>) => setOpen((o) => (o === f ? null : f))
   const rawClubLabel = clubOptions.find((c) => c.value === row.club)?.label ?? String(row.club)
@@ -618,7 +617,6 @@ function ShotRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const speedText = SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
   const headline = isPutt
     ? lengthFt != null ? `${toDisplayFt(lengthFt)} putt` : 'Putt'
@@ -680,7 +678,6 @@ function ShotRow({
               }
             />
             <Chip label={breakSet ? breakText : '+ break'} state={breakSet ? 'set' : 'empty'} onPress={() => toggle('break')} />
-            <Chip label={speedText ?? '+ speed'} state={speedText ? 'set' : 'empty'} onPress={() => toggle('speed')} />
             <Chip label="Read ›" state={hasRead ? 'set' : 'empty'} onPress={onOpenAimer} />
           </View>
           {open === 'club' &&
@@ -731,38 +728,16 @@ function ShotRow({
                 />
               </>,
             )}
-          {open === 'speed' &&
-            expand(
-              <RockerRows
-                label="Speed"
-                options={SPEED_OPTIONS}
-                value={row.greenSpeed ?? null}
-                onChange={(v) => {
-                  onChange({ ...row, greenSpeed: v ?? undefined })
-                  setOpen(null)
-                }}
-                stacked={stacked}
-              />,
-            )}
           {/* Putt miss = two independent axes (CLAUDE.md) — never one picker. */}
           {!row.puttMade &&
             expand(
-              <>
-                <RockerRows
-                  label="Distance"
-                  options={PUTT_DISTANCE_OPTIONS}
-                  value={row.puttDistanceResult ?? null}
-                  onChange={(v) => onChange({ ...row, puttDistanceResult: v ?? undefined })}
-                  stacked={stacked}
-                />
-                <RockerRows
-                  label="Missed"
-                  options={PUTT_DIRECTION_OPTIONS}
-                  value={row.puttDirectionResult ?? null}
-                  onChange={(v) => onChange({ ...row, puttDirectionResult: v ?? undefined })}
-                  stacked={stacked}
-                />
-              </>,
+              <PuttMissRows
+                distance={row.puttDistanceResult ?? null}
+                direction={row.puttDirectionResult ?? null}
+                onDistance={(v) => onChange({ ...row, puttDistanceResult: v ?? undefined })}
+                onDirection={(v) => onChange({ ...row, puttDirectionResult: v ?? undefined })}
+                stacked={stacked}
+              />,
             )}
         </>
       ) : (

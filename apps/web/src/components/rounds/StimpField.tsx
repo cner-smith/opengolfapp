@@ -1,0 +1,216 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  COURSE_STIMP_CAPTION,
+  COURSE_STIMP_LABEL,
+  STIMP_DEFAULT,
+  STIMP_RANGE_MESSAGE,
+  THIS_GREEN_CAPTION,
+  THIS_GREEN_LABEL,
+  formatStimp,
+  parseStimp,
+} from '@oga/core'
+import { updateHoleScore, updateRound } from '@oga/supabase'
+import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { toUserMessage } from '../../lib/errors'
+
+// Stimp (#1873): the course stimp at round setup (NewRoundPage) and in the
+// round's details (RoundDetailPage), and "This green" in the hole editors.
+// Never in the live round. Same control as mobile's StimpField: a typed
+// number in feet.
+
+// A typed stimp, prefilled with `stored ?? prefill`. Nothing reaches
+// `onChange` until the player edits it, so an untouched prefill stores
+// nothing. Then: a number or null (cleared) when it reads, undefined while it
+// doesn't (out of 5–16: the inline message shows and nothing is saved).
+export function StimpInput({
+  label,
+  caption,
+  stored,
+  prefill,
+  onChange,
+  disabled = false,
+}: {
+  label: string
+  caption: string
+  stored: number | null
+  prefill: number
+  onChange: (v: number | null | undefined) => void
+  disabled?: boolean
+}) {
+  const id = useId()
+  const [text, setText] = useState(() => formatStimp(stored ?? prefill))
+  const [touched, setTouched] = useState(false)
+  const [bad, setBad] = useState(false)
+  // Untouched, it follows what it shows (a round loaded after the page opened).
+  useEffect(() => {
+    if (!touched) setText(formatStimp(stored ?? prefill))
+  }, [stored, prefill, touched])
+
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <div className="flex items-center" style={{ gap: 8 }}>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setTouched(true)
+            const r = parseStimp(e.target.value)
+            setBad(!r.ok)
+            onChange(r.ok ? r.value : undefined)
+          }}
+          disabled={disabled}
+          aria-label={label}
+          aria-invalid={bad}
+          aria-describedby={id}
+          maxLength={5}
+          className="font-serif tabular text-caddie-ink"
+          style={{
+            background: '#FBF8F1',
+            border: bad ? '2px solid #A33A2A' : '1px solid #1C211C',
+            borderRadius: 3,
+            minHeight: 44,
+            padding: '0 12px',
+            fontSize: 17,
+            fontWeight: 500,
+            width: 80,
+          }}
+        />
+        <span className="text-caddie-ink" style={{ fontSize: 14 }}>
+          ft
+        </span>
+      </div>
+      <span
+        id={id}
+        aria-live="polite"
+        className={bad ? 'text-caddie-neg' : 'text-caddie-ink-dim'}
+        style={{ fontSize: 12 }}
+      >
+        {bad ? STIMP_RANGE_MESSAGE : caption}
+      </span>
+    </div>
+  )
+}
+
+// A stimp that saves itself once typing stops, so a run of keystrokes is one
+// write and can't land out of order. A failed save says why. Leaving the page,
+// or closing or reloading the tab, sends a pending value at once (best effort
+// on pagehide; supabase-js has no keepalive).
+function SavedStimp({
+  label,
+  caption,
+  stored,
+  prefill,
+  save,
+}: {
+  label: string
+  caption: string
+  stored: number | null
+  prefill: number
+  save: (v: number | null) => PromiseLike<{ error: unknown }>
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<{ v: number | null } | null>(null)
+  const latest = useRef(save)
+  latest.current = save
+  useEffect(() => {
+    const flush = () => {
+      if (timer.current) clearTimeout(timer.current)
+      const p = pending.current
+      if (!p) return
+      pending.current = null
+      void latest.current(p.v)
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
+
+  function change(next: number | null | undefined) {
+    if (timer.current) clearTimeout(timer.current)
+    setError(null)
+    // Not a stimp yet: nothing is saved.
+    if (next === undefined) {
+      pending.current = null
+      return
+    }
+    pending.current = { v: next }
+    timer.current = setTimeout(async () => {
+      pending.current = null
+      const { error: err } = await latest.current(next)
+      if (err) setError(toUserMessage(err))
+    }, 600)
+  }
+
+  return (
+    <>
+      <StimpInput label={label} caption={caption} stored={stored} prefill={prefill} onChange={change} />
+      {error && (
+        <p role="alert" className="text-caddie-neg" style={{ fontSize: 13, marginTop: 8 }}>
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+// The round's details: rounds.green_stimp.
+export function RoundCourseStimp({
+  roundId,
+  userId,
+  value,
+}: {
+  roundId: string
+  userId: string
+  value: number | null
+}) {
+  const qc = useQueryClient()
+  return (
+    <section aria-label="Course stimp" style={{ borderTop: '1px solid #D9D2BF', paddingTop: 14, marginTop: 22 }}>
+      <h2 className="font-serif text-caddie-ink" style={{ fontSize: 18, fontWeight: 500, marginBottom: 10 }}>
+        Course stimp
+      </h2>
+      <SavedStimp
+        label={COURSE_STIMP_LABEL}
+        caption={COURSE_STIMP_CAPTION}
+        stored={value}
+        prefill={STIMP_DEFAULT}
+        save={async (v) => {
+          const res = await updateRound(supabase, roundId, { green_stimp: v }, userId)
+          if (!res.error) void qc.invalidateQueries({ queryKey: ['round', roundId] })
+          return res
+        }}
+      />
+    </section>
+  )
+}
+
+// This green: hole_scores.green_stimp. Prefilled with the course stimp, else
+// 10. The caller heads it "This green".
+export function HoleGreenStimp({
+  holeScore,
+  courseStimp,
+}: {
+  holeScore: { id: string; round_id: string; green_stimp: number | null }
+  courseStimp: number | null
+}) {
+  const qc = useQueryClient()
+  return (
+    <SavedStimp
+        label={THIS_GREEN_LABEL}
+        caption={THIS_GREEN_CAPTION}
+        stored={holeScore.green_stimp}
+        prefill={courseStimp ?? STIMP_DEFAULT}
+        save={async (v) => {
+          const res = await updateHoleScore(supabase, holeScore.id, { green_stimp: v }, holeScore.round_id)
+          if (!res.error) void qc.invalidateQueries({ queryKey: ['hole-scores', holeScore.round_id] })
+          return res
+        }}
+      />
+  )
+}

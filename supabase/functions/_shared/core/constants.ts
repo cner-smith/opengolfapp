@@ -1,3 +1,5 @@
+import type { PuttDirectionResult, PuttDistanceResult } from './types.ts'
+
 // Stand-in handicap when a profile hasn't filled one in yet. Picked as
 // the rough median of US recreational golfers (USGA mid-handicap)
 // so SG baselines and bracket lookups don't degenerate to scratch
@@ -351,6 +353,21 @@ export const PUTT_RESULT_LABELS: Record<LegacyPuttResultKey, string> = {
   missed_left: 'Missed left',
   missed_right: 'Missed right',
 }
+
+// The putt miss keys (#1873): where a missed putt stopped, from the hole, as
+// the player looked at it from the ball. "Past" is the stored 'long'. Both apps
+// label both rows "Stopped" and show the caption under them.
+export const PUTT_MISS_ROW_LABEL = 'Stopped'
+export const PUTT_MISS_CAPTION =
+  'Where it stopped, as you looked at the hole from your ball. Leave a row blank if that part was good.'
+export const PUTT_MISS_DISTANCE_OPTIONS: readonly { value: PuttDistanceResult; label: string; accessibilityLabel: string }[] = [
+  { value: 'short', label: 'Short', accessibilityLabel: 'Stopped short of the hole' },
+  { value: 'long', label: 'Past', accessibilityLabel: 'Stopped past the hole' },
+]
+export const PUTT_MISS_DIRECTION_OPTIONS: readonly { value: PuttDirectionResult; label: string; accessibilityLabel: string }[] = [
+  { value: 'left', label: 'Left of the hole', accessibilityLabel: 'Stopped left of the hole' },
+  { value: 'right', label: 'Right of the hole', accessibilityLabel: 'Stopped right of the hole' },
+]
 
 export const SHOT_RESULT_LABELS: Record<ShotResult, string> = {
   solid: 'Solid',

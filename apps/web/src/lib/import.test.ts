@@ -121,6 +121,14 @@ describe('validateImportPayload', () => {
     }
   })
 
+  it('takes an optional course stimp within the column\'s 5 to 16 (#1873)', () => {
+    const ok = validateImportPayload({ ...validPayload(), green_stimp: 11.5 })
+    expect(ok.success && ok.data.green_stimp).toBe(11.5)
+    const result = validateImportPayload({ ...validPayload(), green_stimp: 20 })
+    expect(result.success).toBe(false)
+    if (!result.success) expect(result.errors.some((e) => e.path === 'green_stimp')).toBe(true)
+  })
+
   it('rejects a malformed played_at date string', () => {
     const payload = validPayload()
     payload.played_at = '08/01/2026'

@@ -5,6 +5,10 @@ import {
   LIE_TYPE_LABELS,
   LIE_SLOPES_FORWARD,
   LIE_SLOPES_SIDE,
+  PUTT_MISS_CAPTION,
+  PUTT_MISS_DIRECTION_OPTIONS,
+  PUTT_MISS_DISTANCE_OPTIONS,
+  PUTT_MISS_ROW_LABEL,
   legacyShotResult,
   SHOT_CONTACT_LABELS,
   SHOT_SHAPE_LABELS,
@@ -17,30 +21,14 @@ import {
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
-  type GreenSpeed,
   type LieType,
   type LieSlopeForward,
   type LieSlopeSide,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
   type ReviewedShotRow,
 } from '@oga/core'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
 import { ResultAxes } from '../rounds/shots/ResultAxes'
-
-const PUTT_DISTANCE_OPTIONS: { value: PuttDistanceResult; label: string }[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-
-const PUTT_DIRECTION_OPTIONS: {
-  value: PuttDirectionResult
-  label: string
-}[] = [
-  { value: 'left', label: 'Missed left' },
-  { value: 'right', label: 'Missed right' },
-]
 
 // Putt read vocab, matching mobile's review sheet. Break line = the
 // horizontal read, slope = up/down.
@@ -53,11 +41,6 @@ const BREAK_SLOPE_OPTIONS: { value: BreakDirectionVertical; label: string }[] = 
   { value: 'uphill', label: 'Uphill' },
   { value: 'flat', label: 'Level' },
   { value: 'downhill', label: 'Downhill' },
-]
-const SPEED_OPTIONS: { value: GreenSpeed; label: string }[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
 ]
 export function ShotRow({
   row,
@@ -115,10 +98,10 @@ export function ShotRow({
   }, [bag, row.club])
   // Which field's options are unfolded inline (Version A). One at a time.
   const [open, setOpen] = useState<
-    'club' | 'lie' | 'slope' | 'result' | 'break' | 'speed' | null
+    'club' | 'lie' | 'slope' | 'result' | 'break' | null
   >(null)
   const toggle = (
-    f: 'club' | 'lie' | 'slope' | 'result' | 'break' | 'speed',
+    f: 'club' | 'lie' | 'slope' | 'result' | 'break',
   ) => setOpen((o) => (o === f ? null : f))
   // Chip labels are Sentence case across lie/slope/result; formatClubLabel
   // returns lowercase golf shorthand ("driver", "8i", "pw"), so capitalize
@@ -160,8 +143,6 @@ export function ShotRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const speedLabel =
-    SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
   return (
     <div style={{ padding: '13px 0', borderBottom: '1px solid #D9D2BF' }}>
@@ -244,12 +225,6 @@ export function ShotRow({
               active={open === 'break'}
               onClick={() => toggle('break')}
             />
-            <FieldChip
-              label={speedLabel ?? '+ speed'}
-              filled={!!speedLabel}
-              active={open === 'speed'}
-              onClick={() => toggle('speed')}
-            />
             <FieldChip label="Read ▸" filled={hasRead} onClick={onOpenAimer} />
           </div>
           {open === 'club' && (
@@ -264,20 +239,6 @@ export function ShotRow({
             />
           )}
           {open === 'break' && <BreakExpand row={row} onChange={onChange} />}
-          {open === 'speed' && (
-            <ChipExpand
-              label="Speed"
-              options={SPEED_OPTIONS}
-              value={row.greenSpeed}
-              onSelect={(v) => {
-                onChange({
-                  ...row,
-                  greenSpeed: row.greenSpeed === v ? undefined : v,
-                })
-                setOpen(null)
-              }}
-            />
-          )}
           {!row.puttMade && (
             <div style={{ marginTop: 10 }}>
               <PuttMissAxes row={row} onChange={onChange} />
@@ -628,8 +589,8 @@ function PuttMissAxes({
       }}
     >
       <AxisRow
-        label="Distance"
-        options={PUTT_DISTANCE_OPTIONS}
+        label={PUTT_MISS_ROW_LABEL}
+        options={PUTT_MISS_DISTANCE_OPTIONS}
         value={row.puttDistanceResult}
         onSelect={(v) =>
           onChange({
@@ -640,8 +601,8 @@ function PuttMissAxes({
         }
       />
       <AxisRow
-        label="Direction"
-        options={PUTT_DIRECTION_OPTIONS}
+        label={PUTT_MISS_ROW_LABEL}
+        options={PUTT_MISS_DIRECTION_OPTIONS}
         value={row.puttDirectionResult}
         onSelect={(v) =>
           onChange({
@@ -651,6 +612,9 @@ function PuttMissAxes({
           })
         }
       />
+      <span className="text-caddie-ink-dim" style={{ fontSize: 12 }}>
+        {PUTT_MISS_CAPTION}
+      </span>
     </div>
   )
 }
@@ -662,7 +626,7 @@ function AxisRow<V extends string>({
   onSelect,
 }: {
   label: string
-  options: { value: V; label: string }[]
+  options: readonly { value: V; label: string; accessibilityLabel?: string }[]
   value: V | undefined
   onSelect: (v: V) => void
 }) {
@@ -689,6 +653,7 @@ function AxisRow<V extends string>({
             type="button"
             onClick={() => onSelect(opt.value)}
             aria-pressed={active}
+            aria-label={opt.accessibilityLabel}
             style={{
               background: active ? '#1F3D2C' : '#EBE5D6',
               color: active ? '#F2EEE5' : '#1C211C',

@@ -1,8 +1,9 @@
 import {
+  PUTT_MISS_CAPTION,
+  PUTT_MISS_DIRECTION_OPTIONS,
+  PUTT_MISS_DISTANCE_OPTIONS,
+  PUTT_MISS_ROW_LABEL,
   type BreakDirectionVertical,
-  type GreenSpeed,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
 } from '@oga/core'
 import { Rocker } from '../../ui/Rocker'
 import { NumericInput, PickerField, RockerRows } from './formInputs'
@@ -20,21 +21,6 @@ const SLOPE_INTENSITY_OPTIONS = ['Flat', 'Slight', 'Moderate', 'Strong', 'Severe
   (label, idx) => ({ value: idx, label }),
 )
 
-const GREEN_SPEEDS: { value: GreenSpeed; label: string }[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
-]
-
-// Putt vocab mirrors mobile's edit sheet so the two surfaces read alike.
-const PUTT_DISTANCE_OPTIONS: { value: PuttDistanceResult; label: string }[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-const PUTT_DIRECTION_OPTIONS: { value: PuttDirectionResult; label: string }[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
 
 const hint = (text: string) => (
   <span className="text-caddie-ink-dim" style={{ fontSize: 12 }}>
@@ -89,25 +75,26 @@ export function PuttFormFields({ draft, setDraft }: PuttFormFieldsProps) {
       </PickerField>
       {/* Putt miss = two independent axes (CLAUDE.md) — never one picker. */}
       {draft.puttMade !== true && (
-        <PickerField title="Miss" aside={hint('leave blank if it was good')}>
+        <PickerField title="Miss">
           <RockerRows
-            name="Miss distance"
-            label="Distance"
-            options={PUTT_DISTANCE_OPTIONS}
+            name="Stopped short or past"
+            label={PUTT_MISS_ROW_LABEL}
+            options={PUTT_MISS_DISTANCE_OPTIONS}
             value={draft.puttDistanceResult}
             onChange={(v) =>
               setDraft((d) => ({ ...d, puttMade: false, puttDistanceResult: v ?? undefined }))
             }
           />
           <RockerRows
-            name="Miss direction"
-            label="Missed"
-            options={PUTT_DIRECTION_OPTIONS}
+            name="Stopped left or right of the hole"
+            label={PUTT_MISS_ROW_LABEL}
+            options={PUTT_MISS_DIRECTION_OPTIONS}
             value={draft.puttDirectionResult}
             onChange={(v) =>
               setDraft((d) => ({ ...d, puttMade: false, puttDirectionResult: v ?? undefined }))
             }
           />
+          {hint(PUTT_MISS_CAPTION)}
         </PickerField>
       )}
       <PickerField title="Break" aside={hint('the line comes from your aim')}>
@@ -125,14 +112,6 @@ export function PuttFormFields({ draft, setDraft }: PuttFormFieldsProps) {
           options={SLOPE_INTENSITY_OPTIONS}
           value={draft.puttSlopePct}
           onChange={(v) => setDraft((d) => ({ ...d, puttSlopePct: v ?? undefined }))}
-        />
-      </PickerField>
-      <PickerField title="Green speed">
-        <RockerRows
-          name="Green speed"
-          options={GREEN_SPEEDS}
-          value={draft.greenSpeed}
-          onChange={(v) => setDraft((d) => ({ ...d, greenSpeed: v ?? undefined }))}
         />
       </PickerField>
     </>

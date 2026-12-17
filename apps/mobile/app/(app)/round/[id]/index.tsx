@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   formatToPar,
+  stimpMeta,
   pickRoundFocus,
   resolveCourseTee,
   resolveHole,
@@ -41,6 +42,7 @@ import {
 } from '../../../../lib/screenCache'
 import { ShareChooser } from '../../../../components/round/share/ShareChooser'
 import { RoundTeeSelector } from '../../../../components/round/RoundTeeSelector'
+import { RoundCourseStimp } from '../../../../components/round/StimpField'
 import { PastHoleShotsSheet } from '../../../../components/round/PastHoleShotsSheet'
 import { PastRoundMap } from '../../../../components/round/PastRoundMap'
 import { RoundScorecardTab, RoundTitle, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
@@ -736,7 +738,7 @@ function RoundScreen() {
             {/* Date on its own line: at 360 dp the text column beside Share and ?
                 is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran. */}
             <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
-              {dateLabel}
+              {dateLabel}{round.green_stimp != null ? ` · ${stimpMeta(round.green_stimp)}` : ''}
             </Text>
             {sortedHoles.length > 0 && (
               <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
@@ -820,13 +822,10 @@ function RoundScreen() {
               currentTeeId={round.course_tee_id}
               tee={playedTee}
               differential={round.score_differential}
-              onChange={(tee) =>
-                setRound((r) =>
-                  r ? { ...r, course_tee_id: tee.id, tee_color: tee.color } : r,
-                )
-              }
+              onChange={(tee) => setRound((r) => (r ? { ...r, course_tee_id: tee.id, tee_color: tee.color } : r))}
             />
           )}
+          {user && <RoundCourseStimp roundId={round.id} userId={user.id} value={round.green_stimp} onSaved={(v) => setRound((r) => (r ? { ...r, green_stimp: v } : r))} />}
 
           <UpdateSGKey busy={savingSG} stale={round.sg_total == null ? null : sgStale} updatedAt={sgUpdatedAt} onPress={handleSaveSG} />
 
@@ -887,11 +886,8 @@ function RoundScreen() {
         visible={shotsForHole != null}
         holeNumber={shotsForHole?.number ?? null}
         par={shotsForHole?.par ?? null}
-        shots={
-          shotsForHole
-            ? shotsByHoleScoreId.get(scoresByHoleId.get(shotsForHole.id)?.id ?? '') ?? []
-            : []
-        }
+        shots={shotsForHole ? shotsByHoleScoreId.get(scoresByHoleId.get(shotsForHole.id)?.id ?? '') ?? [] : []}
+        green={shotsForHole && scoresByHoleId.get(shotsForHole.id) ? { holeScore: scoresByHoleId.get(shotsForHole.id)!, courseStimp: round.green_stimp, onSaved: (v) => setHoleScores((p) => p.map((h) => (h.hole_id === shotsForHole.id ? { ...h, green_stimp: v } : h))) } : null}
         unit={unit}
         initialShotId={editShotId}
         onClose={() => {
