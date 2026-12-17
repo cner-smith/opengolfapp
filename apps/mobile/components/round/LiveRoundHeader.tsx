@@ -17,8 +17,10 @@ interface LiveRoundHeaderProps {
   holeCount: number
   par: number
   yardsLabel: string | null
-  /** Null while the hole's shots aren't known yet (#1812): no shot is named. */
+  /** Null = no shot named: a finished hole with none picked (#1875). */
   shotNumber: number | null
+  /** A finished hole with no shot picked: its score takes the shot's place. */
+  score?: number | null
   distance: { value: string; unit: string } | null
   /** Changes on a Mark / hole change / picked shot: the hero rolls over (LIV-08). */
   heroRollKey: string
@@ -41,6 +43,7 @@ interface LiveRoundHeaderProps {
 export function LiveRoundHeader(p: LiveRoundHeaderProps) {
   const insets = useSafeAreaInsets()
   const ordinal = p.shotNumber == null ? null : ORDINAL[p.shotNumber - 1] ?? `${p.shotNumber}th`
+  const tail = ordinal ? ` · ${ordinal} shot` : p.score ? ` · ${p.score} ${p.score === 1 ? 'stroke' : 'strokes'}` : ''
   // The page turn's direction, latched once per hole change. Read from a ref
   // moved on in an effect, a re-render before RollSwap's turn started (it waits
   // two frames) saw the new hole as "last" and turned ‹ the way of ›.
@@ -78,7 +81,7 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
                 style={[TYPE.body, { fontSize: 13, color: P.ink, textAlign: 'center' }]}
               >
                 Par {p.par}
-                {p.yardsLabel ? ` · ${p.yardsLabel}` : ''}{ordinal ? ` · ${ordinal} shot` : ''}
+                {p.yardsLabel ? ` · ${p.yardsLabel}` : ''}{tail}
               </Text>
             </RollSwap>
           </View>
@@ -98,7 +101,7 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
       <HeroRow
         distance={p.distance}
         rollKey={p.heroRollKey}
-        emptyLabel={p.noBall ? 'mark your\nball' : undefined}
+        emptyLabel={p.shotNumber == null ? 'pick a\nshot' : p.noBall ? 'mark your\nball' : undefined}
         expected={p.expected}
         handicap={p.handicap}
         trailing={

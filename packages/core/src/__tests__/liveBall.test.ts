@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, liveStrokeNumber, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -285,5 +285,25 @@ describe('standsAtLastStart: the GPS ball is still on the last saved start', () 
     expect(standsAtLastStart('replay', TEE, TEE, false)).toBe(false)
     expect(standsAtLastStart('gps', TEE, null, false)).toBe(false)
     expect(standsAtLastStart('gps', null, TEE, false)).toBe(false)
+  })
+})
+
+describe('played-hole mode on a revisited hole (#1875)', () => {
+  it('opens a finished hole with no shot selected, an unfinished one on its first', () => {
+    expect(playedHoleShotIndex(null, true)).toBeNull()
+    expect(playedHoleShotIndex(null, false)).toBe(0)
+  })
+
+  it('selects the shot the player picks, finished or not', () => {
+    expect(playedHoleShotIndex(0, true)).toBe(0)
+    expect(playedHoleShotIndex(2, true)).toBe(2)
+    expect(playedHoleShotIndex(1, false)).toBe(1)
+  })
+
+  it('names no stroke with no shot selected, else the selected one with penalties before it', () => {
+    expect(playedHoleStroke(null, [false, false, false])).toBeNull()
+    expect(playedHoleStroke(0, [false, false, false])).toBe(1)
+    // Shot 1 OB: shot 2 (the replay) is stroke 3; its own OB is not counted yet.
+    expect(playedHoleStroke(1, [true, true, false])).toBe(3)
   })
 })
