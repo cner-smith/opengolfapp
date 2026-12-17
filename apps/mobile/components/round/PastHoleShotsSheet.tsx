@@ -559,7 +559,7 @@ function EditShotSheet({
                   onAimChange={(n) =>
                     edit({
                       aimOffsetInches: n,
-                      breakDirectionHorizontal: horizontalBreakFromAim(n) ?? draft.breakDirectionHorizontal,
+                      breakDirectionHorizontal: horizontalBreakFromAim(n),
                     })
                   }
                 />
