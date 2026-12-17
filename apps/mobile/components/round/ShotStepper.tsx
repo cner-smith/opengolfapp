@@ -5,8 +5,9 @@ import { Icon } from '../paper/icons'
 import { FONT_CAP, GAP, P } from '../paper/tokens'
 
 export interface ShotStepperProps {
-  /** 0-based index of the active shot within the hole's played shots. */
-  index: number
+  /** 0-based index of the active shot within the hole's played shots; null =
+   *  none picked yet (a finished hole, #1875): › picks the first. */
+  index: number | null
   /** Total number of played shots on this hole. */
   count: number
   onPrev: () => void
@@ -39,9 +40,9 @@ export function ShotStepper({
 }: ShotStepperProps) {
   // Display-only clamp: a delete can commit a shorter `count` one render
   // ahead of the caller's reclamp effect — never render "Shot 3 of 2".
-  const displayIndex = count > 0 ? Math.min(Math.max(index, 0), count - 1) : 0
-  const atStart = displayIndex <= 0
-  const atEnd = displayIndex >= count - 1
+  const displayIndex = count > 0 ? Math.min(Math.max(index ?? 0, 0), count - 1) : 0
+  const atStart = index == null || displayIndex <= 0
+  const atEnd = index != null && displayIndex >= count - 1
   return (
     <View style={{ gap: GAP }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: GAP, paddingTop: 2 }}>
@@ -57,7 +58,7 @@ export function ShotStepper({
           maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.serif, { flex: 1, textAlign: 'center', fontSize: 18, color: P.ink }]}
         >
-          Shot {displayIndex + 1} of {count}
+          {index == null ? `${count} ${count === 1 ? 'shot' : 'shots'}` : `Shot ${displayIndex + 1} of ${count}`}
         </Text>
         <Key
           accessibilityLabel="Next shot"

@@ -519,3 +519,19 @@ export function liveStrokeNumber(rows: number, obs: readonly boolean[], atLastSt
   const strokes = rows + obs.filter(Boolean).length
   return atLastStart && rows > 0 ? strokes : strokes + 1
 }
+
+/**
+ * Played-hole mode's selected shot, an index into the hole's shots: the one
+ * the player picked, else the first. A finished hole opens with none (#1875):
+ * it reads as finished, its score in the header and no distance from the tee,
+ * until the player picks a shot.
+ */
+export function playedHoleShotIndex(picked: number | null, finished: boolean): number | null {
+  return picked ?? (finished ? null : 0)
+}
+
+/** Played-hole mode's header stroke: the selected shot's, the penalty strokes
+ *  before it counted; none while no shot is selected. */
+export function playedHoleStroke(index: number | null, obs: readonly boolean[]): number | null {
+  return index == null ? null : index + 1 + obs.slice(0, index).filter(Boolean).length
+}
