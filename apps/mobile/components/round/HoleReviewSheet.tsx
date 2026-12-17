@@ -874,7 +874,7 @@ function AimerOverlay({
             onChange({
               ...row,
               aimOffsetInches: n,
-              breakDirectionHorizontal: horizontalBreakFromAim(n) ?? row.breakDirectionHorizontal,
+              breakDirectionHorizontal: horizontalBreakFromAim(n),
             })
           }
         />
