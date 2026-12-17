@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, markStartSource, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -227,6 +227,35 @@ describe('the step counter tells a short walk on the green from GPS drift (#1123
     const s = onGreen([{ type: 'placed', at: at(2) }])
     expect(markSpot(s, ctx(60_000))).toEqual(at(2))
     expect(awaitingNewSpot(s, ctx(60_000))).toBe(false)
+  })
+
+  describe('markStartSource: how the start was marked (#1873)', () => {
+    it('after a walk, the averaged still fixes', () => {
+      const s = onGreen([steps(5, 2_000), fix(at(3, 1)), fix(at(3, -1))])
+      expect(markStartSource(s, ctx(20_000))).toBe('still_avg')
+    })
+
+    it('no step counter: the one GPS fix Mark uses', () => {
+      const s = run([fix(PUTT_1), savedPutt, fix(at(6, 3))])
+      expect(markStartSource(s, ctx(60_000))).toBe('gps')
+    })
+
+    it('a tap on the map, or a drag', () => {
+      expect(markStartSource(onGreen([{ type: 'placed', at: at(2), by: 'tap' }]), ctx(60_000))).toBe('tap')
+      expect(markStartSource(onGreen([{ type: 'placed', at: at(2), by: 'drag' }]), ctx(60_000))).toBe('hand')
+    })
+
+    it('the latest placement decides: a tap then a drag is by hand', () => {
+      const s = onGreen([{ type: 'placed', at: at(2), by: 'tap' }, { type: 'placed', at: at(3), by: 'drag' }])
+      expect(markStartSource(s, ctx(60_000))).toBe('hand')
+    })
+
+    it('null when Mark has no spot, on the OB replay spot, a placement that didn\'t say how, or the tee before a fix', () => {
+      expect(markStartSource(onGreen([fix(at(6, 3))]), ctx(STEP_REPORT_LATENCY_MS))).toBeNull()
+      expect(markStartSource(run([fix(TEE), { type: 'obSet', start: TEE }]))).toBeNull()
+      expect(markStartSource(onGreen([{ type: 'placed', at: at(2) }]), ctx(60_000))).toBeNull()
+      expect(markStartSource(run([{ type: 'teeDefault', tee: TEE }]))).toBeNull()
+    })
   })
 
   it('the counter carries over to the next hole, counting from there', () => {

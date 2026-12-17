@@ -1,5 +1,5 @@
 import type { Database } from '@oga/supabase'
-import { formatPlayedDate, formatToPar, isFinishedRound, resolveCourseTee } from '@oga/core'
+import { formatPlayedDate, formatToPar, greensMeta, isFinishedRound, resolveCourseTee } from '@oga/core'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type CourseTeeRow = Database['public']['Tables']['course_tees']['Row']
@@ -70,6 +70,7 @@ export function RoundHeader({
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.4 }}>
           {formatPlayedDate(round.played_at, 'header')}
           {round.tee_color ? ` · ${round.tee_color[0]!.toUpperCase()}${round.tee_color.slice(1)} tees` : ''}
+          {round.green_stimp != null ? ` · ${greensMeta(round.green_stimp)}` : ''}
           {' · '}
           {holesPlayed === holeCount ? `${holeCount} holes` : `${holesPlayed} of ${holeCount} holes`}
           {score != null && score > 0 && (

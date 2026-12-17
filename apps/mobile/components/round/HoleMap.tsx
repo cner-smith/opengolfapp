@@ -509,7 +509,7 @@ export function HoleMap({
   function handleTap(feature: unknown) {
     lastTouchRef.current = null
     const c = extractCoord(feature)
-    if (c) applyTap(c)
+    if (c) applyTap(c, 'tap')
   }
 
   // A PointAnnotation (flag, tee, aim disc) swallows the map tap, so marking a
@@ -523,13 +523,13 @@ export function HoleMap({
     if (!t || !mapViewRef.current) return
     try {
       const [lng, lat] = await mapViewRef.current.getCoordinateFromView(t)
-      if (Number.isFinite(lat) && Number.isFinite(lng)) applyTap({ lat, lng })
+      if (Number.isFinite(lat) && Number.isFinite(lng)) applyTap({ lat, lng }, 'tap')
     } catch {
       // map released mid-tap
     }
   }
 
-  function applyTap(c: LatLng) {
+  function applyTap(c: LatLng, by: 'tap' | 'drag') {
     if (isPinMode) {
       onPlacePin?.(c)
       return
@@ -539,12 +539,12 @@ export function HoleMap({
     // past-round review stepper also disables it (tapToPlaceBall=false) so
     // the selected shot is drag-only while reviewing (#593).
     if (isPlaceBallPhase && tapToPlaceBall) {
-      onSetBall(c)
+      onSetBall(c, by)
     }
     if (isAimPhase && tapToSetAim) onSetAim(c)
   }
 
-  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, keepBall: isPlaceBallPhase ? ball : null, onPlace: applyTap })
+  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, keepBall: isPlaceBallPhase ? ball : null, onPlace: (c) => applyTap(c, 'drag') })
   const mapGestures = useMemo(() => Gesture.Race(longPress, hold), [longPress, hold])
 
   return (
@@ -834,7 +834,7 @@ export function HoleMap({
                 const c = extractCoord(e)
                 // Rejected, or a press without a move (it would stop GPS following): remount at `ball`, since the
                 // native marker keeps the dragged spot until its coordinate changes (#1111).
-                if (!c || distanceYards(ball, c) < 0.5 || (await onSetBall(c)) === false) setBallKey((k) => k + 1)
+                if (!c || distanceYards(ball, c) < 0.5 || (await onSetBall(c, 'drag')) === false) setBallKey((k) => k + 1)
               }}
             >
               {/* Translucent 44pt grab disc. PointAnnotation hit-tests the

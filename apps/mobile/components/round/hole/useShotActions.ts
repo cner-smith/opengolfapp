@@ -9,9 +9,11 @@ import {
   awaitingNewSpot,
   isPuttShot,
   markSpot as markSpotOf,
+  markStartSource,
   PUTTING_RADIUS_YARDS,
   stepsSayStill,
   type CaptureMode,
+  type StartSource,
   type ReviewedRowWithId,
 } from '@oga/core'
 import { supabase, userMessage } from '../../../lib/supabase'
@@ -132,6 +134,9 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   // saved this visit (lastSavedShotLocalIdRef ends it), or one already ended
   // from the stored shots. Stops a re-Mark from moving that end again.
   const resumeEndSpentRef = useRef<string | null>(null)
+  // How the last Mark got its spot (#1873), held to the shot's save: fixes
+  // arriving after the Mark would change what the ball state says.
+  const markSourceRef = useRef<StartSource | null>(null)
   const edits = useShotEdits({ user, data, dispatchBall: state.dispatchBall })
   const { shotObs } = edits
   const roundEnd = useRoundEnd({ user, round: data.round, setActiveDialog, onRoundCompleted })
@@ -209,6 +214,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       shot_number: shotNumber,
       start_lat: effectiveBall.lat,
       start_lng: effectiveBall.lng,
+      start_source: markSourceRef.current,
       end_lat: null,
       end_lng: null,
       // Putts leave this null to match the web save path — a putt's
@@ -285,6 +291,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     try {
       const localId = await insertPendingShot(payload)
       lastSavedShotLocalIdRef.current = localId
+      markSourceRef.current = null
       resumeEndSpentRef.current = payload.hole_score_id
       // The next shot starts wherever the player walks to: GPS takes the ball back.
       // buildPayload always sets the start from the ball; the row type is nullable.
@@ -522,6 +529,8 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       return
     }
     const ballSnapshot = { lat: source.lat, lng: source.lng }
+    // With no spot from the ball, Mark took the app's last GPS position: one raw fix.
+    markSourceRef.current = markSpot == null ? 'gps' : markStartSource(ballState, markCtx)
     // A shot that started within putting range of the pin was a putt: no line for it.
     const pin = roundPin ?? storedPin
     if (last && !(pin && distanceYards(last, pin) <= PUTTING_RADIUS_YARDS)) {

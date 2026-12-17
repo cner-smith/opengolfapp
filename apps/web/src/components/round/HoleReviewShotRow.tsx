@@ -5,6 +5,10 @@ import {
   LIE_TYPE_LABELS,
   LIE_SLOPES_FORWARD,
   LIE_SLOPES_SIDE,
+  PUTT_MISS_CAPTION,
+  PUTT_MISS_DIRECTION_OPTIONS,
+  PUTT_MISS_DISTANCE_OPTIONS,
+  PUTT_MISS_ROW_LABEL,
   legacyShotResult,
   SHOT_CONTACT_LABELS,
   SHOT_SHAPE_LABELS,
@@ -21,26 +25,11 @@ import {
   type LieType,
   type LieSlopeForward,
   type LieSlopeSide,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
   type ReviewedShotRow,
 } from '@oga/core'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
 import { ResultAxes } from '../rounds/shots/ResultAxes'
-
-const PUTT_DISTANCE_OPTIONS: { value: PuttDistanceResult; label: string }[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-
-const PUTT_DIRECTION_OPTIONS: {
-  value: PuttDirectionResult
-  label: string
-}[] = [
-  { value: 'left', label: 'Missed left' },
-  { value: 'right', label: 'Missed right' },
-]
 
 // Putt read vocab, matching mobile's review sheet. Break line = the
 // horizontal read, slope = up/down.
@@ -628,8 +617,8 @@ function PuttMissAxes({
       }}
     >
       <AxisRow
-        label="Distance"
-        options={PUTT_DISTANCE_OPTIONS}
+        label={PUTT_MISS_ROW_LABEL}
+        options={PUTT_MISS_DISTANCE_OPTIONS}
         value={row.puttDistanceResult}
         onSelect={(v) =>
           onChange({
@@ -640,8 +629,8 @@ function PuttMissAxes({
         }
       />
       <AxisRow
-        label="Direction"
-        options={PUTT_DIRECTION_OPTIONS}
+        label={PUTT_MISS_ROW_LABEL}
+        options={PUTT_MISS_DIRECTION_OPTIONS}
         value={row.puttDirectionResult}
         onSelect={(v) =>
           onChange({
@@ -651,6 +640,9 @@ function PuttMissAxes({
           })
         }
       />
+      <span className="text-caddie-ink-dim" style={{ fontSize: 12 }}>
+        {PUTT_MISS_CAPTION}
+      </span>
     </div>
   )
 }
@@ -662,7 +654,7 @@ function AxisRow<V extends string>({
   onSelect,
 }: {
   label: string
-  options: { value: V; label: string }[]
+  options: readonly { value: V; label: string; accessibilityLabel?: string }[]
   value: V | undefined
   onSelect: (v: V) => void
 }) {
@@ -689,6 +681,7 @@ function AxisRow<V extends string>({
             type="button"
             onClick={() => onSelect(opt.value)}
             aria-pressed={active}
+            aria-label={opt.accessibilityLabel}
             style={{
               background: active ? '#1F3D2C' : '#EBE5D6',
               color: active ? '#F2EEE5' : '#1C211C',

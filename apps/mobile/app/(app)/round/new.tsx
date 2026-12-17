@@ -359,6 +359,7 @@ function NewRoundScreen() {
     tee: { courseTeeId: string | null; teeColor: string | null },
     captureMode: CaptureMode,
     holeCount: number,
+    greenStimp: number | null,
   ) {
     if (!user) return
     if (startInFlightRef.current) return
@@ -395,6 +396,8 @@ function NewRoundScreen() {
         // Capture mode steers the live flow only; past entry keeps the
         // 'track_patterns' column default.
         ...(mode === 'live' && captureMode ? { capture_mode: captureMode } : {}),
+        // Green speed is optional (#1873): Not sure leaves the column null.
+        ...(greenStimp != null ? { green_stimp: greenStimp } : {}),
       })
       if (roundError || !round) throw roundError ?? new Error('Round insert failed')
       createdRoundId = round.id
@@ -611,8 +614,8 @@ function NewRoundScreen() {
         initialCapture={params.capture === 'track_patterns' ? 'track_patterns' : undefined}
         busy={busy}
         onBack={() => setPendingCourse(null)}
-        onStart={(courseTeeId, teeColor, captureMode, holeCount) =>
-          startWith(pendingCourse.id, { courseTeeId, teeColor }, captureMode, holeCount)
+        onStart={(courseTeeId, teeColor, captureMode, holeCount, greenStimp) =>
+          startWith(pendingCourse.id, { courseTeeId, teeColor }, captureMode, holeCount, greenStimp)
         }
       />
     )

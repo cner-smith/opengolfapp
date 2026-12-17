@@ -737,6 +737,7 @@ export type Database = {
           fairways_hit: number | null
           fairways_total: number | null
           gir: number | null
+          green_stimp: number | null
           hole_count: number | null
           id: string
           import_id: string | null
@@ -763,6 +764,7 @@ export type Database = {
           fairways_hit?: number | null
           fairways_total?: number | null
           gir?: number | null
+          green_stimp?: number | null
           hole_count?: number | null
           id?: string
           import_id?: string | null
@@ -789,6 +791,7 @@ export type Database = {
           fairways_hit?: number | null
           fairways_total?: number | null
           gir?: number | null
+          green_stimp?: number | null
           hole_count?: number | null
           id?: string
           import_id?: string | null
@@ -886,6 +889,7 @@ export type Database = {
           start_line: string | null
           start_lat: number | null
           start_lng: number | null
+          start_source: string | null
           user_id: string
         }
         Insert: {
@@ -922,6 +926,7 @@ export type Database = {
           start_line?: string | null
           start_lat?: number | null
           start_lng?: number | null
+          start_source?: string | null
           user_id: string
         }
         Update: {
@@ -958,6 +963,7 @@ export type Database = {
           start_line?: string | null
           start_lat?: number | null
           start_lng?: number | null
+          start_source?: string | null
           user_id?: string
         }
         Relationships: [

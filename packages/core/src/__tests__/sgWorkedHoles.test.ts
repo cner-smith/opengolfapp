@@ -382,6 +382,7 @@ function shotRowDefaults(shotNumber: number): ShotRow {
     contact: null,
     shape: null,
     start_line: null,
+    start_source: null,
     penalty: false,
     ob: false,
     aim_offset_yards: null,

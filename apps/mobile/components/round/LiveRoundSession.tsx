@@ -412,7 +412,7 @@ export default function LiveRoundSession({
 
   // Manual ball placement: the player's spot holds until the shot is saved
   // (liveBall). The map drag/tap goes through here.
-  const placeBallManually = (loc: LatLng) => finalState.dispatchBall({ type: 'placed', at: loc })
+  const placeBallManually = (loc: LatLng, by: 'tap' | 'drag') => finalState.dispatchBall({ type: 'placed', at: loc, by })
 
   const actions = useShotActions({
     id: roundId,
@@ -542,10 +542,10 @@ export default function LiveRoundSession({
   // from the shots loaded when it opens, so opening first showed — and saved —
   // the start from before the move.
   const moveInFlightRef = useRef<Promise<boolean> | null>(null)
-  const handleEditModeMove = async (loc: LatLng) => {
+  const handleEditModeMove = async (loc: LatLng, by: 'tap' | 'drag') => {
     const shotId = activeShot?.id
     if (!shotId) return false
-    moveInFlightRef.current = actions.moveShot(shotId, loc)
+    moveInFlightRef.current = actions.moveShot(shotId, loc, by)
     return moveInFlightRef.current
   }
 

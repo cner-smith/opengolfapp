@@ -14,7 +14,7 @@ export function Rocker<T extends string | number>({
   tabs,
   className,
 }: {
-  options: readonly { value: T; label: string; glyph?: ReactNode; disabled?: boolean }[]
+  options: readonly { value: T; label: string; glyph?: ReactNode; disabled?: boolean; accessibilityLabel?: string }[]
   value: T | null
   onChange: (v: T) => void
   onClear?: () => void
@@ -51,6 +51,7 @@ export function Rocker<T extends string | number>({
             {...(tabs ? { 'aria-selected': on } : { 'aria-checked': on })}
             tabIndex={on || (chosen < 0 && i === 0) ? 0 : -1}
             disabled={o.disabled}
+            aria-label={o.accessibilityLabel}
             onClick={() => (on && onClear ? onClear() : onChange(o.value))}
           >
             {o.glyph}

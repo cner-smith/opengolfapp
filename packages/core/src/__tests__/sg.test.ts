@@ -298,6 +298,7 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
       contact: null,
       shape: null,
       start_line: null,
+      start_source: null,
       penalty: overrides.penalty ?? false,
       ob: overrides.ob ?? false,
       aim_offset_yards: overrides.aim_offset_yards ?? null,

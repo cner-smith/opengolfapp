@@ -38,8 +38,6 @@ import {
   type DraftShot,
   type GreenSpeed,
   type LieType,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -52,6 +50,7 @@ import {
   PickerField,
   ResultPicker,
   RockerRows,
+  PuttMissRows,
   SlopeGrid,
   useStackedLabels,
   type Opt,
@@ -64,15 +63,6 @@ import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 type ShotRow = Database['public']['Tables']['shots']['Row']
 type ShotUpdate = Database['public']['Tables']['shots']['Update']
 
-// Putt vocab mirrors the live hole-review sheet so the two surfaces read alike.
-const PUTT_DISTANCE_OPTIONS: Opt<PuttDistanceResult>[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-const PUTT_DIRECTION_OPTIONS: Opt<PuttDirectionResult>[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
 const SPEED_OPTIONS: Opt<GreenSpeed>[] = [
   { value: 'slow', label: 'Slow' },
   { value: 'medium', label: 'Medium' },
@@ -533,8 +523,13 @@ function EditShotSheet({
               {/* Putt miss = two independent axes (CLAUDE.md) — never one picker. */}
               {!draft.puttMade && (
                 <PickerField title="Miss">
-                  <RockerRows label="Distance" options={PUTT_DISTANCE_OPTIONS} value={draft.puttDistanceResult ?? null} onChange={(v) => edit({ puttDistanceResult: v ?? undefined })} stacked={stacked} />
-                  <RockerRows label="Missed" options={PUTT_DIRECTION_OPTIONS} value={draft.puttDirectionResult ?? null} onChange={(v) => edit({ puttDirectionResult: v ?? undefined })} stacked={stacked} />
+                  <PuttMissRows
+                    distance={draft.puttDistanceResult ?? null}
+                    direction={draft.puttDirectionResult ?? null}
+                    onDistance={(v) => edit({ puttDistanceResult: v ?? undefined })}
+                    onDirection={(v) => edit({ puttDirectionResult: v ?? undefined })}
+                    stacked={stacked}
+                  />
                 </PickerField>
               )}
 

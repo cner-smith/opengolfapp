@@ -52,7 +52,18 @@ Where the player aims, set before the shot and never assumed. On the green it is
 _Avoid_: Target
 
 **Miss**:
-A shot's finish measured from its aim point.
+A shot's finish measured from its aim point. A missed putt is the exception: its keys say where it stopped measured from the hole (see Putt miss side).
+
+**Putt miss side**:
+Which side of the hole a missed putt finished, left or right, as the player saw it from where they putted. Not the same as low or high side, which is where it went by.
+
+**Low side**:
+Where a missed putt goes by the hole: on the downhill side, because it broke across the line before it reached the hole.
+_Avoid_: Amateur side
+
+**High side**:
+Where a missed putt goes by the hole: still above it, so the break carries it across only after it passes. It can finish below the hole and still be a high-side miss.
+_Avoid_: Pro side
 
 **Penalty stroke**:
 A stroke added to a hole score by the Rules, with no swing.
@@ -93,6 +104,10 @@ A past round brought in from another app's export. Its shots may carry distances
 **Ended round**:
 A round the player has ended, however many holes they finished.
 _Avoid_: Completed round
+
+**Green speed**:
+How fast a round's greens roll, as a stimpmeter reading in feet. Optional, entered for the round.
+_Avoid_: Green pace
 
 **Whole round**:
 A round in which every hole of the course is a finished hole.

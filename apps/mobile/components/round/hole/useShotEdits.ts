@@ -43,6 +43,7 @@ export interface UseShotEditsResult {
   moveShot: (
     shotId: string,
     newStart: { lat: number; lng: number },
+    by: 'tap' | 'drag',
   ) => Promise<boolean>
   // Online-first toggle of the OB flag on this hole's most recent shot, plus
   // its stroke-and-distance bookkeeping (#839). See the implementation for
@@ -230,8 +231,11 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
   async function moveShot(
     shotId: string,
     newStart: { lat: number; lng: number },
+    by: 'tap' | 'drag',
   ): Promise<boolean> {
     if (!user) return false
+    // The moved start was marked again, by a tap on the map or by hand (#1873).
+    const startSource = by === 'tap' ? 'tap' : 'hand'
     logDiag('move_start')
     try {
       // A shot added on the phone whose insert_shot hasn't run moves on the
@@ -244,6 +248,7 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
           ...queuedAdd,
           start_lat: proj.startLat,
           start_lng: proj.startLng,
+          start_source: startSource,
           ...(proj.distanceToTarget !== undefined && { distance_to_target: proj.distanceToTarget }),
           ...(proj.puttDistanceFt !== undefined && { putt_distance_ft: proj.puttDistanceFt }),
         }
@@ -301,11 +306,13 @@ export function useShotEdits({ user, data, dispatchBall }: UseShotEditsInput): U
       const updates: {
         start_lat: number
         start_lng: number
+        start_source: string
         distance_to_target?: number | null
         putt_distance_ft?: number | null
       } = {
         start_lat: proj.startLat,
         start_lng: proj.startLng,
+        start_source: startSource,
       }
       // undefined = leave distance_to_target untouched (#662 no-pin guard)
       if (proj.distanceToTarget !== undefined) {

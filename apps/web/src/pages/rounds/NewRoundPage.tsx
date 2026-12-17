@@ -19,6 +19,7 @@ import { supabase } from '../../lib/supabase'
 import { toUserMessage } from '../../lib/errors'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Rocker } from '../../components/ui/Rocker'
+import { GreenSpeedStepper } from '../../components/rounds/GreenSpeedField'
 
 const NO_COURSE = 'Pick a course first'
 
@@ -44,6 +45,8 @@ export function NewRoundPage() {
   const [playedAt, setPlayedAt] = useState(() => todayLocalDate())
   const [teeColor, setTeeColor] = useState<string>('white')
   const [courseTeeId, setCourseTeeId] = useState<string | null>(null)
+  // Optional (#1873); Not sure = null.
+  const [greenStimp, setGreenStimp] = useState<number | null>(null)
   // Seed from ?mode=live|past so the Home CTAs land on the right mode
   // (defaults to past for a bare /rounds/new).
   const [mode, setMode] = useState<RoundMode>(
@@ -125,6 +128,7 @@ export function NewRoundPage() {
         // Capture mode only steers the live flow; past-round entry leaves the
         // column at its 'track_patterns' default.
         ...(mode === 'live' ? { capture_mode: captureMode } : {}),
+        ...(greenStimp != null ? { green_stimp: greenStimp } : {}),
       })
       if (!round) throw new Error('Round insert returned no row')
       // Live rounds open the map view directly so the user can start
@@ -238,6 +242,15 @@ export function NewRoundPage() {
                   setTeeColor(color)
                 }}
               />
+            </section>
+          )}
+
+          {courseId && (
+            <section aria-label="Green speed" style={{ borderBottom: LINE_RULE, padding: '12px 4px 14px' }}>
+              <div className="text-caddie-ink" style={{ fontSize: 15, marginBottom: 10 }}>
+                Green speed
+              </div>
+              <GreenSpeedStepper value={greenStimp} onChange={setGreenStimp} disabled={createRoundMutation.isPending} />
             </section>
           )}
 

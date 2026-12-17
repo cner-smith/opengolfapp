@@ -43,8 +43,6 @@ import {
   type Club,
   type GreenSpeed,
   type LieType,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
   type ReviewTally,
   type ReviewedShotRow,
 } from '@oga/core'
@@ -59,6 +57,7 @@ import {
   ClubPicker,
   ResultPicker,
   RockerRows,
+  PuttMissRows,
   SlopeGrid,
   resultSummary,
   useStackedLabels,
@@ -97,14 +96,6 @@ export interface HoleReviewSheetProps {
 
 type EditableRow = ReviewedShotRow & { _shotId: string | undefined }
 
-const PUTT_DISTANCE_OPTIONS: Opt<PuttDistanceResult>[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-const PUTT_DIRECTION_OPTIONS: Opt<PuttDirectionResult>[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
 // Putt read vocab. Break line = the horizontal read, slope = up/down.
 const BREAK_LINE_OPTIONS: Opt<BreakDirectionHorizontal>[] = [
   { value: 'left_to_right', label: 'L → R' },
@@ -747,22 +738,13 @@ function ShotRow({
           {/* Putt miss = two independent axes (CLAUDE.md) — never one picker. */}
           {!row.puttMade &&
             expand(
-              <>
-                <RockerRows
-                  label="Distance"
-                  options={PUTT_DISTANCE_OPTIONS}
-                  value={row.puttDistanceResult ?? null}
-                  onChange={(v) => onChange({ ...row, puttDistanceResult: v ?? undefined })}
-                  stacked={stacked}
-                />
-                <RockerRows
-                  label="Missed"
-                  options={PUTT_DIRECTION_OPTIONS}
-                  value={row.puttDirectionResult ?? null}
-                  onChange={(v) => onChange({ ...row, puttDirectionResult: v ?? undefined })}
-                  stacked={stacked}
-                />
-              </>,
+              <PuttMissRows
+                distance={row.puttDistanceResult ?? null}
+                direction={row.puttDirectionResult ?? null}
+                onDistance={(v) => onChange({ ...row, puttDistanceResult: v ?? undefined })}
+                onDirection={(v) => onChange({ ...row, puttDirectionResult: v ?? undefined })}
+                stacked={stacked}
+              />,
             )}
         </>
       ) : (

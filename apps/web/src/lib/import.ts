@@ -120,6 +120,9 @@ export const importRoundSchema = z.object({
   // The round's hole count, stored as rounds.hole_count (#727). Without it
   // the write infers it from the hole numbers (a hole past 9 = 18).
   hole_count: z.number().int().min(1).max(MAX_ROUND_HOLES).nullish(),
+  // Green speed, stimpmeter feet, stored as rounds.green_stimp (#1873). The
+  // column's own range (5 to 16).
+  green_stimp: z.number().min(5).max(16).nullish(),
   // Capped at 18 (real courses top out there) — the write path upserts
   // hole_scores on (round_id, hole_id), so a payload with a second nine
   // (holes 19-36 for a double round) would silently overwrite the first
@@ -277,6 +280,7 @@ export async function writeImportedRound(
     total_putts: payload.total_putts ?? null,
     import_id: payload.import_id ?? null,
     hole_count: payload.hole_count ?? inferHoleCount(payload.holes.map((h) => h.number)),
+    ...(payload.green_stimp != null ? { green_stimp: payload.green_stimp } : {}),
   })
   if (roundError) throw roundError
   if (!roundRow) throw new Error('Round insert returned no row')
