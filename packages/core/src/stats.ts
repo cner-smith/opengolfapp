@@ -1,5 +1,5 @@
 import { getShotCategory, perShotSG } from './sg-calculator'
-import { shotRowToShot } from './sg'
+import { shotRowToShot, shotsCoverScore } from './sg'
 import { NEAR_GREEN_YARDS } from './constants'
 import type { LieSlopeForward, LieSlopeSide, LieType, ShotCategory, ShotResult } from './constants'
 import { isFinishedRound, isPartialRound, isPuttShot } from './round'
@@ -259,9 +259,10 @@ export function approachByDistance(
   const buckets: Record<string, { sgSum: number; n: number }> = {}
   for (const band of APPROACH_BANDS) buckets[band.key] = { sgSum: 0, n: 0 }
 
-  for (const { hole, shots } of flatten(rounds)) {
+  for (const { hs, hole, shots } of flatten(rounds)) {
     // The round engine's per-shot SG, so this chart can't drift from it
-    // (#668, #839, #1094).
+    // (#668, #839, #1094), and its skip of a hole short of its score (#1884).
+    if (!shotsCoverScore(shots, hs.score)) continue
     const perShot = perShotSG(
       shots.map((s, idx) => ({
         ...shotRowToShot(s),

@@ -70,6 +70,18 @@ export function shotRowToShot(s: ShotRow): Shot {
   }
 }
 
+// Whether a hole's shot rows account for its score: each row is a stroke, and
+// an OB or penalty row adds its penalty stroke (the -1 perShotSG charges it).
+// When they fall short, strokes are missing (putts kept only as a count, an
+// import, logging skipped) and perShotSG would book the last row as holed
+// (#1884). Score 0 is "not played" (no score to check against).
+export function shotsCoverScore(
+  shots: ReadonlyArray<{ ob: boolean; penalty: boolean }>,
+  score: number,
+): boolean {
+  return score <= 0 || shots.length + shots.filter((s) => s.ob || s.penalty).length >= score
+}
+
 export function computeRoundSG(args: {
   holes: HoleRow[]
   holeScores: HoleScoreRow[]
@@ -101,6 +113,14 @@ export function computeRoundSG(args: {
       .filter((s) => s.hole_score_id === hs.id)
       .sort((a, b) => a.shot_number - b.shot_number)
     if (holeShots.length === 0) continue
+    // Short of the score: no SG for the hole, a gap rather than a guess
+    // (#1436). It stays in the result with nothing counted, so the finish
+    // writes nulls over SG stamped before.
+    if (!shotsCoverScore(holeShots, hs.score)) {
+      perHoleScore[hs.id] = { offTee: 0, approach: 0, aroundGreen: 0, putting: 0, total: 0 }
+      perHoleCounted[hs.id] = { offTee: false, approach: false, aroundGreen: false, putting: false }
+      continue
+    }
 
     const ctxList: ShotWithContext[] = holeShots.map((s, idx) => ({
       ...shotRowToShot(s),

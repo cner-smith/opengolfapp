@@ -181,6 +181,20 @@ describe('finishRoundPlan', () => {
     expect(plan.differential).toBeNull()
   })
 
+  it('a hole short of its score writes null SG over what an earlier finish stamped (#1884)', () => {
+    const holes = [hole({ id: 'h1' })]
+    const holeScores = [hs({ id: 'a', hole_id: 'h1', score: 4, sg_approach: 2.95, sg_off_tee: 0.35 })]
+    const shots = [
+      shot({ hole_score_id: 'a', shot_number: 1, lie_type: 'tee', distance_to_target: 380 }),
+      shot({ hole_score_id: 'a', shot_number: 2, lie_type: 'fairway', distance_to_target: 150 }),
+    ]
+    const plan = finishRoundPlan(input({ holes, holeScores, shots }))
+    expect(plan.sgRows).toEqual([
+      { id: 'a', round_id: 'r', hole_id: 'h1', score: 4, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null },
+    ])
+    expect(plan.roundPatch.sg_total).toBeNull()
+  })
+
   it('unrated tee: no differential, the round keeps its tee', () => {
     const holes = Array.from({ length: 9 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
     const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: 5 }))
