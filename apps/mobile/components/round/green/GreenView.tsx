@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Linking, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { Image, Linking, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -565,6 +565,17 @@ function Detail(
     if (read && foot) p.onBelow(read + foot)
   }
   const lidar = typeof green.lidar === 'object' ? green.lidar : null
+  // #1851: on Android, react-native-svg draws an <Image> only from Fresco's
+  // decoded-bitmap cache; on a miss it decodes in the background and draws the
+  // picture without it, then again when the decode lands (ImageView.java draw).
+  // So the first Slope or Height of a session drew its marks over a bare fill,
+  // then redrew. Image.getSize decodes the same request into that cache
+  // (ImageLoaderModule.getSize, fetchDecodedImage), off the UI thread, while
+  // the view opens. iOS loads the picture through its own async path either way.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    for (const uri of [lidar?.slopeUri, lidar?.heightUri]) if (uri) Image.getSize(uri).catch(() => {})
+  }, [lidar?.slopeUri, lidar?.heightUri])
   const [pin, setPin] = useState<GeoPoint | null>(p.pin)
   const [dragging, setDragging] = useState(false)
   const { onHold } = p
