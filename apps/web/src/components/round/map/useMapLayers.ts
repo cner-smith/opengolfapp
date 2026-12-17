@@ -13,7 +13,6 @@ import {
   type PlateSide,
   haversineYards,
   scatterGeoJSON,
-  holeTeeBox,
   coneRingGeoJSON,
   ringSpread,
   type AimRelativeDispersion,
@@ -33,7 +32,6 @@ import {
   makeNumberedMarker,
   makePlateMarker,
   makeObRingMarker,
-  makeTeeDotMarker,
   MARKER_COLORS,
 } from './markerFactories'
 import {
@@ -64,7 +62,6 @@ interface UseMapLayersInput {
   /** The round's own pin is set (strong flag) vs the course default (dim). */
   pinStrong: boolean
   holeNumber: number
-  effectiveTee: PlacedPoint | null
   /** Shot-pattern overlay (always-on while aiming), anchored on the active
    *  aimed shot. 'tee' → dispersion arc band of arcWidthYards total width;
    *  'appr' → approach circle of circleRadiusYards, centered on the aim. */
@@ -133,7 +130,6 @@ export function useMapLayers({
   effectivePin,
   pinStrong,
   holeNumber,
-  effectiveTee,
   overlayMode,
   arcWidthYards,
   circleRadiusYards,
@@ -188,8 +184,8 @@ export function useMapLayers({
     const map = mapRef.current
     if (!map) return
     // Markers, lines, distance pills, and aim ghosts render purely off
-    // shot/placed-point coordinates. Tee/pin/aim sub-blocks already
-    // null-check their own inputs (via effectiveTee, effectivePin) so
+    // shot/placed-point coordinates. Pin/aim sub-blocks already
+    // null-check their own inputs (via effectivePin) so
     // a course with no row in the holes table still draws shots when
     // their start/end coords are populated.
 
@@ -198,27 +194,6 @@ export function useMapLayers({
     markerRefs.current = []
     calloutRef.current?.remove()
     calloutRef.current = null
-
-    // Tee box — two understated dots flanking the tee shot (no draggable
-    // tee). Core holeTeeBox, the same rule as mobile (#1483): the saved shot 1
-    // wins; a placed point is shot 1 only while nothing is saved (a hole saved
-    // from mobile has no end coords, so taps place shot 2+ here).
-    const teeShot = [...existingShots]
-      .filter((s) => s.startLat != null && s.startLng != null)
-      .sort((a, b) => a.shotNumber - b.shotNumber)[0]
-    const savedShot1 = teeShot
-      ? {
-          start: { lat: teeShot.startLat!, lng: teeShot.startLng! },
-          aim: teeShot.aimLat != null && teeShot.aimLng != null ? { lat: teeShot.aimLat, lng: teeShot.aimLng } : null,
-        }
-      : null
-    const placing = placedPoints[0] ? { start: placedPoints[0], aim: placedAims?.[0] ?? null } : null
-    for (const p of holeTeeBox(savedShot1, placing, effectiveTee, effectivePin) ?? []) {
-      const marker = new mapboxgl.Marker({ element: makeTeeDotMarker() })
-        .setLngLat([p.lng, p.lat])
-        .addTo(map)
-      markerRefs.current.push(marker)
-    }
 
     // Pin marker — draggable when a parent handler is wired in.
     if (effectivePin) {
@@ -718,7 +693,6 @@ export function useMapLayers({
     effectivePin,
     pinStrong,
     holeNumber,
-    effectiveTee,
     dotsVisible,
     selectClub,
     unit,

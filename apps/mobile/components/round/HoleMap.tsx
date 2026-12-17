@@ -33,7 +33,6 @@ import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
 import { useHoleCamera } from './hooks/useHoleCamera'
 import { useCameraMoves } from './hooks/useCameraMoves'
 import { MapTagsContext, useMapTags, type WayfinderFeed } from './hooks/useWayfinder'
-import { TeeBadge } from './HoleMapOverlays'
 import { BELOW } from './green/GreenMapLayers'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
 
@@ -73,23 +72,10 @@ function extractCoord(feature: unknown): LatLng | null {
   return { lat, lng }
 }
 
-// Tee-box dot — small forest-ringed cream circle, rendered as a pair flanking
-// the tee shot (see PastRoundMap). Deliberately understated vs the old badge.
-const TEE_DOT = {
-  width: 12,
-  height: 12,
-  borderRadius: 6,
-  backgroundColor: '#FBF8F1',
-  borderWidth: 2,
-  borderColor: '#5C6356',
-}
-
 export function HoleMap({
   center,
   pin,
   roundPin,
-  tee,
-  teeBox,
   aim,
   ball,
   previousShots,
@@ -694,23 +680,6 @@ export function HoleMap({
           )}
 
           {styleLoaded && showAim && ball && aim && <AimPath ball={ball} aim={aim} pin={effectivePin} />}
-
-          {/* Past round: the numbered shot-1 crumb marks the tee (§19.3). */}
-          {!isPinMode && !pastCrumbs && teeBox && (
-            <>
-              <Mapbox.PointAnnotation id="teeL" coordinate={toCoord(teeBox[0])} onSelected={tapThrough} onDeselected={tapThrough}>
-                <View style={TEE_DOT} />
-              </Mapbox.PointAnnotation>
-              <Mapbox.PointAnnotation id="teeR" coordinate={toCoord(teeBox[1])} onSelected={tapThrough} onDeselected={tapThrough}>
-                <View style={TEE_DOT} />
-              </Mapbox.PointAnnotation>
-            </>
-          )}
-          {!isPinMode && !pastCrumbs && !teeBox && tee && (
-            <Mapbox.PointAnnotation id="tee" coordinate={toCoord(tee)} onSelected={tapThrough} onDeselected={tapThrough}>
-              <TeeBadge />
-            </Mapbox.PointAnnotation>
-          )}
 
           {/* Single flag at effectivePin (roundPin > pin). Strong tone
               when this round's pin is set, dim when only the stored

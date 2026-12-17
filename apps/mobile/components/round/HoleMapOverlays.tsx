@@ -20,23 +20,6 @@ export function rulerValueAt(values: readonly number[], pos: number): number {
   return values[lo]! + (values[hi]! - values[lo]!) * (i - lo)
 }
 
-export function TeeBadge() {
-  return (
-    <View
-      style={{
-        backgroundColor: P.raised,
-        borderWidth: 1,
-        borderColor: P.inkDim,
-        borderRadius: 2,
-        paddingHorizontal: 6,
-        paddingVertical: 3,
-      }}
-    >
-      <Text style={[TYPE.body, { color: P.inkDim, fontSize: 11 }]}>Tee</Text>
-    </View>
-  )
-}
-
 const RH = 166
 const TOP0 = 38
 const SPAN = RH - TOP0 - 16
