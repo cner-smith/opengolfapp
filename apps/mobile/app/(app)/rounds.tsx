@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, DeviceEventEmitter, SectionList, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Circle, Polyline, Text as SvgText } from 'react-native-svg'
 import { useFocusEffect, useRouter } from 'expo-router'
+import NetInfo from '@react-native-community/netinfo'
 import {
   bestRound,
   formatHandicapIndex,
@@ -53,26 +54,49 @@ export default function RoundsList() {
   } | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  // Signal coming back while the tab is open: read again, so "No signal."
+  // or a saved list doesn't wait for the next visit (#1856). A fresh token
+  // never sets `authOffline`, so that flag alone can't say it.
+  const [reconnects, setReconnects] = useState(0)
+  useFocusEffect(
+    useCallback(() => {
+      // Reachable, as the shot sync reads it (lib/sync.ts); the first event
+      // only records where we start.
+      let wasOn: boolean | undefined
+      return NetInfo.addEventListener((s) => {
+        const on = s.isConnected === true && s.isInternetReachable === true
+        if (wasOn === false && on) setReconnects((n) => n + 1)
+        wasOn = on
+      })
+    }, []),
+  )
+
   // On focus, not mount: tab screens stay mounted, so a round ended after the
   // first visit would never appear (#1743; Home does the same, #705).
   useFocusEffect(
     useCallback(() => {
       if (!user) return
       let active = true
-      // No signal: the rounds this phone last saw, as Home does (#1856).
-      const showSavedRounds = () =>
-        readCache<ListedRound[]>(offlineKeys.roundsList(user.id)).then((saved) => {
-          if (!active) return
-          if (saved) {
-            setRounds(saved)
-            setLoaded(true)
-          } else setOffline(true)
+      // Set once the server answers, so a late saved list never replaces it.
+      let fresh = false
+      // The rounds this phone last saw, drawn at once so the tab is never
+      // blank while a slow or failing read runs (#1856).
+      const saved = readCache<ListedRound[]>(offlineKeys.roundsList(user.id)).then((rows) => {
+        if (active && !fresh && rows) {
+          setRounds(rows)
+          setLoaded(true)
+        }
+        return rows
+      })
+      const noSignal = () =>
+        void saved.then((rows) => {
+          if (active && !rows) setOffline(true)
         })
       // Signed in from the stored session (#1005): the request would first wait
-      // out auth-js's failed refresh (~26 s), so go straight to the cache. The
-      // effect runs again once the refresh lands and `authOffline` clears.
+      // out auth-js's failed refresh (~26 s), so the saved list is all there is.
+      // The effect runs again once the refresh lands and `authOffline` clears.
       if (authOffline) {
-        void showSavedRounds()
+        noSignal()
         return () => {
           active = false
         }
@@ -81,10 +105,11 @@ export default function RoundsList() {
         if (!active) return
         if (error) {
           logReadError('[rounds/getRecentRounds]', error)
-          if (isNetworkFailure(error)) void showSavedRounds()
+          if (isNetworkFailure(error)) noSignal()
           return
         }
         if (data) {
+          fresh = true
           // Old rounds with no scored hole stay out of the list (#1055).
           const kept = (data as ListedRound[]).filter((r) => !isStaleEmptyRound(r))
           setOffline(false)
@@ -97,7 +122,7 @@ export default function RoundsList() {
       return () => {
         active = false
       }
-    }, [user?.id, authOffline]),
+    }, [user?.id, authOffline, reconnects]),
   )
 
   const handleDelete = useCallback(
