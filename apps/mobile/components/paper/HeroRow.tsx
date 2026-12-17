@@ -146,7 +146,13 @@ export function HeroRow({
         )}
         </RollSwap>
       </View>
+      {/* Never flattened (#1836): without expected strokes (a hole change,
+          until the pin loads) it has no label, so Fabric flattened it and
+          rebuilt it a commit later, while RollSwap moved its children. On
+          Android the native view went missing ("Unable to find viewState")
+          and the app crashed. */}
       <View
+        collapsable={false}
         style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, paddingBottom: 3 }}
         accessible={label != null}
         accessibilityLabel={label ?? undefined}
