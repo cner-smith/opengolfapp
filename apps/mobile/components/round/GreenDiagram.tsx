@@ -182,7 +182,8 @@ export function GreenDiagram({
       const mag = Math.min(MAX_OFFSET_INCHES, parseInt(digits || '0', 10))
       // Typed digits keep the remembered side (default right) — "2" on the
       // way to "25" commits straight without forgetting it was left.
-      setMagText(digits)
+      // The field shows the clamped value, so it reads what is saved (#1863).
+      setMagText(digits && String(mag))
       commit(mag, side.current)
     },
     [commit],
