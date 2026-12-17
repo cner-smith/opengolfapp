@@ -156,7 +156,7 @@ export function HoleBlock(p: {
         </div>
         {/* "to hole out" sits on the hero's baseline, as "to the pin" does (see
             mobile HeroRow). */}
-        <div style={{ flex: 1, minWidth: 0, padding: '0 8px', marginBottom: -1 }} role={label ? 'img' : undefined} aria-label={label ?? undefined}>
+        <div style={{ flex: 1, minWidth: 0, padding: '0 8px', marginBottom: -1 }} role="img" aria-label={label}>
           <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '20px', whiteSpace: 'nowrap', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
             {/* Beside a 4-digit hero the column is too narrow for the word (as mobile). */}

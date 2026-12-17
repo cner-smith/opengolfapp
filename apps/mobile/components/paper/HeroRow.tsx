@@ -158,8 +158,8 @@ export function HeroRow({
       <View
         collapsable={false}
         style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, marginBottom: -1 }}
-        accessible={label != null}
-        accessibilityLabel={label ?? undefined}
+        accessible
+        accessibilityLabel={label}
       >
         <RollSwap swapKey={rollKey} dy={10} outMs={220} inMs={220}>
           <Text

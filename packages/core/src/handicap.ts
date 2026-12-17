@@ -148,7 +148,7 @@ export function formatHandicapIndex(index: number): string {
 export function expectedStrokesCaption(
   index: number | null,
   expected: number | null,
-): { caption: string; label: string | null } {
+): { caption: string; label: string } {
   let who: string
   let spoken: string
   if (index == null) {
@@ -167,7 +167,9 @@ export function expectedStrokesCaption(
   }
   return {
     caption: `${who}\nto hole out`,
-    label: expected == null ? null : `${expected.toFixed(1)} strokes ${spoken} to hole out`,
+    // Never empty: the native view stays mounted across a hole turn, and on
+    // Android a dropped label leaves the last hole's description in place.
+    label: expected == null ? 'Expected strokes not known yet' : `${expected.toFixed(1)} strokes ${spoken} to hole out`,
   }
 }
 
