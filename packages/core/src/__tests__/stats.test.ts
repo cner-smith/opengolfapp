@@ -649,11 +649,31 @@ describe('approachByDistance', () => {
   const band150 = (result: ReturnType<typeof approachByDistance>) =>
     result.find((b) => b.minYards <= 150 && 150 < b.maxYards)!
 
-  function roundWithShots(shots: ReturnType<typeof makeShot>[]): DetailedRound {
+  // The hole's score is every logged stroke (OB rows add their penalty
+  // stroke), unless a test says otherwise: a hole short of its score is skipped (#1884).
+  function roundWithShots(shots: ReturnType<typeof makeShot>[], score?: number): DetailedRound {
+    const strokes = shots.length + shots.filter((s) => s.ob || s.penalty).length
     return makeRound({
-      hole_scores: [makeHoleScore({ holes: hole, shots })],
+      hole_scores: [makeHoleScore({ holes: hole, shots, score: score ?? strokes })],
     })
   }
+
+  it('skips a hole logged without its last strokes, as the round engine does (#1884)', () => {
+    // Score 4, but only the drive and the 150-yd approach were logged: the approach did not hole out.
+    const result = approachByDistance(
+      [
+        roundWithShots(
+          [
+            makeShot({ shot_number: 1, lie_type: 'tee', distance_to_target: 400 }),
+            makeShot({ shot_number: 2, lie_type: 'fairway', distance_to_target: 150 }),
+          ],
+          4,
+        ),
+      ],
+      HCP,
+    )
+    expect(band150(result).shots).toBe(0)
+  })
 
   // The Stats chart must book the same per-shot SG as the round engine (#1094).
   it('scores a re-tee after an OB as a tee shot, not a 200+ yd approach', () => {
