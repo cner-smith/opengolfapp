@@ -15,7 +15,7 @@ import {
 import { useReducedMotion } from 'react-native-reanimated'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
-import { logReadError } from '../../lib/offlineCache'
+import { isNetworkFailure, logReadError, offlineKeys, readCache, writeCache } from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
@@ -35,7 +35,7 @@ interface ListedRound extends RoundRowData {
 }
 
 export default function RoundsList() {
-  const { user } = useAuth()
+  const { user, offline: authOffline } = useAuth()
   const router = useRouter()
   // Seed from the screen cache for an instant render on revisit; the
   // focus fetch below re-runs every visit and replaces it (#599).
@@ -45,6 +45,8 @@ export default function RoundsList() {
   // The empty state waits for the first fetch, so a slow load doesn't flash
   // "No rounds yet" at a player who has rounds.
   const [loaded, setLoaded] = useState(() => getCached<ListedRound[]>('roundsList') != null)
+  // No signal and no rounds saved on this phone yet.
+  const [offline, setOffline] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     name: string
@@ -57,24 +59,45 @@ export default function RoundsList() {
     useCallback(() => {
       if (!user) return
       let active = true
+      // No signal: the rounds this phone last saw, as Home does (#1856).
+      const showSavedRounds = () =>
+        readCache<ListedRound[]>(offlineKeys.roundsList(user.id)).then((saved) => {
+          if (!active) return
+          if (saved) {
+            setRounds(saved)
+            setLoaded(true)
+          } else setOffline(true)
+        })
+      // Signed in from the stored session (#1005): the request would first wait
+      // out auth-js's failed refresh (~26 s), so go straight to the cache. The
+      // effect runs again once the refresh lands and `authOffline` clears.
+      if (authOffline) {
+        void showSavedRounds()
+        return () => {
+          active = false
+        }
+      }
       getRoundsList(supabase, user.id, 500).then(({ data, error }) => {
         if (!active) return
         if (error) {
           logReadError('[rounds/getRecentRounds]', error)
+          if (isNetworkFailure(error)) void showSavedRounds()
           return
         }
         if (data) {
           // Old rounds with no scored hole stay out of the list (#1055).
           const kept = (data as ListedRound[]).filter((r) => !isStaleEmptyRound(r))
+          setOffline(false)
           setRounds(kept)
           setCached('roundsList', kept)
+          writeCache(offlineKeys.roundsList(user.id), kept)
           setLoaded(true)
         }
       })
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, authOffline]),
   )
 
   const handleDelete = useCallback(
@@ -188,7 +211,18 @@ export default function RoundsList() {
           paddingBottom: 28,
         }}
         ListEmptyComponent={
-          !loaded ? null : (
+          !loaded ? (
+            !offline ? null : (
+              <PaperTile style={{ marginTop: 18 }} innerStyle={{ padding: 22 }}>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 22 }]}>
+                  No signal.
+                </Text>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, lineHeight: 20, marginTop: 8 }]}>
+                  Your rounds show here once you're back online.
+                </Text>
+              </PaperTile>
+            )
+          ) : (
           <Entrance index={0}>
             <PaperTile style={{ marginTop: 18 }} innerStyle={{ padding: 22 }}>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 22 }]}>
