@@ -377,6 +377,10 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
     ]
     const result = computeRoundSG({ holes, holeScores, shots, handicap: 15 })
     expect(result.counted).toEqual({ offTee: true, approach: true, aroundGreen: false, putting: true })
+    // The same four rows without the penalty are a stroke short of 5.
+    const unflagged = shots.map((s) => ({ ...s, penalty: false }))
+    const short = computeRoundSG({ holes, holeScores, shots: unflagged, handicap: 15 })
+    expect(short.counted).toEqual({ offTee: false, approach: false, aroundGreen: false, putting: false })
   })
 
   it('par-3 holes do not contribute to fairwaysTotal', () => {
