@@ -600,9 +600,11 @@ export default function LiveRoundSession({
         yardsLabel={data.resolvedHole?.yards ? toDisplay(data.resolvedHole.yards) : null}
         // Strokes, not shots: an OB adds its penalty stroke ("hitting 4"). In
         // played-hole mode, the selected shot's stroke. Live, the shot the
-        // player stands at.
+        // player stands at; none while a scored hole's shots haven't loaded,
+        // which an offline relaunch stretches to ~20 s (#1812).
         shotNumber={editMode
           ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
+          : data.shotsOutOfReach ? null
           : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
         distance={heroDistance}
         // LIV-08: the hero rolls over only when a Mark moves the ball (either
