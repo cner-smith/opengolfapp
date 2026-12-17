@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, DeviceEventEmitter, SectionList, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Circle, Polyline, Text as SvgText } from 'react-native-svg'
 import { useFocusEffect, useRouter } from 'expo-router'
+import NetInfo from '@react-native-community/netinfo'
 import {
   bestRound,
   formatHandicapIndex,
@@ -15,7 +16,7 @@ import {
 import { useReducedMotion } from 'react-native-reanimated'
 import { deleteRound, getRoundsList } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
-import { logReadError } from '../../lib/offlineCache'
+import { isNetworkFailure, logReadError, offlineKeys, readCache, writeCache } from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
@@ -35,7 +36,7 @@ interface ListedRound extends RoundRowData {
 }
 
 export default function RoundsList() {
-  const { user } = useAuth()
+  const { user, offline: authOffline } = useAuth()
   const router = useRouter()
   // Seed from the screen cache for an instant render on revisit; the
   // focus fetch below re-runs every visit and replaces it (#599).
@@ -45,11 +46,30 @@ export default function RoundsList() {
   // The empty state waits for the first fetch, so a slow load doesn't flash
   // "No rounds yet" at a player who has rounds.
   const [loaded, setLoaded] = useState(() => getCached<ListedRound[]>('roundsList') != null)
+  // No signal and no rounds saved on this phone yet.
+  const [offline, setOffline] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     name: string
   } | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  // Signal coming back while the tab is open: read again, so "No signal."
+  // or a saved list doesn't wait for the next visit (#1856). A fresh token
+  // never sets `authOffline`, so that flag alone can't say it.
+  const [reconnects, setReconnects] = useState(0)
+  useFocusEffect(
+    useCallback(() => {
+      // Reachable, as the shot sync reads it (lib/sync.ts); the first event
+      // only records where we start.
+      let wasOn: boolean | undefined
+      return NetInfo.addEventListener((s) => {
+        const on = s.isConnected === true && s.isInternetReachable === true
+        if (wasOn === false && on) setReconnects((n) => n + 1)
+        wasOn = on
+      })
+    }, []),
+  )
 
   // On focus, not mount: tab screens stay mounted, so a round ended after the
   // first visit would never appear (#1743; Home does the same, #705).
@@ -57,24 +77,52 @@ export default function RoundsList() {
     useCallback(() => {
       if (!user) return
       let active = true
+      // Set once the server answers, so a late saved list never replaces it.
+      let fresh = false
+      // The rounds this phone last saw, drawn at once so the tab is never
+      // blank while a slow or failing read runs (#1856).
+      const saved = readCache<ListedRound[]>(offlineKeys.roundsList(user.id)).then((rows) => {
+        if (active && !fresh && rows) {
+          setRounds(rows)
+          setLoaded(true)
+        }
+        return rows
+      })
+      const noSignal = () =>
+        void saved.then((rows) => {
+          if (active && !rows) setOffline(true)
+        })
+      // Signed in from the stored session (#1005): the request would first wait
+      // out auth-js's failed refresh (~26 s), so the saved list is all there is.
+      // The effect runs again once the refresh lands and `authOffline` clears.
+      if (authOffline) {
+        noSignal()
+        return () => {
+          active = false
+        }
+      }
       getRoundsList(supabase, user.id, 500).then(({ data, error }) => {
         if (!active) return
         if (error) {
           logReadError('[rounds/getRecentRounds]', error)
+          if (isNetworkFailure(error)) noSignal()
           return
         }
         if (data) {
+          fresh = true
           // Old rounds with no scored hole stay out of the list (#1055).
           const kept = (data as ListedRound[]).filter((r) => !isStaleEmptyRound(r))
+          setOffline(false)
           setRounds(kept)
           setCached('roundsList', kept)
+          writeCache(offlineKeys.roundsList(user.id), kept)
           setLoaded(true)
         }
       })
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, authOffline, reconnects]),
   )
 
   const handleDelete = useCallback(
@@ -89,7 +137,10 @@ export default function RoundsList() {
         clearScreenCache()
         // The round screen stays mounted behind this one; tell it (#613).
         DeviceEventEmitter.emit('oga:roundDeleted', id)
-        setRounds((prev) => prev.filter((r) => r.id !== id))
+        const kept = rounds.filter((r) => r.id !== id)
+        setRounds(kept)
+        // The saved offline list too, or it would bring the round back offline.
+        writeCache(offlineKeys.roundsList(user.id), kept)
         // Delay so VoiceOver doesn't swallow the announce while focus
         // shifts from the dismissing ConfirmDialog.
         setTimeout(() => {
@@ -102,7 +153,7 @@ export default function RoundsList() {
         setPendingDelete(null)
       }
     },
-    [user],
+    [user, rounds],
   )
 
   // The best whole round of the newest 20 carries its pencil ring (#1723).
@@ -188,7 +239,18 @@ export default function RoundsList() {
           paddingBottom: 28,
         }}
         ListEmptyComponent={
-          !loaded ? null : (
+          !loaded ? (
+            !offline ? null : (
+              <PaperTile style={{ marginTop: 18 }} innerStyle={{ padding: 22 }}>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 22 }]}>
+                  No signal.
+                </Text>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14, lineHeight: 20, marginTop: 8 }]}>
+                  Your rounds show here once you're back online.
+                </Text>
+              </PaperTile>
+            )
+          ) : (
           <Entrance index={0}>
             <PaperTile style={{ marginTop: 18 }} innerStyle={{ padding: 22 }}>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 22 }]}>

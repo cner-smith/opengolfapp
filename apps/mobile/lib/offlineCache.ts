@@ -22,6 +22,8 @@ export const offlineKeys = {
   /** Home's last recent-rounds read, shown when a cold start has no signal. */
   homeRounds: (userId: string) => `oga.homeRounds.${userId}`,
   homeProfile: (userId: string) => `oga.homeProfile.${userId}`,
+  /** The Rounds tab's last list read (#1856), up to 500 rows of ~200 B. */
+  roundsList: (userId: string) => `oga.roundsList.${userId}`,
   /** A live round's Open-Meteo forecast (#462), ~600 B. */
   wind: (userId: string, roundId: string) => `oga.wind.${userId}.${roundId}`,
 }
