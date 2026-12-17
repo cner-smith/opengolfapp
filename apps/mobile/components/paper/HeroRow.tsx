@@ -150,16 +150,26 @@ export function HeroRow({
           until the pin loads) it has no label, so Fabric flattened it and
           rebuilt it a commit later, while RollSwap moved its children. On
           Android the native view went missing ("Unable to find viewState")
-          and the app crashed. */}
+          and the app crashed.
+          "to hole out" sits on the hero's baseline, as "to the pin" does: the
+          hero box ends 3.2 below its baseline, the caption's lineHeight-15 line
+          4.2 below its own, hence the -1. The value's lineHeight 20 (its digits
+          need 15) brings its top near the digit top. */}
       <View
         collapsable={false}
-        style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, paddingBottom: 3 }}
+        style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8, marginBottom: -1 }}
         accessible={label != null}
         accessibilityLabel={label ?? undefined}
       >
         <RollSwap swapKey={rollKey} dy={10} outMs={220} inMs={220}>
-          <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 22, lineHeight: 24, color: expected == null ? P.ink35 : P.ink }]}>
+          <Text
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={[TYPE.serif, { fontSize: 22, lineHeight: 20, color: expected == null ? P.ink35 : P.ink }]}
+          >
             {expected == null ? '—' : expected.toFixed(1)}
+            {/* Beside a 4-digit hero the column is too narrow for the word. */}
+            {expected != null && !long && <Text style={[TYPE.body, { fontSize: 12 }]}> strokes</Text>}
           </Text>
         </RollSwap>
         {/* A 4-digit hero (ball far off the hole) squeezes this column: shrink the

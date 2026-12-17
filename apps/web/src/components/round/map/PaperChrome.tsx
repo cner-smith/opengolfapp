@@ -153,9 +153,12 @@ export function HoleBlock(p: {
           )}
           </span>
         </div>
-        <div style={{ flex: 1, minWidth: 0, padding: '0 8px 3px' }} role={label ? 'img' : undefined} aria-label={label ?? undefined}>
-          <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '24px', color: p.expected == null ? P.ink35 : P.ink }}>
+        {/* "to hole out" sits on the hero's baseline, as "to the pin" does (see
+            mobile HeroRow). */}
+        <div style={{ flex: 1, minWidth: 0, padding: '0 8px', marginBottom: -1 }} role={label ? 'img' : undefined} aria-label={label ?? undefined}>
+          <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '20px', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
+            {p.expected != null && <span style={{ ...body, fontStyle: 'normal', fontSize: 12 }}> strokes</span>}
           </div>
           <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink, whiteSpace: 'pre-line', textWrap: 'balance' }}>{caption}</div>
         </div>
