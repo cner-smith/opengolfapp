@@ -17,7 +17,8 @@ import { supabase } from '../../../lib/supabase'
 import { TYPE } from '../../../lib/typography'
 import { getCached } from '../../../lib/screenCache'
 import { TeePicker } from '../RoundTeeSelector'
-import { GreenSpeedStepper } from '../GreenSpeedField'
+import { COURSE_STIMP_CAPTION, COURSE_STIMP_LABEL, STIMP_DEFAULT } from '@oga/core'
+import { StimpInput } from '../StimpField'
 import { Key, KeyText } from '../../paper/Paper'
 import { SectionHead } from '../../paper/Section'
 import { FONT_CAP, P } from '../../paper/tokens'
@@ -54,7 +55,7 @@ export function RoundSetupStep({
   const insets = useSafeAreaInsets()
   const [teeId, setTeeId] = useState<string | null>(null)
   const [teeColor, setTeeColor] = useState<string | null>(null)
-  // Optional (#1873); Not sure = null.
+  // Optional (#1873); null until the player changes the prefilled 10.
   const [greenStimp, setGreenStimp] = useState<number | null>(null)
   // #1054: a player's first live round opens on "Just track my round" (live
   // shot tracking was what made new players quit early), and the round after
@@ -207,9 +208,10 @@ export function RoundSetupStep({
           </Text>
         )}
 
-        <SectionHead title="Green speed" />
+        <SectionHead title="Course stimp" />
         <View style={{ marginBottom: 22 }}>
-          <GreenSpeedStepper value={greenStimp} onChange={setGreenStimp} disabled={busy} />
+          {/* Untouched or out of range, the round starts without one. */}
+          <StimpInput accessibilityLabel={COURSE_STIMP_LABEL} caption={COURSE_STIMP_CAPTION} stored={null} prefill={STIMP_DEFAULT} onChange={(v) => setGreenStimp(v ?? null)} editable={!busy} />
         </View>
 
         <SectionHead title="Tee played" style={{ marginBottom: 4 }} />

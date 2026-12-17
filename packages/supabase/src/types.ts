@@ -421,6 +421,7 @@ export type Database = {
           fairway_hit: boolean | null
           finished_at: string | null
           gir: boolean | null
+          green_stimp: number | null
           hole_id: string
           id: string
           par: number | null
@@ -440,6 +441,7 @@ export type Database = {
           fairway_hit?: boolean | null
           finished_at?: string | null
           gir?: boolean | null
+          green_stimp?: number | null
           hole_id: string
           id?: string
           par?: number | null
@@ -459,6 +461,7 @@ export type Database = {
           fairway_hit?: boolean | null
           finished_at?: string | null
           gir?: boolean | null
+          green_stimp?: number | null
           hole_id?: string
           id?: string
           par?: number | null

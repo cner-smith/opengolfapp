@@ -37,7 +37,6 @@ import {
   type Club,
   type DistanceUnit,
   type DraftShot,
-  type GreenSpeed,
   type LieType,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
@@ -59,16 +58,12 @@ import {
 } from '../paper/Pickers'
 import { Icon } from '../paper/icons'
 import { GreenDiagram } from './GreenDiagram'
+import { HoleGreenStimp } from './StimpField'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 
 type ShotRow = Database['public']['Tables']['shots']['Row']
 type ShotUpdate = Database['public']['Tables']['shots']['Update']
 
-const SPEED_OPTIONS: Opt<GreenSpeed>[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
-]
 const BREAK_LINE_OPTIONS: Opt<BreakDirectionHorizontal>[] = [
   { value: 'left_to_right', label: 'L → R' },
   { value: 'right_to_left', label: 'R → L' },
@@ -94,7 +89,11 @@ interface PastHoleShotsSheetProps {
   initialShotId?: string | null
   onClose: () => void
   onShotUpdated?: (shot: ShotRow) => void
+  /** This green (#1873), shown with a putt: the hole's own stimp. */
+  green: HoleGreen | null
 }
+
+type HoleGreen = Parameters<typeof HoleGreenStimp>[0]
 
 // Paper sheet chrome (#611 §19.6): chrome + grain, square top corners, one
 // ink top border. The scrim sits behind it in the Modal.
@@ -114,6 +113,7 @@ export function PastHoleShotsSheet({
   initialShotId,
   onClose,
   onShotUpdated,
+  green,
 }: PastHoleShotsSheetProps) {
   const { bag } = useUserBag({ seedIfEmpty: false })
   const clubs = bag.length > 0 ? bag : DEFAULT_BAG
@@ -209,6 +209,7 @@ export function PastHoleShotsSheet({
             saving={saving}
             onSave={(updates, next) => handleSave(editingShot.id, updates, next)}
             onClose={closeEditor}
+            green={green}
           />
         ) : (
           <Animated.View style={[{ maxHeight: '80%' }, cardStyle]}>
@@ -353,6 +354,7 @@ interface EditShotSheetProps {
   saving: boolean
   onSave: (updates: ShotUpdate, next?: ShotRow | null) => void
   onClose: () => void
+  green: HoleGreen | null
 }
 
 // Edit-shot sheet (#611 §19.6 as amended by §19.9): P2 grouped rockers for
@@ -368,6 +370,7 @@ function EditShotSheet({
   saving,
   onSave,
   onClose,
+  green,
 }: EditShotSheetProps) {
   const insets = useSafeAreaInsets()
   const stacked = useStackedLabels()
@@ -524,9 +527,11 @@ function EditShotSheet({
                 </PickerField>
               )}
 
-              <PickerField title="Green speed">
-                <RockerRows options={SPEED_OPTIONS} value={draft.greenSpeed ?? null} onChange={(v) => edit({ greenSpeed: v ?? undefined })} />
-              </PickerField>
+              {green && (
+                <PickerField title="This green">
+                  <HoleGreenStimp key={green.holeScore.id} {...green} />
+                </PickerField>
+              )}
               <PickerField title="Break">
                 <RockerRows label="Line" options={BREAK_LINE_OPTIONS} value={draft.breakDirectionHorizontal ?? null} onChange={(v) => edit({ breakDirectionHorizontal: v ?? undefined })} stacked={stacked} />
                 <RockerRows label="Slope" options={BREAK_SLOPE_OPTIONS} value={draft.breakDirectionVertical ?? null} onChange={(v) => edit({ breakDirectionVertical: v ?? undefined })} stacked={stacked} />

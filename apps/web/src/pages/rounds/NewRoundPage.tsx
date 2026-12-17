@@ -8,8 +8,7 @@ import {
   guessHoleCount,
   isRoundHoleCount,
   todayLocalDate,
-  type CaptureMode,
-} from '@oga/core'
+  type CaptureMode, COURSE_STIMP_CAPTION, COURSE_STIMP_LABEL, STIMP_DEFAULT } from '@oga/core'
 import { CourseSearch } from '../../components/courses/CourseSearch'
 import { TeeSelector } from '../../components/courses/TeeSelector'
 import { useCreateRound } from '../../hooks/useRounds'
@@ -19,7 +18,7 @@ import { supabase } from '../../lib/supabase'
 import { toUserMessage } from '../../lib/errors'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Rocker } from '../../components/ui/Rocker'
-import { GreenSpeedStepper } from '../../components/rounds/GreenSpeedField'
+import { StimpInput } from '../../components/rounds/StimpField'
 
 const NO_COURSE = 'Pick a course first'
 
@@ -45,7 +44,7 @@ export function NewRoundPage() {
   const [playedAt, setPlayedAt] = useState(() => todayLocalDate())
   const [teeColor, setTeeColor] = useState<string>('white')
   const [courseTeeId, setCourseTeeId] = useState<string | null>(null)
-  // Optional (#1873); Not sure = null.
+  // Optional (#1873); null until the player changes the prefilled 10.
   const [greenStimp, setGreenStimp] = useState<number | null>(null)
   // Seed from ?mode=live|past so the Home CTAs land on the right mode
   // (defaults to past for a bare /rounds/new).
@@ -246,11 +245,12 @@ export function NewRoundPage() {
           )}
 
           {courseId && (
-            <section aria-label="Green speed" style={{ borderBottom: LINE_RULE, padding: '12px 4px 14px' }}>
+            <section aria-label="Course stimp" style={{ borderBottom: LINE_RULE, padding: '12px 4px 14px' }}>
               <div className="text-caddie-ink" style={{ fontSize: 15, marginBottom: 10 }}>
-                Green speed
+                Course stimp
               </div>
-              <GreenSpeedStepper value={greenStimp} onChange={setGreenStimp} disabled={createRoundMutation.isPending} />
+              {/* Untouched or out of range, the round starts without one. */}
+              <StimpInput label={COURSE_STIMP_LABEL} caption={COURSE_STIMP_CAPTION} stored={null} prefill={STIMP_DEFAULT} onChange={(v) => setGreenStimp(v ?? null)} disabled={createRoundMutation.isPending} />
             </section>
           )}
 

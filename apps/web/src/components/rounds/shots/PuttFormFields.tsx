@@ -4,7 +4,6 @@ import {
   PUTT_MISS_DISTANCE_OPTIONS,
   PUTT_MISS_ROW_LABEL,
   type BreakDirectionVertical,
-  type GreenSpeed,
 } from '@oga/core'
 import { Rocker } from '../../ui/Rocker'
 import { NumericInput, PickerField, RockerRows } from './formInputs'
@@ -22,11 +21,6 @@ const SLOPE_INTENSITY_OPTIONS = ['Flat', 'Slight', 'Moderate', 'Strong', 'Severe
   (label, idx) => ({ value: idx, label }),
 )
 
-const GREEN_SPEEDS: { value: GreenSpeed; label: string }[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
-]
 
 const hint = (text: string) => (
   <span className="text-caddie-ink-dim" style={{ fontSize: 12 }}>
@@ -118,14 +112,6 @@ export function PuttFormFields({ draft, setDraft }: PuttFormFieldsProps) {
           options={SLOPE_INTENSITY_OPTIONS}
           value={draft.puttSlopePct}
           onChange={(v) => setDraft((d) => ({ ...d, puttSlopePct: v ?? undefined }))}
-        />
-      </PickerField>
-      <PickerField title="Green speed">
-        <RockerRows
-          name="Green speed"
-          options={GREEN_SPEEDS}
-          value={draft.greenSpeed}
-          onChange={(v) => setDraft((d) => ({ ...d, greenSpeed: v ?? undefined }))}
         />
       </PickerField>
     </>

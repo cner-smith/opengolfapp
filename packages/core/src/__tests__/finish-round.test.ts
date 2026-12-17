@@ -19,7 +19,7 @@ function hs(o: Partial<HoleScoreRow> & { id: string; hole_id: string }): HoleSco
   return {
     round_id: 'r', score: 0, par: null, putts: null, penalties: 0, fairway_hit: null, gir: null, finished_at: null,
     pin_lat: null, pin_lng: null, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null,
-    stroke_index: null, ...o,
+    stroke_index: null, green_stimp: null, ...o,
   }
 }
 

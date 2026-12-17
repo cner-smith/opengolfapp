@@ -974,6 +974,7 @@ export default function LiveRoundSession({
         shotIds={shotIds}
         onDeleteShot={actions.deleteShot}
         onUnhole={isPastMode || finalState.isRevisitingPlayedHole ? undefined : actions.unholeLastPutt}
+        green={data.currentHoleScore && { holeScore: data.currentHoleScore, courseStimp: data.round?.green_stimp ?? null, onSaved: (v) => data.setHoleScores((p) => p.map((h) => (h.id === data.currentHoleScore?.id ? { ...h, green_stimp: v } : h))) }}
       />
 
       {menuOpen && (

@@ -105,9 +105,13 @@ A past round brought in from another app's export. Its shots may carry distances
 A round the player has ended, however many holes they finished.
 _Avoid_: Completed round
 
-**Green speed**:
-How fast a round's greens roll, as a stimpmeter reading in feet. Optional, entered for the round.
-_Avoid_: Green pace
+**Course stimp**:
+The round's posted reading: the stimpmeter reading in feet the course posts for the day's greens. Optional, entered for the round.
+_Avoid_: Green speed (for the round), green pace
+
+**This green**:
+One green's own stimp, in feet, entered for the hole when it rolled differently from the course. It wins over the course stimp. Older putts carry slow, medium or fast instead.
+_Avoid_: Green speed (for the round's reading)
 
 **Whole round**:
 A round in which every hole of the course is a finished hole.

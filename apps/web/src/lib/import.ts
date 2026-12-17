@@ -120,7 +120,7 @@ export const importRoundSchema = z.object({
   // The round's hole count, stored as rounds.hole_count (#727). Without it
   // the write infers it from the hole numbers (a hole past 9 = 18).
   hole_count: z.number().int().min(1).max(MAX_ROUND_HOLES).nullish(),
-  // Green speed, stimpmeter feet, stored as rounds.green_stimp (#1873). The
+  // Course stimp, stimpmeter feet, stored as rounds.green_stimp (#1873). The
   // column's own range (5 to 16).
   green_stimp: z.number().min(5).max(16).nullish(),
   // Capped at 18 (real courses top out there) — the write path upserts

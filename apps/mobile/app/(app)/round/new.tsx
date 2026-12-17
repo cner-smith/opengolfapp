@@ -396,7 +396,7 @@ function NewRoundScreen() {
         // Capture mode steers the live flow only; past entry keeps the
         // 'track_patterns' column default.
         ...(mode === 'live' && captureMode ? { capture_mode: captureMode } : {}),
-        // Green speed is optional (#1873): Not sure leaves the column null.
+        // Course stimp is optional (#1873): untouched leaves the column null.
         ...(greenStimp != null ? { green_stimp: greenStimp } : {}),
       })
       if (roundError || !round) throw roundError ?? new Error('Round insert failed')

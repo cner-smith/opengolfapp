@@ -40,6 +40,9 @@ import {
 } from './shots/draft'
 import { ShotFormFields } from './shots/ShotFormFields'
 import { PuttFormFields } from './shots/PuttFormFields'
+import { HoleGreenStimp } from './StimpField'
+import { useRound } from '../../hooks/useRounds'
+import { useHoleScores } from '../../hooks/useHoleScores'
 import { ShotMiniMapPanel } from './shots/ShotMiniMapPanel'
 
 const LIE_TYPE_OPTIONS: { value: LieType; label: string }[] = LIE_TYPES.map(
@@ -88,6 +91,9 @@ export function ShotEntryModal({
   const createShot = useCreateShot(roundId)
   const updateShot = useUpdateShot(roundId)
   const deleteShot = useDeleteShot(roundId)
+  // This green (#1873) is the hole's, saved apart from the shot.
+  const round = useRound(roundId)
+  const holeScore = useHoleScores(roundId).data?.find((h) => h.id === holeScoreId)
   const { bag } = useUserBag()
 
   // Source club options from the user's bag (in_bag rows, in sort_order).
@@ -499,6 +505,11 @@ export function ShotEntryModal({
             )}
 
             {isPutt && <PuttFormFields draft={draft} setDraft={editDraft} />}
+            {isPutt && holeScore && (
+              <PickerField title="This green">
+                <HoleGreenStimp holeScore={holeScore} courseStimp={round.data?.green_stimp ?? null} />
+              </PickerField>
+            )}
 
             <PickerField title="Notes">
               <input

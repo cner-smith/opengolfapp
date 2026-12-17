@@ -21,7 +21,6 @@ import {
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
-  type GreenSpeed,
   type LieType,
   type LieSlopeForward,
   type LieSlopeSide,
@@ -42,11 +41,6 @@ const BREAK_SLOPE_OPTIONS: { value: BreakDirectionVertical; label: string }[] = 
   { value: 'uphill', label: 'Uphill' },
   { value: 'flat', label: 'Level' },
   { value: 'downhill', label: 'Downhill' },
-]
-const SPEED_OPTIONS: { value: GreenSpeed; label: string }[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
 ]
 export function ShotRow({
   row,
@@ -104,10 +98,10 @@ export function ShotRow({
   }, [bag, row.club])
   // Which field's options are unfolded inline (Version A). One at a time.
   const [open, setOpen] = useState<
-    'club' | 'lie' | 'slope' | 'result' | 'break' | 'speed' | null
+    'club' | 'lie' | 'slope' | 'result' | 'break' | null
   >(null)
   const toggle = (
-    f: 'club' | 'lie' | 'slope' | 'result' | 'break' | 'speed',
+    f: 'club' | 'lie' | 'slope' | 'result' | 'break',
   ) => setOpen((o) => (o === f ? null : f))
   // Chip labels are Sentence case across lie/slope/result; formatClubLabel
   // returns lowercase golf shorthand ("driver", "8i", "pw"), so capitalize
@@ -149,8 +143,6 @@ export function ShotRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const speedLabel =
-    SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
   return (
     <div style={{ padding: '13px 0', borderBottom: '1px solid #D9D2BF' }}>
@@ -233,12 +225,6 @@ export function ShotRow({
               active={open === 'break'}
               onClick={() => toggle('break')}
             />
-            <FieldChip
-              label={speedLabel ?? '+ speed'}
-              filled={!!speedLabel}
-              active={open === 'speed'}
-              onClick={() => toggle('speed')}
-            />
             <FieldChip label="Read ▸" filled={hasRead} onClick={onOpenAimer} />
           </div>
           {open === 'club' && (
@@ -253,20 +239,6 @@ export function ShotRow({
             />
           )}
           {open === 'break' && <BreakExpand row={row} onChange={onChange} />}
-          {open === 'speed' && (
-            <ChipExpand
-              label="Speed"
-              options={SPEED_OPTIONS}
-              value={row.greenSpeed}
-              onSelect={(v) => {
-                onChange({
-                  ...row,
-                  greenSpeed: row.greenSpeed === v ? undefined : v,
-                })
-                setOpen(null)
-              }}
-            />
-          )}
           {!row.puttMade && (
             <div style={{ marginTop: 10 }}>
               <PuttMissAxes row={row} onChange={onChange} />

@@ -121,7 +121,7 @@ describe('validateImportPayload', () => {
     }
   })
 
-  it('takes an optional green speed within the column\'s 5 to 16 (#1873)', () => {
+  it('takes an optional course stimp within the column\'s 5 to 16 (#1873)', () => {
     const ok = validateImportPayload({ ...validPayload(), green_stimp: 11.5 })
     expect(ok.success && ok.data.green_stimp).toBe(11.5)
     const result = validateImportPayload({ ...validPayload(), green_stimp: 20 })

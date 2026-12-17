@@ -343,6 +343,7 @@ function holeScoreRow(score: number): HoleScoreRow {
     round_id: 'r',
     hole_id: 'h1',
     score,
+    green_stimp: null,
     par: null,
     putts: null,
     penalties: 0,
