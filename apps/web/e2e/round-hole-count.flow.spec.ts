@@ -100,7 +100,7 @@ test.describe('Round hole count (signed in, mutating)', () => {
     expect(data?.hole_count).toBe(5)
   })
 
-  // A rated white tee (the round's default colour) so a whole 9 or 18 gets a differential.
+  // A rated white tee (the round's default colour) so a whole 18 gets a differential.
   async function playRated(page: Page, holes: number, key?: string, opts: { rows?: number; scored?: number } = {}) {
     const id = await createCourse(RATED, opts.rows ?? 0)
     const { error } = await admin
@@ -140,10 +140,15 @@ test.describe('Round hole count (signed in, mutating)', () => {
     return data!
   }
 
-  test('a whole 9 on a rated tee gets a handicap differential (control)', async ({ page }) => {
-    const r = await playRated(page, 9)
-    expect(r).toMatchObject({ hole_count: 9, total_score: 45 })
+  test('a whole 18 on a rated tee gets a handicap differential (control)', async ({ page }) => {
+    const r = await playRated(page, 18, '18')
+    expect(r).toMatchObject({ hole_count: 18, total_score: 90 })
     expect(r.score_differential).not.toBeNull()
+  })
+
+  test('a whole 9 on a rated tee gets no differential (#1883)', async ({ page }) => {
+    const r = await playRated(page, 9)
+    expect(r).toMatchObject({ hole_count: 9, total_score: 45, score_differential: null })
   })
 
   test('a 6-hole round shows exactly 6, finishes with its total, and gets no differential', async ({ page }) => {

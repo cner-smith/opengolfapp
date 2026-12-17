@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store'
-import { DEFAULT_HANDICAP, calculateHandicapIndex, finishRoundPlan, shouldAskForReview } from '@oga/core'
+import { DEFAULT_HANDICAP, calculateHandicapIndex, finishRoundPlan, handicapIndexStorable, shouldAskForReview } from '@oga/core'
 import {
   getCourseTees,
   getHoleScoresForRound,
@@ -140,13 +140,21 @@ export async function completeRound({
       .map((r) => r.score_differential)
       .filter((d): d is number => d != null)
     const newIndex = calculateHandicapIndex(diffs)
-    if (newIndex != null) {
-      const { error: profileError } = await updateProfile(supabase, userId, {
-        handicap_index: newIndex,
-      })
-      if (profileError && __DEV__) {
-        console.warn('[completeRound] handicap index update failed', profileError)
-      }
+    if (newIndex == null) return
+    // Past the profiles CHECK (handicap_range, -10..54) the update fails and
+    // the old index stays (#1883): skip it, and log either failure, never
+    // silently.
+    if (!handicapIndexStorable(newIndex)) {
+      logDiag('handicap_recompute_out_of_range', { index: newIndex, diffs: diffs.length })
+      console.error('[completeRound] recomputed handicap index out of range, not saved', newIndex)
+      return
+    }
+    const { error: profileError } = await updateProfile(supabase, userId, {
+      handicap_index: newIndex,
+    })
+    if (profileError) {
+      logDiag('handicap_recompute_failed', { msg: profileError })
+      console.error('[completeRound] handicap index update failed', profileError.message)
     }
   }
 }
