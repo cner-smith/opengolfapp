@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { barScale, formatSG, type HomeSummaryArea } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { SectionHead } from '../paper/Section'
@@ -13,8 +15,9 @@ export function SGBreakdown({ areas, maxAbs, count }: { areas: HomeSummaryArea[]
         Per round, last {count} round{count === 1 ? '' : 's'}.
       </Text>
       <View style={{ gap: 14 }}>
-        {areas.map((a) => (
-          <SGBar key={a.key} label={a.label} value={a.value} max={scale} />
+        {/* The bars grow from the centre tick as Home's tiles land, 60 ms apart (#1619). */}
+        {areas.map((a, i) => (
+          <SGBar key={a.key} label={a.label} value={a.value} max={scale} growDelay={560 + i * 60} />
         ))}
       </View>
     </View>
@@ -26,13 +29,24 @@ export function SGBar({
   value,
   max,
   bold,
+  growDelay,
 }: {
   label: string
   /** null = no round has this category: no bar, "—". */
   value: number | null
   max: number
   bold?: boolean
+  /** Grow the bar out of the centre tick after this many ms (320 ms, out-cubic). */
+  growDelay?: number
 }) {
+  const reduce = useReducedMotion()
+  const animate = growDelay != null && !reduce
+  const grow = useSharedValue(animate ? 0 : 1)
+  useEffect(() => {
+    if (!animate) return
+    grow.value = withDelay(growDelay, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }))
+  }, [animate, growDelay, grow])
+  const growStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: grow.value }] }))
   const v = value ?? 0
   const pct = Math.min(Math.abs(v) / max, 1) * 50
   const isPositive = v > 0
@@ -63,15 +77,20 @@ export function SGBar({
             backgroundColor: '#9F9580',
           }}
         />
-        <View
-          style={{
-            position: 'absolute',
-            top: 1,
-            bottom: 1,
-            left: isPositive ? '50%' : `${50 - pct}%`,
-            width: `${pct}%`,
-            backgroundColor: color,
-          }}
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              top: 1,
+              bottom: 1,
+              left: isPositive ? '50%' : `${50 - pct}%`,
+              width: `${pct}%`,
+              backgroundColor: color,
+              // Anchored on the centre tick: a gain grows right, a loss left.
+              transformOrigin: isPositive ? 'left' : 'right',
+            },
+            growStyle,
+          ]}
         />
       </View>
       <Text

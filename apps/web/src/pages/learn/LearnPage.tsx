@@ -199,10 +199,14 @@ function SectionList({ section }: { section: LearnSection }) {
   return (
     <section>
       <h2
-        className="font-serif text-caddie-ink"
-        style={{ fontSize: 22, fontWeight: 500, fontStyle: 'italic', borderTop: '2px solid #1C211C', paddingTop: 12, marginBottom: 2 }}
+        className="font-serif text-caddie-ink flex items-baseline justify-between"
+        style={{ fontSize: 22, fontWeight: 500, fontStyle: 'italic', borderTop: '2px solid #1C211C', paddingTop: 12, marginBottom: 2, gap: 12 }}
       >
         {section.title}
+        {/* A hand-set chapter numeral, as a printed book marks its sections. */}
+        <span aria-hidden className="font-serif tabular text-caddie-ink-dim" style={{ fontSize: 18, fontStyle: 'normal' }}>
+          {LEARN_SECTIONS.findIndex((s) => s.id === section.id) + 1}
+        </span>
       </h2>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {section.articles.map((a, i) => (

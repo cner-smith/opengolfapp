@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { captureRef } from 'react-native-view-shot'
+import Svg, { Ellipse } from 'react-native-svg'
 import * as Sharing from 'expo-sharing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import {
   CLUBS,
   DEFAULT_BAG,
@@ -23,7 +24,8 @@ import {
   filterDispersionByLie,
   filtersDoneWords,
   findingLine,
-  latestLine,
+  latestParts,
+  latestWords,
   puttMissHeadline,
   puttMissTally,
   mostlyTeeShots,
@@ -42,6 +44,7 @@ import {
   type Club,
   type ColourBy,
   type DispersionPoint,
+  type DistanceUnit,
   type LieSlope,
   type LieSlopeForward,
   type LieSlopeSide,
@@ -56,24 +59,27 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
+import { useCountUp } from '../../hooks/useCountUp'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText } from '../../components/paper/Paper'
 import { FONT_CAP, P } from '../../components/paper/tokens'
+import { GlideHeight } from '../../components/paper/RollSwap'
 import { useClubDispersion } from '../../components/round/hole/useClubDispersion'
 import { PatternsEmpty, PatternsProgress } from '../../components/patterns/PatternsPreview'
 import { ClubLadder, ViewToggle, type ChartView } from '../../components/patterns/YardageBook'
 import { AimPlot } from '../../components/patterns/AimPlot'
 import { TeePlot } from '../../components/patterns/TeePlot'
-import { flightOf, type ChartProps } from '../../components/patterns/chartParts'
-import { ColourControl, LAYER_INFO, LayerBar, LegendBand, ScopeControl, type LegendEntry, type Scope } from '../../components/patterns/LayerControls'
+import { TWEEN, flightOf, type ChartProps } from '../../components/patterns/chartParts'
+import { ColourKey, ColourSheet, LAYER_INFO, LayerBar, LegendBand, ScopeControl, type LegendEntry, type Scope } from '../../components/patterns/LayerControls'
 import { FilterSheet } from '../../components/patterns/FilterSheet'
 import { PatternNumbers } from '../../components/patterns/PatternNumbers'
 import { PuttPatterns, type MissedPutt, type PuttView } from '../../components/patterns/PuttPatterns'
 import { ShareCard } from '../../components/patterns/ShareCard'
 import { COLOUR_BY, DEFAULT_LAYERS, UNRECORDED_INK, styledCategories, type Layer } from '../../components/patterns/layers'
 import { useUnitsContext } from '../../contexts/UnitsContext'
+import { ChartSkeleton, StatsSkeleton } from './InsightsSkeleton'
 
 interface ShotRow {
   id: string
@@ -130,7 +136,7 @@ export function PatternsBody() {
     if (club !== 'putter' && clubOptions.length && !clubOptions.includes(club)) setClub(clubOptions[0]!)
   }, [clubOptions, club])
   // Per-club shot counts with start + aim + finish, the wheel's count (#1076).
-  const { byClub, loading: countsLoading, error: countsError } = useClubDispersion(user?.id)
+  const { byClub, loading: countsLoading, error: countsError, retry: retryCounts } = useClubDispersion(user?.id)
   const aimed = (c: Club) => byClub.get(c)?.points.length ?? 0
   const anyAimed = clubOptions.some((c) => aimed(c) > 0)
   // Open on the club with the most aimed shots when the 7i has none, so a
@@ -161,6 +167,7 @@ export function PatternsBody() {
   const [side, setSide] = useState<LieSlopeSide | null>(null)
   const [view, setView] = useState<ChartView>('aim')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [colourOpen, setColourOpen] = useState(false)
   const [layers, setLayers] = useState<Record<Layer, boolean>>(DEFAULT_LAYERS)
   const [colourBy, setColourBy] = useState<ColourBy>('none')
   const [hidden, setHidden] = useState<Set<string>>(new Set())
@@ -173,60 +180,71 @@ export function PatternsBody() {
     setFocus(null)
   }, [colourBy, club])
   useEffect(() => setHot(null), [club, view, lieType, forward, side])
-  // Rows are kept with the club they belong to, so a new club never shows the
-  // last one's shots, finding or share card while it loads.
+  // Rows are kept with the club they belong to. While a new club loads, the
+  // last club's rows stay on screen so the chart and figures move to the new
+  // values instead of blanking (#1644); every word below names the club the
+  // rows belong to (shownClub), never the picked one before its rows arrive.
   const [loaded, setLoaded] = useState<{ club: Club; rows: ShotRow[]; error: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
-  // Missed putts for the Putter stop, fetched once.
+  // Missed putts for the Putter stop, refetched on each focus of the tab
+  // (#1800); a failed refetch keeps the putts already shown.
   const [putts, setPutts] = useState<{ rows: MissedPutt[]; error: boolean } | null>(null)
   const [puttView, setPuttView] = useState<PuttView>('length')
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    getMissedPutts(supabase, user.id).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error
-        console.error('[patterns/getMissedPutts]', error.message)
-      }
-      const rows = (data ?? []).map((r) => {
-        const hs = r.hole_scores as unknown as { round_id: string; rounds: { played_at: string; courses: { name: string } | null } | null; holes: { number: number } | null } | null
-        return {
-          id: r.id,
-          puttDistanceResult: (r.putt_distance_result as MissedPutt['puttDistanceResult'] | null) ?? undefined,
-          puttDirectionResult: (r.putt_direction_result as MissedPutt['puttDirectionResult'] | null) ?? undefined,
-          puttDistanceFt: r.putt_distance_ft ?? undefined,
-          playedAt: hs?.rounds?.played_at ?? null,
-          course: hs?.rounds?.courses?.name ?? null,
-          hole: hs?.holes?.number ?? null,
-          roundId: hs?.round_id ?? null,
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      getMissedPutts(supabase, user.id).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error
+          console.error('[patterns/getMissedPutts]', error.message)
         }
+        const rows = (data ?? []).map((r) => {
+          const hs = r.hole_scores as unknown as { round_id: string; rounds: { played_at: string; courses: { name: string } | null } | null; holes: { number: number } | null } | null
+          return {
+            id: r.id,
+            puttDistanceResult: (r.putt_distance_result as MissedPutt['puttDistanceResult'] | null) ?? undefined,
+            puttDirectionResult: (r.putt_direction_result as MissedPutt['puttDirectionResult'] | null) ?? undefined,
+            puttDistanceFt: r.putt_distance_ft ?? undefined,
+            playedAt: hs?.rounds?.played_at ?? null,
+            course: hs?.rounds?.courses?.name ?? null,
+            hole: hs?.holes?.number ?? null,
+            roundId: hs?.round_id ?? null,
+          }
+        })
+        setPutts((cur) => (error && cur && !cur.error ? cur : { rows, error: !!error }))
       })
-      setPutts({ rows, error: !!error })
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id])
+      return () => {
+        active = false
+      }
+    }, [user?.id]),
+  )
   const puttTally = useMemo(() => puttMissTally(putts?.rows ?? []), [putts])
 
-  useEffect(() => {
-    if (!user || club === 'putter') return
-    let active = true
-    getShotsByClub(supabase, user.id, club).then(({ data, error }) => {
-      if (!active) return
-      if (error) {
-        // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error below
-        console.error('[patterns/getShotsByClub]', error.message)
+  // On focus too (#1800): the chart keeps the club's shown rows while it
+  // refetches, and a failed refetch leaves them up.
+  useFocusEffect(
+    useCallback(() => {
+      if (!user || club === 'putter') return
+      let active = true
+      getShotsByClub(supabase, user.id, club).then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          // eslint-disable-next-line no-console -- dev diagnostic; the screen shows the error below
+          console.error('[patterns/getShotsByClub]', error.message)
+        }
+        const next = { club, rows: (data as unknown as ShotRow[] | null) ?? [], error: !!error }
+        setLoaded((cur) => (error && cur?.club === club && !cur.error ? cur : next))
+      })
+      return () => {
+        active = false
       }
-      setLoaded({ club, rows: (data as unknown as ShotRow[] | null) ?? [], error: !!error })
-    })
-    return () => {
-      active = false
-    }
-  }, [user?.id, club, attempt])
-  const current = loaded?.club === club ? loaded : null
+    }, [user?.id, club, attempt]),
+  )
+  const current = loaded && (loaded.club === club || !loaded.error) ? loaded : null
+  const shownClub = current?.club ?? club
   const shots = current?.rows ?? NO_ROWS
   const loading = !current
   const loadError = current?.error ?? false
@@ -328,11 +346,18 @@ export function PatternsBody() {
     return (
       <View style={{ flex: 1 }}>
         {countsLoading ? (
-          <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13, padding: 18 }]}>Loading…</Text>
+          <View style={{ padding: 18 }}>
+            <StatsSkeleton />
+          </View>
         ) : countsError ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, padding: 18 }]}>
-            Couldn't load your shots — go back and try again.
-          </Text>
+          <View style={{ padding: 18, alignItems: 'flex-start', gap: 12 }}>
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13 }]}>
+              Couldn't load your shots. Check your connection and try again.
+            </Text>
+            <Key accessibilityLabel="Try again" onPress={retryCounts} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>
+              <KeyText size={13}>Try again</KeyText>
+            </Key>
+          </View>
         ) : !anyAimed ? (
           <PatternsEmpty />
         ) : (
@@ -352,7 +377,7 @@ export function PatternsBody() {
     )
   }
 
-  const noun = clubNoun(club)
+  const noun = clubNoun(shownClub)
   const pad = 18
   const chartWidth = screenWidth - pad * 2 - 2 - 16
   const n = points.length
@@ -378,10 +403,10 @@ export function PatternsBody() {
   const ghost = recentOn ? { stats: rva.all, label: `all ${n}` } : filtered && allStats ? { stats: allStats, label: 'all lies' } : null
   const recentIds = recentOn ? new Set(newest.recent.map((p) => p.id)) : null
 
-  const finding = shownStats && !loading ? findingLine(shownStats, shown, club, unit, tee) : null
+  const finding = shownStats && !loading ? findingLine(shownStats, shown, shownClub, unit, tee) : null
   // One line, so the chart starts higher: the club is in the finding and the ladder.
   const subline = `${shownN} shot${shownN === 1 ? '' : 's'}${filterPhrase ? ` ${filterPhrase}` : ''}, measured from your aim${shownStats ? `: ${readQuality(shownN)}` : ''}.`
-  const recentLine = rva ? latestLine(rva, RECENT, n, unit) : null
+  const recent = rva ? latestParts(rva, RECENT, n, unit) : null
 
   // The legend: each group of shots under the chosen colour, with its count
   // (under Latest, the latest only: the older ones are in pencil).
@@ -503,21 +528,21 @@ export function PatternsBody() {
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: pad, paddingBottom: 40 }}>
         <Entrance index={0}>
-          {finding && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 20, lineHeight: 26, color: P.ink }]}>
-              {finding}
-            </Text>
-          )}
-          {!loading && !loadError && (
-            <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: 4 }]}>
-              {subline}
-            </Text>
-          )}
-          {recentLine && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: 4 }]}>
-              {recentLine}
-            </Text>
-          )}
+          {/* A club change can take the finding from two lines to three; the
+              ladder under it glides rather than jumps. */}
+          <GlideHeight>
+            {finding && (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 20, lineHeight: 26, color: P.ink }]}>
+                {finding}
+              </Text>
+            )}
+            {!loading && !loadError && (
+              <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: 4 }]}>
+                {subline}
+              </Text>
+            )}
+            {recent && <LatestLine now={recent.now} was={recent.was} total={n} unit={unit} />}
+          </GlideHeight>
           <View style={{ marginTop: 12 }}>
             {ladderRow}
           </View>
@@ -539,17 +564,12 @@ export function PatternsBody() {
                 </Key>
               }
             />
+            {/* The chart straight under its tabs; what it shows is set in the
+                band under it (#1642). */}
             <View style={{ marginTop: 10, backgroundColor: P.raised, borderWidth: 1, borderColor: P.line, borderRadius: 3 }}>
-              <View style={{ padding: 8, gap: 8, borderBottomWidth: 1, borderColor: '#ECE6D8' }}>
-                <LayerBar layers={layers} available={available} disabled={disabled} onToggle={(l) => setLayers((v) => ({ ...v, [l]: !v[l] }))} />
-                {n > 0 && <ColourControl value={colourBy} onChange={setColourBy} />}
-                {rva && <ScopeControl value={scope} onChange={setScope} total={n} latest={RECENT} />}
-              </View>
               <View style={{ padding: 8 }}>
                 {loading ? (
-                  <View style={{ height: chartWidth, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>Loading…</Text>
-                  </View>
+                  <ChartSkeleton size={chartWidth} />
                 ) : loadError ? (
                   <View style={{ height: chartWidth, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
                     <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, textAlign: 'center' }]}>
@@ -562,7 +582,20 @@ export function PatternsBody() {
                 ) : view === 'aim' ? (
                   <AimPlot {...chartProps} />
                 ) : (
-                  <TeePlot key={club} {...chartProps} />
+                  <TeePlot key={shownClub} {...chartProps} />
+                )}
+              </View>
+              <View style={{ padding: 8, gap: 8, borderTopWidth: 1, borderColor: '#ECE6D8' }}>
+                <LayerBar layers={layers} available={available} disabled={disabled} onToggle={(l) => setLayers((v) => ({ ...v, [l]: !v[l] }))} />
+                {(n > 0 || rva) && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {n > 0 && <ColourKey value={colourBy} onPress={() => setColourOpen(true)} />}
+                    {rva && (
+                      <View style={{ flex: 1 }}>
+                        <ScopeControl value={scope} onChange={setScope} total={n} latest={RECENT} />
+                      </View>
+                    )}
+                  </View>
                 )}
               </View>
               {recorded && legend.length > 0 && <LegendBand entries={legend} hidden={hidden} focus={focus} onTap={tapGroup} note={recorded.note} />}
@@ -607,21 +640,21 @@ export function PatternsBody() {
             <PatternNumbers
               stats={shownStats}
               points={shown}
-              typicalYards={typicalYards(club)}
+              typicalYards={typicalYards(shownClub)}
               unit={unit}
               shotsNote={recentOn ? `Your latest ${shownN} of ${n}` : filtered ? 'With these filters' : 'With an aim, from any lie'}
               filtered={filtered}
               teeShots={tee}
               leftHanded={leftHanded}
               onColour={setColourBy}
-              practice={practiceCategory(club, shown)}
+              practice={practiceCategory(shownClub, shown)}
               onExport={handleShare}
               sharing={sharing}
             />
           ) : !loading && !loadError ? (
             <View style={{ marginTop: 26 }}>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 16, lineHeight: 24 }]}>
-                {n === 0 ? 'None' : `Only ${n}`} of your {aimed(club)} {noun} shots {n === 1 ? 'was' : 'were'} {filterPhrase}. A pattern needs five.
+                {n === 0 ? 'None' : `Only ${n}`} of your {aimed(shownClub)} {noun} shots {n === 1 ? 'was' : 'were'} {filterPhrase}. A pattern needs five.
                 {compare}
               </Text>
               <Key accessibilityLabel="See every lie" onPress={clearFilters} style={{ alignSelf: 'flex-start', marginTop: 12 }} faceStyle={{ minHeight: 44, paddingHorizontal: 14 }}>
@@ -632,6 +665,7 @@ export function PatternsBody() {
         </Entrance>
       </ScrollView>
 
+      <ColourSheet open={colourOpen} value={colourBy} onChange={setColourBy} onClose={() => setColourOpen(false)} bottomInset={insets.bottom} />
       <FilterSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
@@ -657,5 +691,37 @@ export function PatternsBody() {
         </View>
       )}
     </View>
+  )
+}
+
+// "Your latest 20: … inside 27 yd wide, up from 23 over all 38." Its figures
+// count from the last club's to this one's with the rings and the numbers
+// (TWEEN), and every in-between frame is worded and coloured for the figures
+// it shows. Static under Reduce Motion (useCountUp).
+function LatestLine({ now, was, total, unit }: { now: number; was: number; total: number; unit: DistanceUnit }) {
+  const tween = { duration: TWEEN.duration }
+  const line = latestWords(useCountUp(now, tween), useCountUp(was, tween), RECENT, useCountUp(total, tween), unit)
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 }}>
+      <SpreadPair now={line.now} was={line.was} />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, color: P.inkDim, fontSize: 13, lineHeight: 19 }]}>
+        {line.before}
+        <Text style={line.trend === 'same' ? null : { color: line.trend === 'wider' ? P.neg : P.forest }}>{line.change}</Text>
+        {line.after}
+      </Text>
+    </View>
+  )
+}
+
+// The latest shots' 68% width beside all of them, as two nested rings
+// (#1651): the dotted one is all of them, as on the chart.
+function SpreadPair({ now, was }: { now: number; was: number }) {
+  const big = Math.max(now, was, 1)
+  const ring = (w: number) => ({ rx: (w / big) * 12, ry: (w / big) * 8 })
+  return (
+    <Svg width={26} height={18} style={{ marginTop: 1 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Ellipse cx={13} cy={9} {...ring(was)} fill="none" stroke={P.inkDim} strokeWidth={1} strokeDasharray="1,2" />
+      <Ellipse cx={13} cy={9} {...ring(now)} fill="none" stroke={P.ink} strokeWidth={1.3} />
+    </Svg>
   )
 }

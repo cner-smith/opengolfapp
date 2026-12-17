@@ -34,7 +34,7 @@ export function StatsPanel({ n }: { n: number }) {
   return (
     <div>
       <p className="text-caddie-ink-dim" style={{ fontSize: 15, marginBottom: 32, maxWidth: 560 }}>
-        {stats.isLoading
+        {stats.isLoading || stats.failed
           ? 'Per-category strokes vs. the bracket baseline.'
           : preview || !stats.data
             ? 'No full rounds yet. Here’s what this page shows once you have some.'
@@ -43,6 +43,13 @@ export function StatsPanel({ n }: { n: number }) {
 
       {stats.isLoading ? (
         <Skeleton />
+      ) : stats.failed ? (
+        <div className="flex flex-col items-start text-caddie-neg" style={{ fontSize: 14, gap: 14 }}>
+          Couldn&rsquo;t load your rounds. Check your connection and try again.
+          <button type="button" className="key" onClick={stats.retry}>
+            Try again
+          </button>
+        </div>
       ) : preview || !stats.data ? (
         <StatsPreview />
       ) : (

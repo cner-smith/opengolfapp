@@ -2,7 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
-import { formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound } from '@oga/core'
+import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick, pencilUnderline } from '@oga/core'
+import Svg, { Path } from 'react-native-svg'
+import Animated, {
+  cancelAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { deleteRound, getProfile, getRecentRounds } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
@@ -15,7 +24,7 @@ import {
 } from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { useActiveRound } from '../../hooks/useActiveRound'
-import { syncPendingShots } from '../../lib/sync'
+import { SYNC_DONE_EVENT, syncPendingShots } from '../../lib/sync'
 import { pendingCount } from '../../lib/db'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
@@ -38,9 +47,11 @@ import { LearnPreview } from '../../components/home/LearnPreview'
 import { IntroTour } from '../../components/onboarding/IntroTour'
 import { introTourSeen, markIntroTourSeen } from '../../lib/introTour'
 import { TYPE } from '../../lib/typography'
-import { PaperTile, SectionHead, StatTile } from '../../components/paper/Section'
+import { PaperTile, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { PaperSurface } from '../../components/paper/Paper'
+import { PencilDraw, useMarkDraw } from '../../components/paper/PencilDraw'
+import { useCountUp } from '../../hooks/useCountUp'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 
@@ -53,7 +64,7 @@ interface RecentRound extends RecentRoundRow {
 }
 
 export default function Home() {
-  const { user } = useAuth()
+  const { user, offline: authOffline } = useAuth()
   const router = useRouter()
   const { replayTour } = useLocalSearchParams<{ replayTour?: string }>()
   // Seed from the screen cache so a revisit renders instantly; the focus
@@ -67,12 +78,32 @@ export default function Home() {
   // A genuinely-new user has no cache → starts true (rounds not loaded yet);
   // a returning user with cache → starts false, harmless since their
   // rounds.length === 0 is already false. Drives the intro-tour anti-race gate.
+  // Round ids Home has already shown, so one that arrives on a focus fetch
+  // (a round just ended) can print in (#1620). Null until a list is known.
+  const knownIds = useRef<Set<string> | null>(
+    (() => {
+      const cached = getCached<RecentRound[]>('home:rounds')
+      return cached ? new Set(cached.map((r) => r.id)) : null
+    })(),
+  )
+  const [freshId, setFreshId] = useState<string | null>(null)
   const [roundsLoading, setRoundsLoading] = useState(
     () => getCached<RecentRound[]>('home:rounds') == null,
   )
   // No signal and nothing saved on this phone yet.
   const [offline, setOffline] = useState(false)
   const activeRound = useActiveRound()
+  // Start live round and the Resume banner share one slot: hold it and Log
+  // past round, unseen, until the active-round check and the rounds answer,
+  // so neither Resume (taller than Start) nor a late finding lede above moves
+  // keys already drawn (#1802). At most SLOT_HOLD_MS, so a slow network never
+  // keeps Start away.
+  const [holdSlot, setHoldSlot] = useState(true)
+  useEffect(() => {
+    const t = setTimeout(() => setHoldSlot(false), SLOT_HOLD_MS)
+    return () => clearTimeout(t)
+  }, [])
+  const slotHeld = (activeRound === undefined || roundsLoading) && holdSlot
   const [pending, setPending] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -120,15 +151,35 @@ export default function Home() {
     useCallback(() => {
       if (!user) return
       let active = true
+      // No signal: the profile and rounds this phone last saw.
+      const showSavedProfile = () =>
+        readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
+          if (active && saved) setProfile(saved)
+        })
+      const showSavedRounds = () =>
+        readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
+          if (!active) return
+          if (saved) {
+            setRounds(saved)
+            setRoundsLoading(false)
+          } else setOffline(true)
+        })
+      // Signed in from the stored session (#1005): every request would first
+      // wait out auth-js's failed refresh (~26 s), leaving the name and tiles
+      // blank meanwhile (#1801), so go straight to the cache. The effect runs
+      // again with signal once the refresh lands and `authOffline` clears.
+      if (authOffline) {
+        void showSavedProfile()
+        void showSavedRounds()
+        return () => {
+          active = false
+        }
+      }
       getProfile(supabase, user.id).then(({ data, error }) => {
         if (!active) return
         if (error) {
           logReadError('[home/getProfile]', error)
-          if (isNetworkFailure(error)) {
-            readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
-              if (active && saved) setProfile(saved)
-            })
-          }
+          if (isNetworkFailure(error)) void showSavedProfile()
           return
         }
         if (data) {
@@ -146,21 +197,17 @@ export default function Home() {
           // don't actually know the round count, so keep the intro-tour gate
           // suppressed (fail closed) rather than risk a false zero-data trigger.
           // No signal: show the last rounds this phone saw, never "No rounds yet".
-          if (isNetworkFailure(error)) {
-            readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
-              if (!active) return
-              if (saved) {
-                setRounds(saved)
-                setRoundsLoading(false)
-              } else setOffline(true)
-            })
-          } else setOffline(false)
+          if (isNetworkFailure(error)) void showSavedRounds()
+          else setOffline(false)
           return
         }
         setOffline(false)
         if (data) {
           // Old rounds with no scored hole stay off Home (#1055).
           const kept = (data as RecentRound[]).filter((r) => !isStaleEmptyRound(r))
+          const known = knownIds.current
+          setFreshId(known ? (kept.find((r) => !known.has(r.id))?.id ?? null) : null)
+          knownIds.current = new Set(kept.map((r) => r.id))
           setRounds(kept)
           setCached('home:rounds', kept)
           writeCache(offlineKeys.homeRounds(user.id), kept)
@@ -170,7 +217,7 @@ export default function Home() {
       return () => {
         active = false
       }
-    }, [user?.id]),
+    }, [user?.id, authOffline]),
   )
 
   useFocusEffect(
@@ -207,7 +254,7 @@ export default function Home() {
   // live round into a duplicate. Do NOT trigger before rounds load
   // (empty-initial-state != zero rounds), so require the loading flag false.
   const autoShow =
-    tourSeen === false && !roundsLoading && rounds.length === 0 && !activeRound
+    tourSeen === false && !roundsLoading && rounds.length === 0 && activeRound === null
   // Replay (Task 6) navigates here with ?replayTour=1 and bypasses the
   // zero-data gate — an explicit request works for any user. `!pendingDelete`
   // keeps the tour Modal from co-presenting with the delete ConfirmDialog (#293).
@@ -221,20 +268,45 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (!user) return
-    pendingCount(user.id).then(setPending)
-    syncPendingShots()
-      .then(() => pendingCount(user.id).then(setPending))
-      .catch(() => undefined)
+    if (user) syncPendingShots().catch(() => undefined)
   }, [user?.id])
+
+  // The sync line re-counts on every return to Home and whenever a sync run
+  // ends, so shots logged elsewhere show as waiting and a sync while Home is
+  // open turns the line into "All shots synced" (#1632).
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return
+      let active = true
+      const recount = () => {
+        pendingCount(user.id)
+          .then((n) => {
+            if (active) setPending(n)
+          })
+          .catch(() => undefined)
+      }
+      recount()
+      const sub = DeviceEventEmitter.addListener(SYNC_DONE_EVENT, recount)
+      return () => {
+        active = false
+        sub.remove()
+      }
+    }, [user?.id]),
+  )
 
   // The newest 20 whole rounds' summary, shared with the web Dashboard
   // (#1427): ended-early rounds stay out (#911), a missing SG category is not
   // counted, and a round with no SG is not a trend point.
   const summary = useMemo(() => homeSummary(rounds), [rounds])
   const wholeRounds = summary.whole
+  const best = useMemo(() => bestRound(rounds, 20), [rounds])
   // x is an ordinal over the kept rounds, so the points sit evenly spaced.
   const trend = useMemo(() => summary.trend.map((t, i) => ({ x: i + 1, y: t.sg, date: t.date })), [summary])
+
+  // The headline figures count up once a session, as on the web Dashboard, and
+  // from the old value when a new round moves them (#1619).
+  const avgShown = useCountUp(summary.avgScore, { delay: 240, onceKey: 'home-avg' })
+  const sgShown = useCountUp(summary.totalSG, { delay: 300, onceKey: 'home-sg' })
 
   const firstName = profile?.username?.split(/\s+/)[0]
   const hour = new Date().getHours()
@@ -290,7 +362,7 @@ export default function Home() {
           {profile?.handicap_index != null ? ` · Handicap ${formatHandicapIndex(profile.handicap_index)}` : ''}
         </Text>
         <Pressable onPress={scrollToLearn} hitSlop={6} style={{ marginBottom: 22 }}>
-          <Text style={[TYPE.bodyItalic, { color: '#8A8B7E', fontSize: 13 }]}>
+          <Text style={[TYPE.bodyItalic, { color: P.inkDim, fontSize: 13 }]}>
             ↓ New to a stat? The yardage book's at the bottom.
           </Text>
         </Pressable>
@@ -298,40 +370,52 @@ export default function Home() {
 
         {summary.finding != null && (
           <Entrance index={1}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 25, marginBottom: 20 }]}>
-              {summary.finding}
-            </Text>
+            <FindingLede text={summary.finding} />
           </Entrance>
         )}
 
         <Entrance index={2}>
-          {activeRound && <ResumeRoundBanner round={activeRound} />}
-          {!activeRound && <StartLiveRoundCTA />}
-          <LogPastRoundCTA />
+          {slotHeld ? (
+            <View
+              style={{ opacity: 0 }}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <StartLiveRoundCTA />
+              <LogPastRoundCTA />
+            </View>
+          ) : (
+            // Fades in when it lands (Entrance: no motion under Reduce Motion).
+            <Entrance>
+              {activeRound ? <ResumeRoundBanner round={activeRound} /> : <StartLiveRoundCTA />}
+              <LogPastRoundCTA />
+            </Entrance>
+          )}
         </Entrance>
 
+        {/* Everything under the slot waits for it: the Resume banner is taller
+            than Start (and its height follows the course name), so whatever
+            drew below the held slot would drop when Resume lands (#1802). */}
+        {!slotHeld && (
+        <>
         {wholeRounds.length > 0 && (
-          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
-            <StatTile style={{ flex: 1 }} label="Average score" value={summary.avgScore != null ? summary.avgScore.toFixed(1) : '—'} />
-            <StatTile
-              style={{ flex: 1 }}
-              label="Strokes gained"
-              value={summary.totalSG == null ? '—' : formatSG(summary.totalSG)}
-              valueColor={summary.totalSG == null ? P.ink : summary.totalSG > 0 ? P.forest : summary.totalSG < 0 ? P.neg : P.ink}
-            />
-          </View>
+          <Entrance index={3}>
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
+              <StatTile style={{ flex: 1 }} label="Average score" value={avgShown != null ? avgShown.toFixed(1) : '—'} />
+              <StatTile
+                style={{ flex: 1 }}
+                label="Strokes gained"
+                value={sgShown == null ? '—' : formatSG(sgShown)}
+                valueColor={summary.totalSG == null ? P.ink : summary.totalSG > 0 ? P.forest : summary.totalSG < 0 ? P.neg : P.ink}
+              />
+            </View>
+          </Entrance>
         )}
 
-        {pending > 0 && (
-          <View style={{ marginBottom: 18 }}>
-            <SectionHead title="Sync queue" style={{ marginBottom: 4 }} />
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.warn, fontSize: 13 }]}>
-              {pending} shot{pending === 1 ? '' : 's'} waiting to sync.
-            </Text>
-          </View>
-        )}
+        <SyncLine pending={pending} />
 
-        <Entrance index={3}>
+        <Entrance index={4}>
         {roundsLoading ? (
           offline && (
             <PaperTile style={{ marginBottom: 28 }} innerStyle={{ padding: 22 }}>
@@ -392,13 +476,15 @@ export default function Home() {
         )}
         </Entrance>
 
-        <Entrance index={4}>
+        <Entrance index={5}>
           {!roundsLoading && <RecentRoundsList
             // Exclude the active round — it already shows as the Resume banner
             // above. Without this it renders in both places, so deleting it
             // clears both and reads as "deleted two rounds". (#639)
             rounds={rounds.filter((r) => r.id !== activeRound?.id)}
             onRequestDelete={(id, name) => setPendingDelete({ id, name })}
+            best={best}
+            freshId={freshId}
           />}
         </Entrance>
 
@@ -409,6 +495,8 @@ export default function Home() {
         >
           <LearnPreview />
         </View>
+        </>
+        )}
       </ScrollView>
       <ConfirmDialog
         visible={!!pendingDelete}
@@ -427,5 +515,137 @@ export default function Home() {
         onCancel={() => setPendingDelete(null)}
       />
     </PaperSurface>
+  )
+}
+
+const SLOT_HOLD_MS = 1200
+
+const TICK = pencilTick(5)
+
+// One status line under the tiles while shots wait to sync (#1632). When the
+// queue empties it says so with a pencil tick, holds 1.5 s, fades and folds
+// away. Reduce Motion: the same words, no drawing and no fold.
+function SyncLine({ pending }: { pending: number }) {
+  const reduce = useReducedMotion()
+  const last = useRef(pending)
+  const [synced, setSynced] = useState(false)
+  const [shown, setShown] = useState(pending > 0)
+  const opacity = useSharedValue(1)
+  const height = useSharedValue(-1)
+  const measured = useSharedValue(0)
+  useEffect(() => {
+    const was = last.current
+    last.current = pending
+    if (pending > 0) {
+      cancelAnimation(opacity)
+      cancelAnimation(height)
+      opacity.value = 1
+      height.value = -1
+      setSynced(false)
+      setShown(true)
+      return
+    }
+    if (was === 0) return
+    setSynced(true)
+    const hold = setTimeout(() => {
+      if (reduce) return setShown(false)
+      opacity.value = withTiming(0, { duration: 250 }, (done) => {
+        if (!done) return
+        height.value = measured.value
+        height.value = withTiming(0, { duration: 200 }, (folded) => {
+          if (folded) runOnJS(setShown)(false)
+        })
+      })
+    }, 300 + 1500)
+    return () => clearTimeout(hold)
+  }, [pending, reduce, opacity, height, measured])
+  // Always return height and overflow (#1847): Reanimated only sends the keys a
+  // style returns, so a dropped key would leave the folded 0 on the view.
+  const style = useAnimatedStyle(() =>
+    height.value < 0
+      ? { opacity: opacity.value, height: 'auto', overflow: 'visible' }
+      : { opacity: opacity.value, height: height.value, overflow: 'hidden' },
+  )
+  if (!shown) return null
+  return (
+    <Animated.View style={style}>
+      <View
+        onLayout={(e) => {
+          measured.value = e.nativeEvent.layout.height
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 18 }}
+      >
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: synced ? P.inkDim : P.warn, fontSize: 13 }]}>
+          {synced ? 'All shots synced' : `${pending} shot${pending === 1 ? '' : 's'} waiting to sync`}
+        </Text>
+        {synced && <PencilDraw marks={TICK} width={16} height={16} viewBox="-8 -8 16 16" duration={300} />}
+      </View>
+    </Animated.View>
+  )
+}
+
+const UNDERLINE = [{ m: pencilUnderline(), at: 0 }]
+// Kept on one line, as the web keeps it nowrap, so one underline fits it.
+const FINDING = /^(.*? costs you )(\d+(?:\.\d+)? strokes a round)(.*)$/
+
+// The coach's line. When a part of the game costs strokes, the pencil
+// underlines that figure (drawn over 380 ms, 500 ms in), as on the web
+// Dashboard (#1619). RN can't place a mark under part of a Text, so two hidden
+// copies measure where the figure ends and how wide it is.
+function FindingLede({ text }: { text: string }) {
+  const m = FINDING.exec(text)
+  const figure = m ? m[2]!.replace(/ /g, '\u00A0') : ''
+  const [end, setEnd] = useState<{ x: number; y: number } | null>(null)
+  const [width, setWidth] = useState(0)
+  const d = useMarkDraw(UNDERLINE, { delay: 500, duration: 380 })
+  const style = [TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 25 }]
+  if (!m) {
+    return (
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[style, { marginBottom: 20 }]}>
+        {text}
+      </Text>
+    )
+  }
+  return (
+    <View style={{ marginBottom: 20 }}>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={style}>
+        {m[1]}
+        {figure}
+        {m[3]}
+      </Text>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          style={style}
+          onTextLayout={(e) => {
+            const last = e.nativeEvent.lines[e.nativeEvent.lines.length - 1]
+            if (last) setEnd({ x: last.x + last.width, y: last.y + last.height })
+          }}
+        >
+          {m[1]}
+          {figure}
+        </Text>
+        <Text
+          maxFontSizeMultiplier={FONT_CAP}
+          numberOfLines={1}
+          style={[style, { position: 'absolute', alignSelf: 'flex-start' }]}
+          onTextLayout={(e) => setWidth(e.nativeEvent.lines[0]?.width ?? 0)}
+        >
+          {figure}
+        </Text>
+      </View>
+      {end != null && width > 0 && d ? (
+        <Svg
+          pointerEvents="none"
+          width={width}
+          height={7}
+          viewBox="-15 -3.5 30 7"
+          preserveAspectRatio="none"
+          style={{ position: 'absolute', left: end.x - width, top: end.y - 5 }}
+        >
+          <Path d={d} fill={P.graphite} opacity={0.9} />
+        </Svg>
+      ) : null}
+    </View>
   )
 }

@@ -204,6 +204,21 @@ export function resumeHoleNumber(
   return Math.min(count, next)
 }
 
+// The same pick from hole_scores rows as the phone caches them, keyed by hole
+// id (offline reopen, #1850). A row whose hole isn't in the list is left out.
+export function resumeHoleFromScores(
+  holes: ReadonlyArray<{ id: string; number: number }>,
+  scores: ReadonlyArray<{ hole_id: string | null; score: number | null; finished_at: string | null }>,
+  holeCount?: number | null,
+): number {
+  const numberById = new Map(holes.map((h) => [h.id, h.number]))
+  const rows = scores.flatMap((s) => {
+    const number = s.hole_id != null ? numberById.get(s.hole_id) : undefined
+    return number != null ? [{ number, score: s.score, finished_at: s.finished_at }] : []
+  })
+  return resumeHoleNumber(rows, holeCount)
+}
+
 // Sorted hole numbers as prose with consecutive runs collapsed, for copy like
 // "Holes 3–17 aren't finished" (#940): [3,4,5] → "3–5", [3,7] → "3 and 7",
 // [1,3,4,5,9] → "1, 3–5 and 9".
@@ -265,6 +280,18 @@ export function scoredTotals(
   return { score, par, toPar: score - par, holesPlayed }
 }
 
+// A live scorecard's hole: its score once it's a finished hole (CONTEXT.md),
+// else the running shot count live mode rewrites on every shot. Any unfinished
+// hole, not just the one being played: a hole left after its tee shot read as
+// a 1 and "4 under so far" (#1806). 0 is the pre-created, unplayed row.
+export function liveCardScore(
+  hs: { score: number | null; finished_at: string | null } | undefined,
+): { score: number | null; running: number | null } {
+  const raw = hs?.score != null && hs.score > 0 ? hs.score : null
+  if (raw == null) return { score: null, running: null }
+  return hs?.finished_at ? { score: raw, running: null } : { score: null, running: raw }
+}
+
 // Ended early — kept out of round-level stats (avg / best / SG per round),
 // whose values only compare across whole rounds.
 export function isPartialRound(
@@ -310,13 +337,27 @@ export function isFinishedRound(r: {
   return r.completed_at != null || (r.total_score ?? 0) > 0
 }
 
-// Suffix for a round's date line in the rounds lists: " · partial · 6 of 18".
-export function partialRoundLabel(
-  holeScores: readonly HoleScoreForCount[] | null | undefined,
-  holeCount?: number | null,
-): string {
-  const c = roundHolesPlayed(holeScores, holeCount)
-  return c && c.played < c.of ? ` · partial · ${c.played} of ${c.of}` : ''
+// A round short of whole, as the round lists print it (#1623, #1731): the
+// strokes on the holes played so far and how many, a measurement rather than a
+// made-up total. `note` goes on the date line: an Ended round says where it
+// stopped; one not yet ended is still in progress. Null for a whole round.
+export interface PartialRoundScore {
+  strokes: number
+  thru: number
+  ended: boolean
+  note: string
+}
+
+export function partialRoundScore(round: {
+  hole_scores?: readonly HoleScoreForCount[] | null
+  hole_count?: number | null
+  completed_at?: string | null
+}): PartialRoundScore | null {
+  const c = roundHolesPlayed(round.hole_scores, round.hole_count)
+  if (!c || c.played >= c.of) return null
+  const strokes = round.hole_scores!.reduce((s, hs) => s + (hs.score != null && hs.score > 0 ? hs.score : 0), 0)
+  const ended = round.completed_at != null
+  return { strokes, thru: c.played, ended, note: ended ? `ended after ${c.played}` : 'in progress' }
 }
 
 // Penalty strokes on a hole, derived from the rows themselves — a stroke-
@@ -700,6 +741,15 @@ export type ReviewedShotFields = Required<
 export function reviewedPuttLengthFt(row: Pick<ReviewedShotRow, 'puttLengthFt' | 'distanceToPin'>): number | null {
   const feet = row.puttLengthFt ?? (row.distanceToPin > 0 ? Math.round(row.distanceToPin * FEET_PER_YARD) : null)
   return feet != null && feet <= 999 ? feet : null
+}
+
+// How far reviewed shot `index` went (start → finish), or null when unknown.
+// The review builds rows from shot starts only: the last shot's finish is
+// never recorded, just taken to be the pin. So its "distance" is only its
+// distance to the pin (shown beside it anyway), and wrong when Finish hole
+// came before the hole's later shots were marked (#1848).
+export function reviewedShotYards(rows: readonly Pick<ReviewedShotRow, 'distanceYards'>[], index: number): number | null {
+  return index === rows.length - 1 ? null : rows[index]!.distanceYards
 }
 
 // One reviewed row → its `shots` columns, shared by the web and mobile review

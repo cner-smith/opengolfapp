@@ -1,7 +1,8 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useReducedMotion } from 'react-native-reanimated'
 import { StyleSheet, Text, View, type TextProps, type TextStyle } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { marksFor, marksPath, type ShareCardModel } from '@oga/core'
+import { marksDuration, marksFor, marksPath, type ShareCardModel } from '@oga/core'
 import { FONT } from '../../../lib/typography'
 
 // Pieces every round share card style (#1437) shares: the 540 × 675 frame
@@ -32,6 +33,42 @@ export type Ink = (typeof TONES)[ShareTone]
 export interface ShareCardProps {
   model: ShareCardModel
   tone: ShareTone
+  /** On-screen preview only (PST-14): each new value replays the card's
+   *  drawing; 0 holds its first frame until the play starts. Never set on
+   *  the captured copy, so the PNG stays exact. */
+  play?: number
+}
+
+/**
+ * Milliseconds since `play` last changed, ticking each frame for `ms`; 0 while
+ * `play` is 0 (about to play); null when nothing plays (no `play`, or Reduce
+ * Motion), which draws the finished card. Holding at 0 keeps the finished card
+ * from showing while the sheet slides in, only to drop and redraw (#1842).
+ */
+export function usePlayClock(play: number | undefined, ms: number): number | null {
+  const reduce = useReducedMotion()
+  const on = play != null && !reduce
+  const [t, setT] = useState<number | null>(on ? 0 : null)
+  useEffect(() => {
+    if (!on) {
+      setT(null)
+      return
+    }
+    if (!play) return setT(0)
+    let raf = 0
+    let t0 = 0
+    const tick = (now: number) => {
+      if (!t0) t0 = now
+      const lt = now - t0
+      if (lt >= ms) return setT(null)
+      setT(lt)
+      raf = requestAnimationFrame(tick)
+    }
+    setT(0)
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [on, play, ms])
+  return t
 }
 
 export const NUM: TextStyle = { fontFamily: FONT.serif, fontVariant: ['lining-nums', 'tabular-nums'] }
@@ -114,12 +151,17 @@ export function Foot({ c }: { c: Ink }) {
   )
 }
 
-/** A pencil golf mark (core marksFor) centred at x, y, inside a parent Svg. */
-export function MarkPath({ toPar, seed, x, y, s, color }: { toPar: number; seed: number; x: number; y: number; s: number; color: string }) {
-  const d = useMemo(() => marksPath(marksFor(toPar, seed), 1e9), [toPar, seed])
+/** A pencil golf mark (core marksFor) centred at x, y, inside a parent Svg;
+ *  `t` (ms into its own drawing) draws it part way, as GolfMark animate does. */
+export function MarkPath({ toPar, seed, x, y, s, color, t }: { toPar: number; seed: number; x: number; y: number; s: number; color: string; t?: number | null }) {
+  const marks = useMemo(() => marksFor(toPar, seed), [toPar, seed])
+  const final = useMemo(() => marksPath(marks, 1e9), [marks])
+  const d = t == null ? final : marksPath(marks, t)
   if (!d) return null
   return <Path d={d} fill={color} transform={`translate(${x} ${y}) scale(${s})`} />
 }
+
+const MARK_STAGGER = 40
 
 /**
  * A row's pencil marks drawn over its figures. The Svg is padded `pad` dp on
@@ -133,6 +175,8 @@ export function MarksOverlay({
   s,
   color,
   pad = 14,
+  play,
+  delay = 0,
 }: {
   marks: { x: number; toPar: number; seed: number }[]
   width: number
@@ -141,12 +185,20 @@ export function MarksOverlay({
   s: number
   color: string
   pad?: number
+  /** Draw the marks by hand, 40 ms apart, from `delay` ms (ShareCardProps.play). */
+  play?: number
+  delay?: number
 }) {
+  const span = useMemo(
+    () => delay + marks.length * MARK_STAGGER + Math.max(0, ...marks.map((m) => marksDuration(marksFor(m.toPar, m.seed)))),
+    [marks, delay],
+  )
+  const t = usePlayClock(play, span)
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -pad, top: top - pad }}>
       <Svg width={width + pad * 2} height={height + pad * 2}>
-        {marks.map((m) => (
-          <MarkPath key={m.seed} toPar={m.toPar} seed={m.seed} x={m.x + pad} y={height / 2 + pad} s={s} color={color} />
+        {marks.map((m, i) => (
+          <MarkPath key={m.seed} toPar={m.toPar} seed={m.seed} x={m.x + pad} y={height / 2 + pad} s={s} color={color} t={t == null ? null : t - delay - i * MARK_STAGGER} />
         ))}
       </Svg>
     </View>

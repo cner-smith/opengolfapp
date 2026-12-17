@@ -52,6 +52,36 @@ export function searchCourses(
   return signal ? builder.abortSignal(signal) : builder
 }
 
+// The courses round the player, for the empty search box (#1665); the caller
+// sorts them by distance (core nearestCourses). A lat/lng box is ~90 ms where
+// search_courses with an empty name scored every course by trigram similarity
+// (~1 s on DEV). PostgREST can't order by distance, so a capped box could
+// drop the nearest: a ~3.5 mile box first (never near 1000 courses), widened
+// to ~17 miles only when it holds fewer than 3.
+export async function coursesAround(
+  client: OgaSupabaseClient,
+  near: { lat: number; lng: number },
+  signal?: AbortSignal,
+) {
+  for (const dLat of [0.05, 0.25]) {
+    const dLng = dLat / Math.max(0.2, Math.cos((near.lat * Math.PI) / 180))
+    let builder = client
+      .from('courses')
+      .select(`${COURSE_COLUMNS}, hole_count`)
+      .gte('lat', near.lat - dLat)
+      .lte('lat', near.lat + dLat)
+      .gte('lng', near.lng - dLng)
+      .lte('lng', near.lng + dLng)
+      .is('closed_reason', null)
+      .limit(1000)
+    if (signal) builder = builder.abortSignal(signal)
+    const { data, error } = await builder
+    if (error) throw error
+    if ((data ?? []).length >= 3 || dLat === 0.25) return data ?? []
+  }
+  return []
+}
+
 // Facility-first picker: match facilities by name (ilike; facilities are few, no
 // trgm index needed yet). Empty query browses alphabetically.
 export function searchFacilities(
@@ -177,11 +207,11 @@ const DEFAULT_PAR_72: Array<{ number: number; par: number }> = [
 ]
 
 export function defaultHolesForCourse(courseId: string): HoleInsert[] {
-  return DEFAULT_PAR_72.map((h, idx) => ({
+  return DEFAULT_PAR_72.map((h) => ({
     course_id: courseId,
     number: h.number,
     par: h.par,
-    stroke_index: idx + 1,
+    stroke_index: null,
   }))
 }
 

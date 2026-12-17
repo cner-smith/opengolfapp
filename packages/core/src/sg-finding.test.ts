@@ -81,6 +81,32 @@ describe('insightUnderFinding (Practice, #1224)', () => {
     expect(insightUnderFinding(finding, `  ${finding}\n`)).toBeNull()
   })
 
+  it('drops a stored finding from an older window, with other numbers (#1818)', () => {
+    expect(
+      insightUnderFinding(finding, 'Approach costs you 0.6 strokes a round; off the tee gains you 1.4.'),
+    ).toBeNull()
+  })
+
+  it('drops a repeated first sentence and keeps the rest (#1818)', () => {
+    expect(
+      insightUnderFinding(finding, 'Approach costs you 1.1 strokes a round. Your 7-iron finishes short; club up.'),
+    ).toBe('Your 7-iron finishes short; club up.')
+    expect(
+      insightUnderFinding(finding, 'Off the tee gains you 1.2. Keep the driver in the bag on tight holes.'),
+    ).toBe('Keep the driver in the bag on tight holes.')
+  })
+
+  it('keeps a first sentence about another category or in other words (#1818)', () => {
+    const putting = 'Putting costs you 0.9 strokes a round. Own your speed.'
+    expect(insightUnderFinding(finding, putting)).toBe(putting)
+    const offTeeCosts = 'Off the tee costs you 0.4 strokes a round.'
+    expect(insightUnderFinding(finding, offTeeCosts)).toBe(offTeeCosts)
+    const words = 'Approach is the biggest drag on scoring — tighten iron dispersion this week.'
+    expect(insightUnderFinding(finding, words)).toBe(words)
+    const later = 'Tighten your irons. Approach costs you 0.6 strokes a round.'
+    expect(insightUnderFinding(finding, later)).toBe(later)
+  })
+
   it('keeps an insight that says something else', () => {
     expect(insightUnderFinding(finding, 'Your 7-iron finishes short; club up.')).toBe('Your 7-iron finishes short; club up.')
   })

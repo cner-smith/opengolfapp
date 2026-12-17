@@ -173,7 +173,7 @@ export function useRoundData({
           number: num,
           par: scored.par ?? 4,
           yards: null,
-          stroke_index: num,
+          stroke_index: null,
           tee_lat: null,
           tee_lng: null,
           pin_lat: null,
@@ -188,7 +188,7 @@ export function useRoundData({
         number: num,
         par: 4,
         yards: null,
-        stroke_index: num,
+        stroke_index: null,
         tee_lat: null,
         tee_lng: null,
         pin_lat: null,
@@ -271,7 +271,8 @@ export function useRoundData({
     const m = new Map<number, ResolvedHole>()
     for (const h of holes) {
       const teeOverrideRow = holeTeeByHoleId.get(h.id) ?? null
-      m.set(h.number, resolveHole(h, teeOverrideRow, { par: scoresByHoleId.get(h.id)?.par }))
+      const hs = scoresByHoleId.get(h.id)
+      m.set(h.number, resolveHole(h, teeOverrideRow, { par: hs?.par, stroke_index: hs?.stroke_index }))
     }
     return m
   }, [holes, holeTeeByHoleId, scoresByHoleId])
@@ -280,7 +281,7 @@ export function useRoundData({
     ? resolveHole(
         activeHole,
         holeTeeByHoleId.get(activeHole.id) ?? null,
-        { par: activeHoleScore?.par },
+        { par: activeHoleScore?.par, stroke_index: activeHoleScore?.stroke_index },
         teeOverride ? { tee_lat: teeOverride.lat, tee_lng: teeOverride.lng } : undefined,
       )
     : null

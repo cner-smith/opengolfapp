@@ -130,14 +130,16 @@ export function usePracticePlan() {
   )
 
   const submitFeedback = useCallback(
-    async (feedback: string) => {
-      if (!plan) return
+    // Resolves true once saved, false on a failure (said in `error`).
+    async (feedback: string): Promise<boolean> => {
+      if (!plan) return false
       const { error: fErr } = await saveFeedback(supabase, plan.id, feedback)
       if (fErr) {
         setError(fErr.message)
-        return
+        return false
       }
       setPlan((prev) => (prev ? { ...prev, feedback } : prev))
+      return true
     },
     [plan],
   )

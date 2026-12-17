@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { marksDuration, marksFor, marksPath } from '@oga/core'
 import {
   applyReviewRowEdit,
   buildInitialRows,
@@ -6,8 +7,10 @@ import {
   combinedBreakDirection,
   formatToPar,
   haversineYards,
+  holeReviewHeadline,
   horizontalBreakFromAim,
   reviewRowsAfterEdit,
+  reviewedShotYards,
   reviewedPuttLengthFt,
   seedReviewTally,
   withReplayLies,
@@ -208,22 +211,38 @@ export function HoleReviewSheet({
         borderTopRightRadius: 3,
         display: 'flex',
         flexDirection: 'column',
-        transform: slidIn ? 'translateY(0)' : 'translateY(100%)',
+        transform: slidIn ? 'translateY(0)' : 'translateY(48px)',
+        opacity: slidIn ? 1 : 0,
         // Fill the whole map area and sit above the map HUD (EXP / rail /
         // PATTERN / aim overlays) so nothing bleeds over the summary. #791
         zIndex: 40,
       }}
     >
       <div style={{ padding: '16px 22px 14px' }}>
-        <h2 className="font-serif text-caddie-ink" style={{ fontSize: 26, fontWeight: 500, lineHeight: 1.15 }}>
-          Hole {holeNumber} ·{' '}
-          <span className="serif-italic">scored {score}</span>
+        {/* LIV-02: a measurement of the score, never praise. */}
+        <h2
+          key={holeReviewHeadline(holeNumber, par, score)}
+          className="review-headline serif-italic text-caddie-ink"
+          style={{ fontSize: 26, fontWeight: 500, lineHeight: 1.15 }}
+        >
+          {holeReviewHeadline(holeNumber, par, score)}
         </h2>
+        {score === 1 && (
+          <div className="serif-italic text-caddie-ink" style={{ fontSize: 17, marginTop: 2 }}>
+            In one.
+          </div>
+        )}
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 2, marginBottom: 12 }}>
-          Par {par} · nice — how’d it go?
+          {score > 0 ? `Hole ${holeNumber} · par ${par}` : '\u00a0'}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Ticker label="Score" value={score} onChange={(n) => setTally((t) => ({ ...t, score: n }))} vsPar={vsPar} />
+          <Ticker
+            label="Score"
+            value={score}
+            onChange={(n) => setTally((t) => ({ ...t, score: n }))}
+            vsPar={vsPar}
+            mark={vsPar != null ? <DrawnGolfMark toPar={vsPar} seed={holeNumber} /> : null}
+          />
           <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} />
           <Ticker
             label="Penalties"
@@ -262,6 +281,7 @@ export function HoleReviewSheet({
             <ShotRow
               key={row.shotNumber}
               row={row}
+              shotYards={reviewedShotYards(rows, idx)}
               onOpenAimer={() => setAimingShot(row.shotNumber)}
               onChange={(next) => {
                 // `row` is this render's rows[idx]. The tally moves here, not
@@ -328,12 +348,15 @@ function Ticker({
   onChange,
   vsPar,
   amber,
+  mark,
 }: {
   label: string
   value: number
   onChange: (n: number) => void
   vsPar?: number | null
   amber?: boolean
+  /** The scorecard's pencil mark drawn round the number (Score only). */
+  mark?: ReactNode
 }) {
   const vsParText = vsPar == null ? null : formatToPar(vsPar)
   // Muted brick over par, forest under, ink at even — never a bright red.
@@ -377,13 +400,15 @@ function Ticker({
         <span
           className="serif-italic tabular"
           style={{
+            position: 'relative',
             fontSize: 32,
             lineHeight: 1,
             textAlign: 'center',
             color: amber && value > 0 ? '#A66A1F' : '#1C211C',
           }}
         >
-          {value}
+          {mark}
+          <span style={{ position: 'relative' }}>{value}</span>
         </span>
         {step(1, false)}
       </div>
@@ -391,6 +416,54 @@ function Ticker({
   )
 }
 
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+// The scorecard's golf mark (birdie ring, eagle two rings, bogey square)
+// drawn by hand round the Score as it changes, as on mobile; under reduced
+// motion it is simply there. Centred on its parent.
+const MARK_BOX = 62
+const MARK_VIEW = MARK_BOX / 1.02
+function DrawnGolfMark({ toPar, seed }: { toPar: number; seed: number }) {
+  const marks = useMemo(() => marksFor(toPar, seed), [toPar, seed])
+  const [t, setT] = useState(() => (reducedMotion() ? 1e9 : 0))
+  useEffect(() => {
+    if (reducedMotion()) return
+    const dur = marksDuration(marks)
+    let raf = 0
+    let t0 = 0
+    const step = (now: number) => {
+      if (!t0) t0 = now
+      const e = now - t0
+      setT(e >= dur ? 1e9 : e)
+      if (e < dur) raf = requestAnimationFrame(step)
+    }
+    setT(0)
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [marks])
+  const d = useMemo(() => marksPath(marks, t), [marks, t])
+  if (!d) return null
+  return (
+    <svg
+      aria-hidden
+      width={MARK_BOX}
+      height={MARK_BOX}
+      viewBox={`${-MARK_VIEW / 2} ${-MARK_VIEW / 2} ${MARK_VIEW} ${MARK_VIEW}`}
+      style={{
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        marginLeft: -MARK_BOX / 2,
+        marginTop: -MARK_BOX / 2,
+        pointerEvents: 'none',
+      }}
+    >
+      <path d={d} fill="#353430" opacity={0.85} />
+    </svg>
+  )
+}
 
 // The on-demand read tool: a full-sheet overlay hosting the draggable green
 // aimer. Setting the aim also derives the horizontal break line (aim off the
@@ -459,8 +532,7 @@ function AimerOverlay({
             onChange({
               ...row,
               aimOffsetInches: n,
-              breakDirectionHorizontal:
-                horizontalBreakFromAim(n) ?? row.breakDirectionHorizontal,
+              breakDirectionHorizontal: horizontalBreakFromAim(n),
             })
           }
         />

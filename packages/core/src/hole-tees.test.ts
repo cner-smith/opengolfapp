@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { resolveCourseTee, resolveHole, scoredHolePars, type HoleBase } from './hole-tees'
+import {
+  isWholeStrokeIndexCard,
+  resolveCourseTee,
+  resolveHole,
+  scoredHolePars,
+  strokeIndexDuplicates,
+  type HoleBase,
+} from './hole-tees'
 
 const base: HoleBase = {
   par: 4,
@@ -61,6 +68,20 @@ describe('resolveHole', () => {
       { par: 6 },
     )
     expect(resolved.par).toBe(6)
+  })
+
+  it("the round's stroke index beats the tee's, which beats the base (#1821)", () => {
+    const teeRow = { yards: null, par: null, stroke_index: 3, tee_lat: null, tee_lng: null }
+    expect(resolveHole(base, teeRow, { stroke_index: 11 }).strokeIndex).toBe(11)
+    expect(resolveHole(base, null, { stroke_index: 11 }).strokeIndex).toBe(11)
+    expect(resolveHole(base, teeRow, { stroke_index: null }).strokeIndex).toBe(3)
+    expect(resolveHole(base, null, { stroke_index: undefined }).strokeIndex).toBe(7)
+  })
+
+  it("a round stroke index leaves par precedence alone", () => {
+    const teeRow = { yards: null, par: 5, stroke_index: 3, tee_lat: null, tee_lng: null }
+    expect(resolveHole(base, teeRow, { stroke_index: 11 }).par).toBe(5)
+    expect(resolveHole(base, teeRow, { par: 3, stroke_index: 11 }).par).toBe(3)
   })
 
   it('live override tee location wins over tee override', () => {
@@ -129,5 +150,67 @@ describe('scoredHolePars', () => {
 
   it('skips holes with no score; a hole row missing reads as par 4', () => {
     expect(scoredHolePars([scored(null, 0), scored(null, null), { score: 3, par: null, holes: null }], 't1')).toEqual([4])
+  })
+})
+
+describe('strokeIndexDuplicates', () => {
+  const card = (...si: (number | null)[]) => si.map((strokeIndex, i) => ({ number: i + 1, strokeIndex }))
+
+  it('a card with no repeats has no warnings', () => {
+    expect(strokeIndexDuplicates(card(5, 1, 11, 17)).size).toBe(0)
+  })
+
+  it('a pair: each hole names the other', () => {
+    expect(strokeIndexDuplicates(card(5, 1, 5, 17))).toEqual(
+      new Map([
+        [1, [3]],
+        [3, [1]],
+      ]),
+    )
+  })
+
+  it('a triple: each hole names the other two', () => {
+    expect(strokeIndexDuplicates(card(2, 2, 7, 2))).toEqual(
+      new Map([
+        [1, [2, 4]],
+        [2, [1, 4]],
+        [4, [1, 2]],
+      ]),
+    )
+  })
+
+  it('blank holes are never duplicates', () => {
+    expect(strokeIndexDuplicates(card(null, null, 3, null)).size).toBe(0)
+  })
+})
+
+describe('isWholeStrokeIndexCard', () => {
+  const permutation = [5, 1, 11, 17, 3, 13, 15, 7, 9, 6, 2, 12, 18, 4, 14, 16, 8, 10]
+
+  it('a full 1-18 card', () => {
+    expect(isWholeStrokeIndexCard(permutation, 18)).toBe(true)
+  })
+
+  it('a nine with odd indexes', () => {
+    expect(isWholeStrokeIndexCard([1, 3, 5, 7, 9, 11, 13, 15, 17], 9)).toBe(true)
+  })
+
+  it('a missing hole', () => {
+    expect(isWholeStrokeIndexCard([...permutation.slice(0, 17), null], 18)).toBe(false)
+    expect(isWholeStrokeIndexCard(permutation.slice(0, 17), 18)).toBe(false)
+  })
+
+  it('a duplicate', () => {
+    expect(isWholeStrokeIndexCard([...permutation.slice(0, 17), 8], 18)).toBe(false)
+  })
+
+  it('a value outside 1-18', () => {
+    expect(isWholeStrokeIndexCard([...permutation.slice(0, 17), 19], 18)).toBe(false)
+    expect(isWholeStrokeIndexCard([...permutation.slice(0, 17), 0], 18)).toBe(false)
+    expect(isWholeStrokeIndexCard([...permutation.slice(0, 17), 2.5], 18)).toBe(false)
+  })
+
+  it('no holes', () => {
+    expect(isWholeStrokeIndexCard([], 0)).toBe(false)
   })
 })

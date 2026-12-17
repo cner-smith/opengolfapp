@@ -1,13 +1,15 @@
-import { AppState } from 'react-native'
+import { AppState, DeviceEventEmitter } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import NetInfo from '@react-native-community/netinfo'
 import { planInsertReplay } from '@oga/core'
 import {
   allShotsForHoleScore,
   deleteHoleScorePatches,
+  deleteShotEnd,
   deleteShotInsert,
   listHoleScorePatches,
   listPendingShots,
+  listShotEnds,
   listShotInserts,
   logDiag,
   markShotBroken,
@@ -109,6 +111,10 @@ async function syncRowsIndividually(
   return { synced, failed }
 }
 
+// Fired when a sync run ends, whatever started it, so a screen showing the
+// queue (Home's sync line, #1632) can re-count.
+export const SYNC_DONE_EVENT = 'oga:syncDone'
+
 export function syncPendingShots(): Promise<SyncResult> {
   if (activeRun && Date.now() - activeRunSince <= LOCK_TTL_MS) {
     return activeRun
@@ -121,6 +127,7 @@ export function syncPendingShots(): Promise<SyncResult> {
   const run = runSync().finally(() => {
     // Only clear if a stale-run replacement hasn't already taken over.
     if (activeRun === run) activeRun = null
+    DeviceEventEmitter.emit(SYNC_DONE_EVENT)
   })
   activeRun = run
   activeRunSince = Date.now()
@@ -242,7 +249,13 @@ async function runSync(): Promise<SyncResult> {
     }
   }
   let timedOut = false
-  await drainHoleScorePatches(userId).catch((err) => {
+  await drainShotEnds(userId).catch((err) => {
+    timedOut = isNetworkTimeout(err)
+    // eslint-disable-next-line no-console
+    console.warn('[sync/shot-ends] drain failed, leaving queued:', err)
+    logDiag('sync_ends_failed', { msg: err })
+  })
+  if (!timedOut) await drainHoleScorePatches(userId).catch((err) => {
     timedOut = isNetworkTimeout(err)
     // eslint-disable-next-line no-console
     console.warn('[sync/hole-scores] drain failed, leaving queued:', err)
@@ -488,6 +501,28 @@ async function drainHoleScorePatches(userId: string): Promise<void> {
       console.warn('[sync/hole-scores] dropping patch for', holeScoreId, error?.code ?? '0 rows')
     }
     await deleteHoleScorePatches(holeScoreId, through)
+  }
+}
+
+// Shot ends queued for shots the server already has (#1827). After the shot
+// pass: a shot the review re-queued is held (listShotEnds) until its upload
+// lands, so the end goes on top of it. Updated by id, so a queued add that
+// renumbers the hole doesn't matter. 0 rows = the shot is gone (deleted
+// elsewhere; the queue is per user, so not RLS): drop it.
+async function drainShotEnds(userId: string): Promise<void> {
+  for (const end of await listShotEnds(userId, true)) {
+    const { data, error } = await supabase
+      .from('shots')
+      .update({ end_lat: end.end_lat, end_lng: end.end_lng })
+      .eq('id', end.id)
+      .select('id')
+    if (isNetworkTimeout(error)) throw error
+    if (error && !isPermanentError(error)) continue
+    if (error || !data || data.length === 0) {
+      // eslint-disable-next-line no-console
+      console.warn('[sync/shot-ends] dropping end for', end.id, error?.code ?? '0 rows')
+    }
+    await deleteShotEnd(end)
   }
 }
 

@@ -41,10 +41,31 @@ export function sgFinding(
 /**
  * The practice plan's stored insight for "Why this plan", under the page's
  * finding. Null with no finding (the insight leads the page instead) and when
- * it only repeats the finding: a plan can store the finding as its insight.
+ * it only repeats the finding: a plan can store the finding as its insight,
+ * written from an older window, so its numbers can differ (#1818). A first
+ * sentence that says "<category> costs/gains you N" about a category the
+ * finding says the same of is dropped; the rest shows.
  */
 export function insightUnderFinding(finding: string | null, insight: string | null | undefined): string | null {
   const said = insight?.trim()
   if (!finding || !said || said === finding.trim()) return null
-  return said
+  const [first, rest] = splitFirstSentence(said)
+  const told = new Set(costsAndGains(finding))
+  if (!costsAndGains(first).some((claim) => told.has(claim))) return said
+  return rest || null
+}
+
+/** "A costs you 1.0 strokes a round. B." → ["A costs you 1.0 strokes a round.", "B."]; a decimal point never ends one. */
+function splitFirstSentence(text: string): [string, string] {
+  const end = text.search(/[.!?](\s|$)/)
+  if (end < 0) return [text, '']
+  return [text.slice(0, end + 1), text.slice(end + 1).trim()]
+}
+
+/** Each "<category> costs|gains you <number>" clause as "category|verb", lower-cased. */
+function costsAndGains(text: string): string[] {
+  return text.split(';').flatMap((clause) => {
+    const m = clause.trim().match(/^(.+?) (costs|gains) you \d/i)
+    return m ? [`${m[1]!.toLowerCase()}|${m[2]!.toLowerCase()}`] : []
+  })
 }

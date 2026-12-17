@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_HANDICAP, FEET_PER_YARD, ballReadout, isPuttShot, type DistanceUnit } from '@oga/core'
 import { getProfile } from '@oga/supabase'
 import { supabase } from '../../../lib/supabase'
+import { offlineKeys, readCache } from '../../../lib/offlineCache'
 import { distanceYards } from '../../../lib/maps'
 import type { LatLng } from '../HoleMap.types'
 
@@ -47,16 +48,25 @@ export function useHeroReadout({
   // Handicap for the live expected-strokes / SG readouts. Read once from the
   // canonical profiles.handicap_index (player-entered, refined by the web
   // round-complete recompute); falls back to DEFAULT_HANDICAP until it loads
-  // or if unset. NOTE: mobile does not yet recompute the index after rounds —
+  // or if unset (null here, so the hero caption says so). NOTE: mobile does not yet recompute the index after rounds —
   // it consumes whatever web/onboarding last wrote.
-  const [handicap, setHandicap] = useState(DEFAULT_HANDICAP)
+  // Without signal the fetch fails (or first waits out auth's refresh), so the
+  // profile Home last saved on this phone answers first; the fetch, if it
+  // lands, wins (#1850).
+  const [handicap, setHandicap] = useState<number | null>(null)
   useEffect(() => {
     if (!userId) return
     let active = true
-    getProfile(supabase, userId).then(({ data }) => {
-      if (!active) return
-      const idx = (data as { handicap_index?: number | null } | null)?.handicap_index
-      if (idx != null) setHandicap(idx)
+    let fetched = false
+    const read = (data: unknown) => (data as { handicap_index?: number | null } | null)?.handicap_index
+    readCache<unknown>(offlineKeys.homeProfile(userId)).then((saved) => {
+      const idx = read(saved)
+      if (active && !fetched && idx != null) setHandicap(idx)
+    })
+    getProfile(supabase, userId).then(({ data, error }) => {
+      if (!active || error) return
+      fetched = true
+      setHandicap(read(data) ?? null)
     })
     return () => {
       active = false
@@ -70,7 +80,7 @@ export function useHeroReadout({
   // A putt reads its saved length first (played-hole mode); a putt being played has none yet.
   const savedPuttFt = editMode ? selected?.putt_distance_ft ?? null : null
   const hero = useMemo(
-    () => ballReadout({ toPinYards: ballToPinYards, putt: putting, savedPuttFt, teeShot, handicap }),
+    () => ballReadout({ toPinYards: ballToPinYards, putt: putting, savedPuttFt, teeShot, handicap: handicap ?? DEFAULT_HANDICAP }),
     [ballToPinYards, putting, savedPuttFt, teeShot, handicap],
   )
   const heroDistance = useMemo(() => {
@@ -82,5 +92,5 @@ export function useHeroReadout({
     const [value = '', u = ''] = text.split(' ')
     return { value, unit: u }
   }, [hero, unit, toDisplay])
-  return { ballToPinYards, puttDistanceFt, hero, heroDistance }
+  return { ballToPinYards, puttDistanceFt, hero, heroDistance, handicap }
 }

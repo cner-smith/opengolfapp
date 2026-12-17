@@ -1,19 +1,21 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
-import { PressableTouch } from '../ui/PressableTouch'
 import { haptic } from '../../lib/haptics'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
 import { Marker } from './chartParts'
 import { NOT_RECORDED, countWord, type ColourBy } from '@oga/core'
 import { COLOUR_BY, type Category, type Layer } from './layers'
+import { Key, KeyText, Rocker } from '../paper/Paper'
+import { PatternSheet } from './FilterSheet'
 
-// The chart's controls, as the web page draws them: a layer bar of
-// icon-and-word toggles, "Colour" and "All N | Latest 20" as radio words, and
-// under the chart a legend band ("Show") whose entries each show or hide one
-// group of shots. Each toggle says what it hides. Off = a solid hairline and
-// a faded icon; dashed only for "needs five shots"; on = the web's fill.
+// The chart's controls, in a band under the chart (#1642): a layer bar of
+// icon-and-word toggles, then "Colour by" (a key opening a sheet) beside the
+// "All N | Latest 20" rocker, and a legend band ("Show") whose entries each
+// show or hide one group of shots. Each toggle says what it hides. Off = a
+// solid hairline and a faded icon; dashed only for "needs five shots"; on =
+// the web's fill.
 
 export const LAYER_INFO: Record<Layer, { label: string; hides: string }> = {
   shots: { label: 'Shots', hides: 'the dot where each shot finished' },
@@ -49,38 +51,27 @@ function Glyph({ layer }: { layer: Layer }) {
   )
 }
 
+// A toggle is a paper key, latched while on (#1725), the same as the lie
+// filters; "needs five shots" keeps its dashed rim.
 function Toggle({ on, onPress, label, hint, disabled, children }: { on: boolean; onPress: () => void; label: string; hint: string; disabled?: boolean; children: ReactNode }) {
   return (
-    <PressableTouch
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on, disabled }}
+    <Key
+      checkbox
+      latched={on && !disabled}
+      disabled={disabled}
       accessibilityLabel={label}
       accessibilityHint={hint}
-      disabled={disabled}
+      pressHaptic={false}
       onPress={() => {
         haptic(on ? 'toggleOff' : 'toggleOn')
         onPress()
       }}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: 44,
-        paddingHorizontal: 10,
-        borderRadius: 2,
-        borderWidth: 1,
-        borderStyle: disabled ? 'dashed' : 'solid',
-        borderColor: on && !disabled ? P.lineStrong : P.line,
-        backgroundColor: on && !disabled ? ON_FILL : 'transparent',
-      }}
+      faceStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 10, ...(disabled ? { borderStyle: 'dashed' as const } : null) }}
     >
       {children}
-    </PressableTouch>
+    </Key>
   )
 }
-
-// The web toggle's on fill (#EBE5D6).
-const ON_FILL = '#EBE5D6'
 
 const word = (on: boolean, disabled?: boolean) => [TYPE.body, { fontSize: 13, color: disabled ? P.ink35 : on ? P.ink : P.inkDim }]
 
@@ -124,46 +115,41 @@ function Swatch({ e }: { e: LegendEntry }) {
   )
 }
 
-/** Underlined radio words, the web's: the chosen one inked and underlined. */
-function RadioWords<T extends string>({ label, options, value, onChange, underline }: {
-  label: string
-  options: readonly { value: T; label: string }[]
-  value: T
-  onChange: (v: T) => void
-  underline: string
-}) {
+/** "Colour by" as one key: the chosen colouring on its face, latched while
+ *  the shots are coloured; it opens a sheet of the options (#1642). */
+export function ColourKey({ value, onPress }: { value: ColourBy; onPress: () => void }) {
+  const label = COLOUR_BY.find((o) => o.value === value)!.label
+  const on = value !== 'none'
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14 }}>
-      {options.map((o) => {
-        const on = o.value === value
-        return (
-          <PressableTouch
-            key={o.value}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={o.label}
-            onPress={() => {
-              if (on) return
-              haptic('tick')
-              onChange(o.value)
-            }}
-            style={{ minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, borderColor: on ? underline : 'transparent' }}
-          >
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[on ? TYPE.bodyBold : TYPE.body, { fontSize: 13, color: on ? P.ink : P.inkDim }]}>{o.label}</Text>
-          </PressableTouch>
-        )
-      })}
-    </View>
+    <Key
+      accessibilityLabel={`Colour by: ${label.toLowerCase()}`}
+      latched={on}
+      onPress={onPress}
+      faceStyle={{ minHeight: 40, paddingHorizontal: 12 }}
+    >
+      <KeyText size={13} bold={on}>{on ? `Colour: ${label}` : 'Colour by'}</KeyText>
+    </Key>
   )
 }
 
-/** "Colour  None · Shape · Start line · Contact", always shown. */
-export function ColourControl({ value, onChange }: { value: ColourBy; onChange: (c: ColourBy) => void }) {
+/** The colour options in a sheet, as the Filters sheet is: a rocker, as the
+ *  chart's other views are (#1725); a pick closes it. */
+export function ColourSheet({ open, value, onChange, onClose, bottomInset }: { open: boolean; value: ColourBy; onChange: (c: ColourBy) => void; onClose: () => void; bottomInset: number }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14 }}>
-      <Text importantForAccessibility="no" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, color: P.inkDim }]}>Colour</Text>
-      <RadioWords label="Colour the shots by" options={COLOUR_BY} value={value} onChange={onChange} underline={P.ink} />
-    </View>
+    <PatternSheet open={open} onClose={onClose} title="Colour by" bottomInset={bottomInset}>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, color: P.inkDim, marginTop: 8, marginBottom: 10 }]}>
+        Mark each shot by what you recorded for it.
+      </Text>
+      <Rocker
+        options={COLOUR_BY}
+        value={value}
+        onChange={(v) => {
+          if (v) onChange(v)
+          onClose()
+        }}
+        fontSize={13}
+      />
+    </PatternSheet>
   )
 }
 
@@ -171,11 +157,18 @@ export type Scope = 'all' | 'recent'
 
 /** "All 24 | Latest 20": every shot, or the latest against a ghost of all. */
 export function ScopeControl({ value, onChange, total, latest }: { value: Scope; onChange: (s: Scope) => void; total: number; latest: number }) {
-  const options = [
-    { value: 'all' as const, label: `All ${total}` },
-    { value: 'recent' as const, label: `Latest ${latest}` },
-  ]
-  return <RadioWords label="Which shots" options={options} value={value} onChange={onChange} underline={P.inkDim} />
+  return (
+    <Rocker
+      options={[
+        { value: 'all', label: `All ${total}`, accessibilityLabel: `All ${total} shots` },
+        { value: 'recent', label: `Latest ${latest}`, accessibilityLabel: `Latest ${latest} shots` },
+      ]}
+      value={value}
+      onChange={(v) => v && onChange(v)}
+      height={40}
+      fontSize={13}
+    />
+  )
 }
 
 /** Under the chart: "Show" and one toggle per group with its count. The first

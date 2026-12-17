@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { insertedShotStart, projectShotMove } from './shot-edit'
+import { holeScoreAfterDelete, insertedShotStart, projectShotMove, withoutShot } from './shot-edit'
 import { haversineYards } from './units'
 
 describe('projectShotMove', () => {
@@ -85,5 +85,44 @@ describe('insertedShotStart', () => {
     const at = insertedShotStart({ lat: 43, lng: -87 }, null, null)
     expect(haversineYards(43, -87, at.lat, at.lng)).toBeCloseTo(20, 1)
     expect(at.lat).toBeGreaterThan(43)
+  })
+})
+
+describe('withoutShot (delete_shot renumber)', () => {
+  const s = (id: string, hs: string, n: number) => ({ id, hole_score_id: hs, shot_number: n })
+  const shots = [s('a1', 'A', 1), s('a2', 'A', 2), s('a3', 'A', 3), s('b1', 'B', 1), s('b2', 'B', 2)]
+
+  it('drops the row and numbers the later shots on its hole down one', () => {
+    expect(withoutShot(shots, 'a2')).toEqual([s('a1', 'A', 1), s('a3', 'A', 2), s('b1', 'B', 1), s('b2', 'B', 2)])
+  })
+
+  it('leaves other holes alone, even with higher numbers', () => {
+    expect(withoutShot(shots, 'a1').filter((x) => x.hole_score_id === 'B')).toEqual([s('b1', 'B', 1), s('b2', 'B', 2)])
+  })
+
+  it('an unknown id changes nothing', () => {
+    expect(withoutShot(shots, 'zz')).toEqual(shots)
+  })
+})
+
+describe('holeScoreAfterDelete (delete_shot re-tally)', () => {
+  const hs = { id: 'A', score: 5, putts: 2, penalties: 1, fairway_hit: true, gir: false }
+  const full = { lie_type: 'fairway', penalty: false, ob: false }
+
+  it('a plain shot drops one stroke', () => {
+    expect(holeScoreAfterDelete(hs, full, 3)).toEqual({ ...hs, score: 4 })
+  })
+
+  it('an OB row drops two strokes and a penalty', () => {
+    expect(holeScoreAfterDelete(hs, { ...full, ob: true }, 3)).toEqual({ ...hs, score: 3, penalties: 0 })
+  })
+
+  it('a putt drops a putt too', () => {
+    expect(holeScoreAfterDelete(hs, { ...full, lie_type: 'green' }, 3)).toEqual({ ...hs, score: 4, putts: 1 })
+  })
+
+  it('the last shot clears fairway and green; counts floor at 0', () => {
+    const r = holeScoreAfterDelete({ ...hs, score: 1, putts: 0, penalties: 0 }, { ...full, penalty: true }, 0)
+    expect(r).toEqual({ ...hs, score: 0, putts: 0, penalties: 0, fairway_hit: null, gir: null })
   })
 })

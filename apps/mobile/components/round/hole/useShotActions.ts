@@ -21,6 +21,8 @@ import {
   insertPendingShot,
   upsertReviewedShot,
   logDiag,
+  queueShotEnd,
+  setLocalShotEnd,
   setPendingShotEnd,
   type ShotPayload,
 } from '../../../lib/db'
@@ -78,6 +80,9 @@ export interface UseShotActionsResult extends UseShotEditsResult, UseRoundEndRes
   /** The shot the last Mark measured (its start → the marked spot, #1087), while the
    *  next shot still starts at that spot; null after a delete, re-place, drag or hole change. */
   lastHit: { shot: number; yards: number } | null
+  /** Every Mark, counted (n; 0 = none yet): the spot, the last saved start it
+   *  measured from, and the hole. Drives the ink stamp and the hero roll (LIV-07/08). */
+  stamp: { n: number; hole: number; at: LatLng; from: LatLng | null }
   notOnGreen: () => void
   confirmAim: () => void
   skipAim: () => void
@@ -116,12 +121,17 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   } = input
   type Mark = { hole: number; shot: number; yards: number; at: LatLng }
   const [mark, setMark] = useState<Mark | null>(null)
+  const [stamp, setStamp] = useState<UseShotActionsResult['stamp']>({ n: 0, hole: 0, at: { lat: 0, lng: 0 }, from: null })
   const [saving, setSaving] = useState(false)
   // Ref-based in-flight gate. The `saving` state setter is async, so
   // a fast double-tap on the Save button can fire `persistShot` twice
   // before React commits the next render — both calls see `saving`
   // === false. The ref flips synchronously and blocks the second call.
   const persistShotInFlightRef = useRef(false)
+  // The hole score whose resumed shot needs no end from a Mark (#1811): one
+  // saved this visit (lastSavedShotLocalIdRef ends it), or one already ended
+  // from the stored shots. Stops a re-Mark from moving that end again.
+  const resumeEndSpentRef = useRef<string | null>(null)
   const edits = useShotEdits({ user, data, dispatchBall: state.dispatchBall })
   const { shotObs } = edits
   const roundEnd = useRoundEnd({ user, round: data.round, setActiveDialog, onRoundCompleted })
@@ -275,6 +285,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     try {
       const localId = await insertPendingShot(payload)
       lastSavedShotLocalIdRef.current = localId
+      resumeEndSpentRef.current = payload.hole_score_id
       // The next shot starts wherever the player walks to: GPS takes the ball back.
       // buildPayload always sets the start from the ball; the row type is nullable.
       const { start_lat: lat, start_lng: lng } = payload
@@ -428,6 +439,25 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     }
   }
 
+  // Writes a resumed hole's shot end (#1811): on the local row, which the sync
+  // carries while it is pending (offline too). A shot the server already has
+  // gets the end queued for the server row (#1827), so it lands offline too.
+  async function endResumedShot(shotId: string, at: LatLng): Promise<boolean> {
+    try {
+      const local = await setLocalShotEnd(shotId, at.lat, at.lng)
+      logDiag('resume_end', { local })
+      if (local === 'queued') return true
+      if (!user) return false
+      await queueShotEnd(shotId, user.id, at.lat, at.lng)
+      syncPendingShots().catch(() => undefined)
+      return true
+    } catch (e) {
+      // eslint-disable-next-line no-console -- a background write with no UI; Mark already moved on
+      console.warn('[hole/resume-end]', (e as Error).message)
+      return false
+    }
+  }
+
   async function markBallHere(opts?: { toGreen?: boolean }) {
     // Read now, not at render: the step counter's report delay runs on the clock (#1123).
     const markCtx = { now: Date.now(), pin: roundPin ?? storedPin ?? null }
@@ -498,6 +528,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       const yards = distanceYards(last, ballSnapshot)
       setMark({ hole: holeNumber, shot: shots.length, yards, at: ballSnapshot })
     } else setMark(null)
+    setStamp((p) => ({ n: p.n + 1, hole: holeNumber, at: ballSnapshot, from: last ?? null }))
     // Marking a ball IS engaging the live append flow for this hole visit —
     // keeps the aids on across the natural shot-to-shot loop even after the
     // hole gains prior shots (otherwise shot 2+ on a hole would read as a
@@ -518,19 +549,33 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
         console.warn('[hole/end-coord-local]', (e as Error).message)
         return null
       })
-      if (result?.status === 'synced' && result.remote_id) {
-        supabase
-          .from('shots')
-          .update({ end_lat: ballSnapshot.lat, end_lng: ballSnapshot.lng })
-          .eq('id', result.remote_id)
-          .then(({ error }) => {
-            if (error) {
-              // eslint-disable-next-line no-console
-              console.warn('[hole/end-coord-patch]', error.message)
-            }
-          })
+      // Already synced: the server row takes the end through the queue, so a
+      // Mark with no signal still lands it (#1827).
+      if (result?.status === 'synced' && result.remote_id && user) {
+        await queueShotEnd(result.remote_id, user.id, ballSnapshot.lat, ballSnapshot.lng).catch((e) => {
+          writeFailed = true
+          // eslint-disable-next-line no-console
+          console.warn('[hole/end-coord-queue]', (e as Error).message)
+        })
+        syncPendingShots().catch(() => undefined)
       }
       if (!writeFailed) lastSavedShotLocalIdRef.current = null
+    } else if (
+      data.awaitingEnd &&
+      currentHoleScore &&
+      !currentHoleScore.finished_at &&
+      resumeEndSpentRef.current !== currentHoleScore.id
+    ) {
+      // No shot saved this visit (an app kill, a relaunch, a hole left and come
+      // back to): the hole's latest stored shot with no end finished here. Not
+      // on a finished hole: its last shot went in or the hole was picked up.
+      // Background: Mark never waits on it. Spent up front so a quick re-Mark
+      // doesn't write it twice; a failed write frees it for the next Mark.
+      const holeScoreId = currentHoleScore.id
+      resumeEndSpentRef.current = holeScoreId
+      void endResumedShot(data.awaitingEnd, ballSnapshot).then((ok) => {
+        if (!ok && resumeEndSpentRef.current === holeScoreId) resumeEndSpentRef.current = null
+      })
     }
     // The marked spot is the shot's start through the aim / putting step. Mark
     // doesn't change where the ball comes from, so backing out (Re-place, Not
@@ -771,6 +816,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     clearRoundPin,
     markBallHere,
     lastHit,
+    stamp,
     notOnGreen,
     confirmAim,
     skipAim,

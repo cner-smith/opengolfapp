@@ -29,6 +29,11 @@ const OPTIONS: Option[] = [
     label: 'Competitive amateur',
     blurb: 'Tournaments, club championships, single-digit territory.',
   },
+  {
+    value: 'professional',
+    label: 'Professional',
+    blurb: 'You play or teach golf for a living. Plus 5 or better.',
+  },
 ]
 
 const TITLE = 'How would you describe your golf?'

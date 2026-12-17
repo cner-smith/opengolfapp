@@ -355,6 +355,7 @@ function holeScoreRow(score: number): HoleScoreRow {
     sg_approach: null,
     sg_around_green: null,
     sg_putting: null,
+    stroke_index: null,
   }
 }
 

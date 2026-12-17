@@ -14,6 +14,10 @@ export const FEET_TO_CM = 30.48
 
 // A putt's aim offset: inches left (−) or right (+) of the hole on the green
 // diagram, stored as aim_offset_yards to 0.1 yd.
+// The most break either app lets a player enter, typed or dragged (10 ft:
+// steep greens need several feet).
+export const MAX_PUTT_BREAK_INCHES = 120
+
 export function aimOffsetInchesToYards(inches: number): number {
   return Math.round((inches / 36) * 10) / 10
 }
@@ -67,6 +71,13 @@ export function formatSG(n: number, decimals = 2): string {
   // U+2212, the typographic minus, as formatToPar prints.
   const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : ''
   return `${sign}${Math.abs(rounded).toFixed(decimals)}`
+}
+
+// An SG chart axis tick, signed as formatSG prints ('+2', '−1.5', '0') with
+// only the decimals the tick has: '+2.00' on an axis reads as a value.
+export function formatSGTick(v: number): string {
+  const decimals = Number.isInteger(v) ? 0 : Number.isInteger(Math.round(v * 1000) / 100) ? 1 : 2
+  return formatSG(v, decimals)
 }
 
 // A true minus sign (U+2212), not a hyphen, as the scorecard prints it.
@@ -134,4 +145,18 @@ export function todayLocalDate(): string {
 // Invalid Date.
 export function parseLocalDate(value: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value)
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+// A round's date as both apps print it (#1732): 'list' = "Nov 27" in the round
+// lists, 'header' = "Fri, Oct 9" on the round itself. Either adds ", 2025" when
+// the round isn't from this year. Junk comes back as given.
+export function formatPlayedDate(value: string, form: 'list' | 'header' = 'list', now: Date = new Date()): string {
+  const d = parseLocalDate(value)
+  if (Number.isNaN(d.getTime())) return value
+  const day = `${MONTHS[d.getMonth()]} ${d.getDate()}`
+  const text = form === 'header' ? `${DAYS[d.getDay()]}, ${day}` : day
+  return d.getFullYear() === now.getFullYear() ? text : `${text}, ${d.getFullYear()}`
 }

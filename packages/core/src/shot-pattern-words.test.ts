@@ -10,6 +10,9 @@ import {
   filtersDoneWords,
   findingLine,
   latestLine,
+  latestParts,
+  latestWords,
+  missRows,
   puttMissHeadline,
   mostlyTeeShots,
   practiceCategory,
@@ -151,6 +154,48 @@ describe('latestLine', () => {
   it('under a yard apart: about the same', () => {
     // 2·12 = 24 vs 2·12.4 = 24.8: 0.8 yd apart.
     expect(latestLine(rva(12, 12.4), 20, 30, 'yards')).toBe('Your latest 20: two in three inside 24 yd wide, about the same as 25 over all 30.')
+  })
+})
+
+describe('latestParts', () => {
+  const rva = (recent: number, all: number) => ({ recent: { cone68: { lateral: recent } }, all: { cone68: { lateral: all } } }) as unknown as RecentVsAll
+  it('marks the change word and which way the pattern moved', () => {
+    const wider = latestParts(rva(15, 10), 20, 24, 'yards')
+    expect(wider).toMatchObject({ change: 'up from', trend: 'wider', now: 30, was: 20 })
+    expect(wider.before + wider.change + wider.after).toBe('Your latest 20: two in three inside 30 yd wide, up from 20 over all 24.')
+    expect(latestParts(rva(12, 15.5), 20, 98, 'yards')).toMatchObject({ change: 'down from', trend: 'narrower' })
+    expect(latestParts(rva(12, 12.4), 20, 30, 'yards')).toMatchObject({ change: 'about the same as', trend: 'same' })
+  })
+})
+
+describe('latestWords', () => {
+  it('words an in-between frame of a count: whole figures, and the change word for those figures', () => {
+    // Mid-count from 38 vs 39 (down) to 27 vs 23 (up): 26.6 vs 30.2 still reads down.
+    const mid = latestWords(26.6, 30.2, 20, 37.6, 'yards')
+    expect(mid.before + mid.change + mid.after).toBe('Your latest 20: two in three inside 27 yd wide, down from 30 over all 38.')
+    expect(latestWords(27, 23, 20, 38, 'yards')).toMatchObject({ change: 'up from', trend: 'wider' })
+  })
+})
+
+describe('missRows', () => {
+  const at = (along: number, across: number) => ({ distanceOffsetYards: along, lateralOffsetYards: across }) as DispersionPoint
+  it('one row per axis, the bigger side first with the other as its note', () => {
+    // 3 short, 1 long, 1 level; 1 left, 3 right, 1 on line.
+    const points = [at(-5, 4), at(-3, 2), at(-1, 0), at(4, -2), at(0, 6)]
+    expect(missRows(points)).toEqual([
+      { label: 'Finishes short', count: 3, note: '1 long' },
+      { label: 'Finishes right', count: 3, note: '1 left' },
+    ])
+  })
+  it('long and left when they lead; a tie reads short and right', () => {
+    expect(missRows([at(5, -3), at(6, -1), at(-2, 2)])).toEqual([
+      { label: 'Finishes long', count: 2, note: '1 short' },
+      { label: 'Finishes left', count: 2, note: '1 right' },
+    ])
+    expect(missRows([at(-1, -1), at(1, 1)])).toEqual([
+      { label: 'Finishes short', count: 1, note: '1 long' },
+      { label: 'Finishes right', count: 1, note: '1 left' },
+    ])
   })
 })
 

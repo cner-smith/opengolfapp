@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { BELOW_SHOTS_ERROR_CODE, belowShotsMessage, readScoreEntry } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { useUpsertHoleScore } from '../../hooks/useHoleScores'
 import { useUnits } from '../../hooks/useUnits'
 import { toUserMessage } from '../../lib/errors'
-import { GolfMark, GRAPHITE, PencilTick } from '../../pages/rounds/components/PencilMarks'
+import { DrawnGolfMark, GRAPHITE, PencilDash, PencilTick } from '../../pages/rounds/components/PencilMarks'
+import '../../pages/rounds/rounds.css'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
 type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
@@ -11,10 +13,10 @@ type HoleScoreRow = Database['public']['Tables']['hole_scores']['Row']
 // "Your card" columns (mobile HoleTable COL widths on a phone, roomier from
 // sm up): Hole · Par · Score · Putts · Fwy · Green · Shots. Shared with the
 // header row in ScorecardView. Each px width is floored by a rem width that
-// fits its head, so text zoom widens the columns instead of running the heads
-// together (#1770); at 100% the px always wins.
+// fits its head (Fwy's with its '8/14' count, #1707), so text zoom widens the
+// columns instead of running the heads together (#1770); at 100% the px always wins.
 export const CARD_COLS =
-  'grid grid-cols-[max(34px,1.75rem)_max(34px,1.4rem)_max(56px,2.4rem)_max(44px,2.1rem)_max(36px,1.5rem)_max(46px,2.4rem)_1fr] sm:grid-cols-[max(64px,1.75rem)_max(56px,1.4rem)_max(88px,2.4rem)_max(68px,2.1rem)_max(64px,1.5rem)_max(64px,2.4rem)_1fr]'
+  'grid grid-cols-[max(34px,1.75rem)_max(34px,1.4rem)_max(56px,2.4rem)_max(44px,2.1rem)_max(36px,2rem)_max(46px,2.4rem)_1fr] sm:grid-cols-[max(64px,1.75rem)_max(56px,1.4rem)_max(88px,2.4rem)_max(68px,2.1rem)_max(64px,2rem)_max(64px,2.4rem)_1fr]'
 
 interface HoleScoreCardProps {
   roundId: string
@@ -31,14 +33,20 @@ interface HoleScoreCardProps {
    *  the hole_scores upsert (FK requirement). No-op for real holes. */
   ensureRealHole: (hole: HoleRow) => Promise<string>
   onEditShots: (holeScoreId: string) => void
+  /** The card's write-up on its first view this session (#1722): when this
+   *  hole's mark is pencilled in. Null: it is simply there. */
+  writeUp: { delay: number; pace: number } | null
+  /** The card is in view: the write-up's pencil may start. */
+  writeUpGo: boolean
 }
 
 
 const PENCIL_INPUT =
   'border-0 border-b border-solid border-transparent placeholder:text-caddie-line-strong focus:border-caddie-line-strong focus:outline-none'
 
-// Fairway / green: a pencil tick when hit, a dot when missed, a dash when not
-// set. Clicking cycles hit → missed → not set.
+// Fairway / green: a pencil tick when hit, a fainter pencil dash when missed,
+// blank when not set, as on the phone's card (#1707). Clicking cycles hit →
+// missed → not set.
 function TickCell({
   state,
   onChange,
@@ -60,11 +68,7 @@ function TickCell({
       className="mx-auto flex items-center justify-center hover:outline hover:outline-1 hover:outline-caddie-line-strong focus-visible:outline focus-visible:outline-1 focus-visible:outline-caddie-ink"
       style={{ width: 34, height: 34, borderRadius: 2, background: 'transparent', border: 'none' }}
     >
-      {state === true ? (
-        <PencilTick seed={seed} />
-      ) : (
-        <span style={{ fontSize: 15, color: 'rgba(28,33,28,.35)' }}>{state === false ? '·' : '—'}</span>
-      )}
+      {state === true ? <PencilTick seed={seed} /> : state === false ? <PencilDash seed={seed} /> : null}
     </button>
   )
 }
@@ -78,6 +82,8 @@ export function HoleScoreCard({
   resolvedYards,
   ensureRealHole,
   onEditShots,
+  writeUp,
+  writeUpGo,
 }: HoleScoreCardProps) {
   const upsert = useUpsertHoleScore(roundId)
   const { toDisplay } = useUnits()
@@ -186,12 +192,18 @@ export function HoleScoreCard({
         gir: next.gir !== undefined ? next.gir : gir,
       })
     } catch (err) {
-      setSaveError(toUserMessage(err))
+      const code = (err as { code?: unknown } | null)?.code
+      setSaveError(code === BELOW_SHOTS_ERROR_CODE ? belowShotsMessage() : toUserMessage(err))
     }
   }
 
   const isPar3 = effectivePar === 3
   const typed = score ? Number(score) : 0
+  // A score committed here redraws its mark, as on the phone (#1722); typing
+  // ends the write-up for this hole.
+  const [drawn, setDrawn] = useState<number | null>(null)
+  const [edited, setEdited] = useState(false)
+  const draw = drawn === typed ? { delay: 330, pace: 1 } : edited ? null : writeUp
 
   // The figures are pencilled in (Kalam graphite), as on the phone's card;
   // no input boxes at rest, a 1px underline while focused.
@@ -209,9 +221,19 @@ export function HoleScoreCard({
       position: 'relative',
     }) as const
 
+  // The whole row opens the hole's shots (#1728); its own inputs and buttons
+  // keep their clicks.
+  const openShots = holeScore ? () => onEditShots(holeScore.id) : undefined
   return (
     <div style={{ borderBottom: '1px solid #D9D2BF' }}>
-      <div className={`${CARD_COLS} items-center`} style={{ minHeight: 52 }}>
+      <div
+        className={`${CARD_COLS} card-row items-center`}
+        data-open={openShots ? '' : undefined}
+        style={{ minHeight: 52 }}
+        onClick={(e) => {
+          if (openShots && !(e.target as HTMLElement).closest('input, button')) openShots()
+        }}
+      >
         <div>
           <div className="text-caddie-ink tabular" style={{ fontSize: 15 }}>
             {hole.number}
@@ -245,18 +267,33 @@ export function HoleScoreCard({
         </button>
 
         <div className="relative flex items-center justify-center" style={{ height: 52 }}>
-          {typed > 0 && <GolfMark toPar={typed - effectivePar} seed={hole.number} />}
+          {typed > 0 && <DrawnGolfMark key={typed} toPar={typed - effectivePar} seed={hole.number} draw={draw} go={draw !== writeUp || writeUpGo} />}
           <input
             type="text"
             inputMode="numeric"
             placeholder="—"
             aria-label={`Hole ${hole.number} score`}
             value={score}
-            onChange={(e) => setScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+            onChange={(e) => {
+              setEdited(true)
+              setScore(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))
+            }}
             onFocus={(e) => e.currentTarget.select()}
+            // Enter saves too, through the blur, so it saves once (#1817).
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
             onBlur={() => {
-              const n = score ? Number(score) : null
-              if (n) void persist({ score: n })
+              const stored = holeScore?.score ?? 0
+              const entry = readScoreEntry(score ? Number(score) : 0, stored, shotCount)
+              if (entry.kind === 'save') {
+                setDrawn(entry.score)
+                void persist({ score: entry.score })
+                return
+              }
+              // Blank, 0 or too low: the stored score goes back in the box (#1828).
+              setScore(stored ? String(stored) : '')
+              if (entry.kind === 'belowShots') setSaveError(belowShotsMessage(entry.shots))
             }}
             className={PENCIL_INPUT}
             style={pencil(28)}
@@ -301,25 +338,36 @@ export function HoleScoreCard({
         />
 
         <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={!holeScore}
-            onClick={() => holeScore && onEditShots(holeScore.id)}
-            className="key"
-            style={{ minHeight: 34, padding: '0 10px', fontSize: 13, gap: 4 }}
-            aria-label={
-              holeScore
-                ? `Hole ${hole.number}, ${shotCount} shot${shotCount === 1 ? '' : 's'}, edit`
-                : 'Enter a score to log shots'
-            }
-            title={holeScore ? 'Edit shots' : 'Enter a score to log shots'}
-          >
-            <span className="hidden sm:inline">
-              {shotCount > 0 ? `${shotCount} shots` : 'Add shots'}
-            </span>
-            <span className="sm:hidden">Shots</span>
-            <span aria-hidden style={{ fontSize: 15, lineHeight: 1 }}>›</span>
-          </button>
+          {/* Quiet text for a hole with shots; a raised key only where there are
+              none to add (#1728), so the column stops outweighing the scores. */}
+          {holeScore && shotCount > 0 ? (
+            <button
+              type="button"
+              onClick={openShots}
+              className="card-shots text-caddie-ink"
+              style={{ background: 'transparent', border: 'none', padding: '8px 2px', fontSize: 13, whiteSpace: 'nowrap' }}
+              aria-label={`Hole ${hole.number}, ${shotCount} shot${shotCount === 1 ? '' : 's'}, edit`}
+            >
+              <span className="font-serif italic tabular" style={{ fontSize: 16, fontWeight: 500 }}>
+                {shotCount}
+              </span>{' '}
+              <span className="text-caddie-ink-dim">
+                shot{shotCount === 1 ? '' : 's'} <span className="card-chev" aria-hidden>›</span>
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!holeScore}
+              onClick={openShots}
+              className="key"
+              style={{ minHeight: 32, padding: '0 8px', fontSize: 13, lineHeight: 1.15 }}
+              aria-label={holeScore ? `Hole ${hole.number}, add shots` : 'Enter a score to log shots'}
+              title={holeScore ? 'Add shots' : 'Enter a score to log shots'}
+            >
+              + Add shots
+            </button>
+          )}
         </div>
       </div>
       {saveError && (

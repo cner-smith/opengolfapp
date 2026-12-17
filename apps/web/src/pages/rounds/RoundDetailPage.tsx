@@ -13,7 +13,6 @@ import { ShareCardChooser } from '../../components/round/share/ShareCardChooser'
 import { HoleReviewSheet } from '../../components/round/HoleReviewSheet'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import {
-  DEFAULT_HANDICAP,
   inferHoleCount,
   roundHoleCount,
   isFinishedRound,
@@ -24,7 +23,7 @@ import {
   type CaptureMode,
 } from '@oga/core'
 import { useAuth } from '../../hooks/useAuth'
-import { useDeleteShot, useInsertShot } from '../../hooks/useShots'
+import { useInsertShot, useUndoableRemoveShot } from '../../hooks/useShots'
 import { useProfile } from '../../hooks/useProfile'
 import { toUserMessage } from '../../lib/errors'
 import type { PlacedPoint } from '../../components/round/RoundMap'
@@ -207,10 +206,26 @@ export function RoundDetailPage() {
 
   // The round map's Remove and + Add shot (#1239). Failures show where the
   // hole save's do.
-  const removeShot = useDeleteShot(roundId)
   const insertShot = useInsertShot(roundId)
   const shotError = (err: unknown) =>
     dispatchHoleView({ type: 'SAVE_ERROR', message: toUserMessage(err) })
+  const removeShot = useUndoableRemoveShot(roundId, shotError)
+  // A removal on its Undo slip is deleted (and the hole renumbered) before any other shot write.
+  const flushRemove = removeShot.flush
+  const moveShot = useCallback(
+    async (...a: Parameters<typeof handleMoveExistingShot>) => {
+      await flushRemove()
+      return handleMoveExistingShot(...a)
+    },
+    [flushRemove, handleMoveExistingShot],
+  )
+  const moveShotAim = useCallback(
+    async (...a: Parameters<typeof handleMoveExistingShotAim>) => {
+      await flushRemove()
+      return handleMoveExistingShotAim(...a)
+    },
+    [flushRemove, handleMoveExistingShotAim],
+  )
 
   if (round.isLoading || holesQuery.isLoading) {
     return (
@@ -219,18 +234,25 @@ export function RoundDetailPage() {
       </div>
     )
   }
-  if (round.error) {
+  // Plain words and a retry, never the raw fetch error (#1837, mobile parity).
+  // getRound uses .single(), so a missing round is PGRST116, not a load failure.
+  // Offline, React Query pauses the fetch instead of failing it: no data and no
+  // error, so a paused first load reads as the same load failure. It resumes by
+  // itself when the browser comes back online.
+  const roundPaused = round.isPending && round.fetchStatus === 'paused'
+  if (roundPaused || (round.error && (round.error as { code?: string }).code !== 'PGRST116')) {
+    if (round.error) console.error('[RoundDetailPage/load]', round.error)
     return (
-      <div
-        className="text-caddie-neg"
-        style={{
-          border: '1px solid #A33A2A',
-          borderRadius: 4,
-          padding: '14px 18px',
-          fontSize: 13,
-        }}
-      >
-        Error: {toUserMessage(round.error)}
+      <div role="alert" style={{ fontSize: 13 }}>
+        <p className="font-serif text-caddie-ink" style={{ fontSize: 24, margin: '0 0 6px' }}>
+          Couldn&rsquo;t load this round.
+        </p>
+        <p className="text-caddie-ink" style={{ margin: '0 0 14px' }}>
+          Check your connection and try again.
+        </p>
+        <button type="button" className="key key-primary" onClick={() => void round.refetch()}>
+          Try again
+        </button>
       </div>
     )
   }
@@ -253,7 +275,7 @@ export function RoundDetailPage() {
   const totals = scoredTotals(scored)
   const holesPlayed = totals.holesPlayed
   const finalized = isFinishedRound(round.data)
-  // Save / Recalculate SG and Delete: under the card, and under the map so a
+  // Save SG / Update strokes gained and Delete: under the card, and under the map so a
   // live round on a phone (which opens on the map) can still be finished.
   const roundKeys = (
     <div className="flex flex-wrap" style={{ gap: 12, marginTop: 28 }}>
@@ -264,7 +286,7 @@ export function RoundDetailPage() {
           disabled={completeMutation.isPending}
           className="key"
         >
-          {completeMutation.isPending ? 'Saving…' : 'Recalculate SG'}
+          {completeMutation.isPending ? 'Updating…' : 'Update strokes gained'}
         </button>
       ) : (
         <button
@@ -288,8 +310,10 @@ export function RoundDetailPage() {
       </button>
     </div>
   )
-  const switchHole = (n: number) =>
+  const switchHole = (n: number) => {
+    void removeShot.flush()
     dispatchHoleView({ type: 'SWITCH_HOLE', holeNumber: n })
+  }
 
   return (
     <div>
@@ -298,7 +322,7 @@ export function RoundDetailPage() {
         tees={teesQuery.data ?? []}
         holesPlayed={holesPlayed}
         holeCount={holeCount}
-        score={totals.score}
+        score={view === 'map' ? totals.score : undefined}
         toPar={totals.holesPlayed > 0 ? totals.toPar : null}
         completePending={completeMutation.isPending}
         onBack={() => navigate('/rounds')}
@@ -387,7 +411,9 @@ export function RoundDetailPage() {
         <div role="tabpanel" aria-label="Scorecard">
           <RoundTotals
             round={round.data as unknown as RoundRow}
+            course={round.data.courses?.facilities?.name ?? round.data.courses?.name ?? 'the course'}
             scored={scored}
+            holeCount={holeCount}
             handicap={profile.data?.handicap_index ?? null}
           />
           <div
@@ -419,7 +445,7 @@ export function RoundDetailPage() {
           holes={holes}
           userId={user?.id}
           selectClub={selectClub}
-          handicap={profile.data?.handicap_index ?? DEFAULT_HANDICAP}
+          handicap={profile.data?.handicap_index ?? null}
           activeHoleNumber={activeHoleNumber}
           onSwitchHole={switchHole}
           activeHoleGeo={activeHoleGeo}
@@ -436,16 +462,20 @@ export function RoundDetailPage() {
           teeOverride={teeOverride}
           placementMode={placementMode}
           handlers={placeHandlers}
-          onMoveExistingShot={handleMoveExistingShot}
-          onMoveExistingShotAim={handleMoveExistingShotAim}
+          onMoveExistingShot={moveShot}
+          onMoveExistingShotAim={moveShotAim}
           shotDragUndoLabel={shotDragUndo?.label ?? null}
           onApplyShotDragUndo={applyShotDragUndo}
           saveError={saveError}
           editingOnMap={editingOnMap}
           holeScore={activeHoleScore}
-          shotBusy={removeShot.isPending || insertShot.isPending}
-          onRemoveShot={(id) => removeShot.mutateAsync(id).catch(shotError)}
+          scoresByHoleId={scoresByHoleId}
+          shotBusy={insertShot.isPending}
+          onRemoveShot={(id) => void removeShot.remove(id).catch(shotError)}
+          removedLabel={removeShot.slip?.label ?? null}
+          onUndoRemove={removeShot.undo}
           onAddShot={async (afterShotId, start) => {
+            await removeShot.flush()
             const id = crypto.randomUUID()
             const { distanceToTarget } = projectShotMove({ newStart: start, pin: effectivePin, isPutt: false })
             try {
@@ -456,7 +486,8 @@ export function RoundDetailPage() {
               return null
             }
           }}
-          onEditShot={(shotId) => {
+          onEditShot={async (shotId) => {
+            await removeShot.flush()
             if (!activeHole || !activeHoleScore) return
             setShotsModalFor({
               holeScoreId: activeHoleScore.id,

@@ -135,3 +135,51 @@ export function draftToShotUpdate(draft: DraftShot): DraftShotFields {
     notes: draft.notes ?? null,
   }
 }
+
+type NumberedShot = { id: string; hole_score_id: string; shot_number: number }
+
+/**
+ * The shots as the delete_shot RPC leaves them (0046/0054): the row gone and
+ * the later shots on its hole numbered down by one. Lets a client show a
+ * removal before (or without) the server's renumber.
+ */
+export function withoutShot<T extends NumberedShot>(shots: readonly T[], id: string): T[] {
+  const gone = shots.find((s) => s.id === id)
+  if (!gone) return shots.slice()
+  return shots.flatMap((s) =>
+    s.id === id
+      ? []
+      : s.hole_score_id === gone.hole_score_id && s.shot_number > gone.shot_number
+        ? [{ ...s, shot_number: s.shot_number - 1 }]
+        : [s],
+  )
+}
+
+type TallyColumns = {
+  score: number | null
+  putts: number | null
+  penalties: number | null
+  fairway_hit: boolean | null
+  gir: boolean | null
+}
+
+/**
+ * The hole score delete_shot (0054) writes after removing `row`: one stroke,
+ * two for an OB row (its rowless replay); a putt off a green lie; a penalty
+ * for `penalty || ob`; fairway and green cleared when no shots remain. Each
+ * count floors at 0, as the SQL's greatest(0, …).
+ */
+export function holeScoreAfterDelete<H extends TallyColumns>(
+  hs: H,
+  row: { lie_type: string | null; penalty: boolean | null; ob: boolean | null },
+  remaining: number,
+): H {
+  return {
+    ...hs,
+    score: Math.max(0, (hs.score ?? 0) - (row.ob ? 2 : 1)),
+    putts: Math.max(0, (hs.putts ?? 0) - (row.lie_type === 'green' ? 1 : 0)),
+    penalties: Math.max(0, (hs.penalties ?? 0) - (row.penalty || row.ob ? 1 : 0)),
+    fairway_hit: remaining === 0 ? null : hs.fairway_hit,
+    gir: remaining === 0 ? null : hs.gir,
+  }
+}

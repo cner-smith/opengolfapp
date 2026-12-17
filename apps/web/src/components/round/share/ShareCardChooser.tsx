@@ -132,10 +132,23 @@ export function ShareCardChooser({ open, model, filename, onClose }: ShareCardCh
     return () => back?.focus()
   }, [open])
 
+  // Escape closes; ← → step through the styles, as the mobile ‹ › keys do,
+  // except inside the paper switch, whose own arrows pick the tone.
+  const stepRef = useRef<(by: number) => void>(() => {})
+  stepRef.current = (by) => {
+    const next = choices[choices.findIndex((s) => s.id === style) + by]
+    if (next) choose({ style: next.id })
+  }
   useEffect(() => {
     if (!open) return
     setError(null)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose()
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if ((e.target as HTMLElement | null)?.closest?.('[role="radiogroup"], input, textarea')) return
+      e.preventDefault()
+      stepRef.current(e.key === 'ArrowRight' ? 1 : -1)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
@@ -186,6 +199,7 @@ export function ShareCardChooser({ open, model, filename, onClose }: ShareCardCh
   if (!open) return null
   const canShareFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
   const ready = readyKey === key
+  const styleLabel = STYLES.find((s) => s.id === style)!.label
   return (
     <div
       role="dialog"
@@ -215,9 +229,15 @@ export function ShareCardChooser({ open, model, filename, onClose }: ShareCardCh
           Pick a style. An image of it, ready for the group chat.
         </div>
         <div ref={previewRef} className="flex justify-center">
-          <Scaled scale={scale} label={`${STYLES.find((s) => s.id === style)!.label}, ${tone}`}>
-            <ShareCard style={style} model={model} tone={tone} />
-          </Scaled>
+          {/* Keyed so each new style or paper fades in (160 ms; none under reduced motion). */}
+          <div key={key} className="share-swap">
+            <Scaled scale={scale} label={`${styleLabel}, ${tone}`}>
+              <ShareCard style={style} model={model} tone={tone} />
+            </Scaled>
+          </div>
+        </div>
+        <div aria-live="polite" className="sr-only">
+          {styleLabel}
         </div>
         <div role="group" aria-label="Card style" className="flex justify-center" style={{ gap: 6, marginTop: 16, flexWrap: 'wrap' }}>
           {choices.map((s) => {

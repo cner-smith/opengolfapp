@@ -16,6 +16,9 @@ export function useDetailedStats(limit: number): {
   data: DetailedStats | null
   isLoading: boolean
   error: Error | null
+  /** No rounds ever loaded: the fetch failed, or is paused offline (#1819). */
+  failed: boolean
+  retry: () => void
   rounds: DetailedRound[]
 } {
   const { user } = useAuth()
@@ -55,8 +58,14 @@ export function useDetailedStats(limit: number): {
 
   return {
     data,
-    isLoading: query.isLoading || profile.isLoading,
+    // A Try again after a failed first load refetches from the error status,
+    // which isLoading (pending only) would miss.
+    isLoading: (query.data === undefined && query.isFetching) || profile.isLoading,
     error: (query.error as Error | null) ?? null,
+    // React Query pauses an offline fetch instead of failing it, and keeps
+    // the last rounds when a refetch fails: only a first load counts here.
+    failed: query.data === undefined && !query.isFetching && (query.isError || query.isPaused),
+    retry: () => void query.refetch(),
     rounds,
   }
 }

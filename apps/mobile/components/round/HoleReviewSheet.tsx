@@ -11,6 +11,14 @@ import {
   View,
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   DEFAULT_BAG,
@@ -24,10 +32,12 @@ import {
   lieSlopeLabel,
   applyReviewRowDelete,
   applyReviewRowEdit,
+  holeReviewHeadline,
   reviewRowsAfterEdit,
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
+  reviewedShotYards,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
@@ -56,6 +66,7 @@ import {
   type ResultValue,
 } from '../paper/Pickers'
 import { Icon } from '../paper/icons'
+import { GolfMark } from '../paper/GolfMark'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 
 export interface HoleReviewSheetProps {
@@ -160,24 +171,59 @@ export function HoleReviewSheet({
 
   // Hydrate rows once per (hole, visible). After hydration the user's edits
   // are the source of truth — the sheet re-hydrates fresh on next open.
-  const hydratedHoleRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!visible) {
-      hydratedHoleRef.current = null
-      return
-    }
-    if (hydratedHoleRef.current === holeNumber) return
-    hydratedHoleRef.current = holeNumber
+  // During render, not in an effect: the sheet's first frame shows the seeded
+  // score, so the headline and numbers don't roll over from 0 as it opens.
+  const [hydratedHole, setHydratedHole] = useState<number | null>(null)
+  if (!visible && hydratedHole != null) setHydratedHole(null)
+  if (visible && hydratedHole !== holeNumber) {
     const next = initialRowsRef.current
     const ids = shotIdsRef.current
+    setHydratedHole(holeNumber)
     setRows(next.map((r, i) => ({ ...r, _shotId: ids[i] })))
     // The caller marks a live OB on its row (shotResult 'ob'), so the seed
     // counts its stroke; without it Save would persist the struck count back
     // over the live chip's bump (#839).
     setTally(seedReviewTally(next))
-  }, [visible, holeNumber])
+  }
+  // A holed birdie or better is marked once, as the sheet opens; a par is not.
+  // Only on a made putt: the seeded score is the shot count, so one Mark on a
+  // par 3 then Finish hole seeds 1 for a ball that may not be in.
+  useEffect(() => {
+    if (hydratedHole == null) return
+    const rows0 = initialRowsRef.current
+    const holed = rows0[rows0.length - 1]?.puttMade === true
+    const seeded = seedReviewTally(rows0)
+    if (holed && seeded.score - par <= -1) haptic('success')
+    // Once per hydration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydratedHole])
 
-  if (!visible) return null
+  // LIV-09 entrance: the scrim fades in (180 ms) while the sheet rises 48 dp
+  // (240 ms, out-cubic); closing fades both out in 160 ms, then unmounts.
+  // Reduce motion: fade only, 120 ms. Nothing waits on it: the keys are live.
+  const reduceMotion = useReducedMotion()
+  const [mounted, setMounted] = useState(visible)
+  const scrimIn = useSharedValue(0)
+  const sheetIn = useSharedValue(0)
+  useEffect(() => {
+    if (visible) {
+      setMounted(true)
+      scrimIn.value = withTiming(1, { duration: reduceMotion ? 120 : 180 })
+      sheetIn.value = withTiming(1, { duration: reduceMotion ? 120 : 240, easing: Easing.out(Easing.cubic) })
+      return
+    }
+    scrimIn.value = withTiming(0, { duration: reduceMotion ? 120 : 160 })
+    sheetIn.value = withTiming(0, { duration: reduceMotion ? 120 : 160 }, (done) => {
+      if (done) runOnJS(setMounted)(false)
+    })
+  }, [visible, reduceMotion, scrimIn, sheetIn])
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrimIn.value }))
+  const sheetStyle = useAnimatedStyle(() => ({
+    opacity: sheetIn.value,
+    transform: [{ translateY: reduceMotion ? 0 : (1 - sheetIn.value) * 48 }],
+  }))
+
+  if (!visible && !mounted) return null
 
   const setRow = (idx: number, nextRow: ReviewedShotRow) => {
     // Transition-driven, so a hand-set ticker is kept (#839, #1039).
@@ -232,16 +278,15 @@ export function HoleReviewSheet({
     // root. Our own GestureHandlerRootView lets the aimer overlay's
     // GreenDiagram pan work (#496).
     <GestureHandlerRootView
-      style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: P.scrim, zIndex: 40 }}
+      pointerEvents={visible ? 'auto' : 'none'}
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 40 }}
     >
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: P.scrim }, scrimStyle]} />
       {/* Hole review sheet (#611 §11): paper, top ≈ 85 % of the screen. */}
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, top: insets.top + 123 }, sheetStyle]}>
       <PaperSurface
         style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          top: insets.top + 123,
+          flex: 1,
           borderTopWidth: 1,
           borderColor: P.ink,
           borderTopLeftRadius: R,
@@ -251,8 +296,30 @@ export function HoleReviewSheet({
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingTop: 16, paddingRight: 8, paddingBottom: 10, paddingLeft: 22 }}>
           <View style={{ flex: 1 }}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>Nice — how’d it go?</Text>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>
+            {/* LIV-02: a measurement of the score, never praise. */}
+            <Swap value={holeReviewHeadline(holeNumber, par, score)} dist={0} duration={160}>
+              {(v) => (
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>
+                  {v}
+                </Text>
+              )}
+            </Swap>
+            {/* Both lines always take their room (hidden, not dropped), so a
+                score stepping to or from 1 or 0 never moves the steppers. */}
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              accessibilityElementsHidden={score !== 1}
+              importantForAccessibility={score === 1 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2, opacity: score === 1 ? 1 : 0 }]}
+            >
+              In one.
+            </Text>
+            <Text
+              maxFontSizeMultiplier={FONT_CAP}
+              accessibilityElementsHidden={score <= 0}
+              importantForAccessibility={score > 0 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2, opacity: score > 0 ? 1 : 0 }]}
+            >
               Hole {holeNumber} · par {par}
             </Text>
           </View>
@@ -273,7 +340,12 @@ export function HoleReviewSheet({
         </View>
 
         <View style={{ flexDirection: 'row', gap: GAP, paddingTop: 4, paddingHorizontal: 22, paddingBottom: 14 }}>
-          <Ticker label="Score" value={score} onChange={(n) => setTally((t) => ({ ...t, score: n }))} />
+          <Ticker
+            label="Score"
+            value={score}
+            onChange={(n) => setTally((t) => ({ ...t, score: n }))}
+            mark={score > 0 ? (w) => <GolfMark toPar={score - par} seed={holeNumber} animate scale={markFit(score - par, w)} /> : null}
+          />
           <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} />
           <Ticker
             label="Penalties"
@@ -304,6 +376,7 @@ export function HoleReviewSheet({
                   // picker-open state to the wrong shot.
                   key={row._shotId ?? `shot-${row.shotNumber}`}
                   row={row}
+                  shotYards={reviewedShotYards(rows, idx)}
                   onOpenAimer={() => setAimingShot(row.shotNumber)}
                   onChange={(nextRow) => setRow(idx, nextRow)}
                   onDelete={() => confirmDelete(row)}
@@ -332,6 +405,7 @@ export function HoleReviewSheet({
           </Key>
         </View>
       </PaperSurface>
+      </Animated.View>
 
       {aimingShot != null &&
         (() => {
@@ -360,53 +434,132 @@ export function HoleReviewSheet({
   )
 }
 
-// Score / putts / penalties plate (§11): [− value +], 44 dp steppers.
+// Score / putts / penalties plate (§11): [− value +], paper key steppers
+// (ledge, sink, tick). The value rolls 8 dp the way it changed (140 ms).
 function Ticker({
   label,
   value,
   onChange,
   warn,
+  mark,
 }: {
   label: string
   value: number
   onChange: (n: number) => void
   warn?: boolean
+  /** The scorecard's pencil mark drawn round the number (Score only), given
+   *  the room between the keys. */
+  mark?: ((width: number) => React.ReactNode) | null
 }) {
-  const Step = ({ delta, disabled }: { delta: number; disabled: boolean }) => (
-    <Pressable
-      accessibilityRole="button"
+  const lastDir = useRef(1)
+  const [midW, setMidW] = useState(0)
+  const step = (delta: number, disabled: boolean) => (
+    <Key
       accessibilityLabel={`${delta < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
-      accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={() => onChange(Math.max(0, value + delta))}
-      style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : 1 }}
+      pressHaptic={false}
+      onPress={() => {
+        haptic('tick')
+        lastDir.current = delta
+        onChange(Math.max(0, value + delta))
+      }}
+      style={{ width: 36, opacity: disabled ? 0.3 : 1 }}
+      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+      faceStyle={{ height: 38, paddingHorizontal: 0 }}
     >
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22 }]}>{delta < 0 ? '−' : '+'}</Text>
-    </Pressable>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22, lineHeight: 26 }]}>{delta < 0 ? '−' : '+'}</Text>
+    </Key>
   )
   return (
     <PaperSurface
       fill={P.raised}
-      style={{ flex: 1, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingTop: 6, paddingBottom: 4 }}
+      style={{ flex: 1, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 4 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 12, textAlign: 'center', paddingHorizontal: 8 }]}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Step delta={-1} disabled={value === 0} />
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && value > 0 ? P.warn : P.ink }]}>{value}</Text>
-        <Step delta={1} disabled={false} />
+        {step(-1, value === 0)}
+        <View
+          onLayout={(e) => setMidW(e.nativeEvent.layout.width)}
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 30 }}
+        >
+          {mark && midW > 0 ? mark(midW) : null}
+          <Swap value={value} dist={lastDir.current * 8} duration={140}>
+            {(v) => (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
+            )}
+          </Swap>
+        </View>
+        {step(1, false)}
       </View>
     </PaperSurface>
   )
 }
 
+// The pencil marks' widest reach at scale 1, in dp (core marksPath extents
+// over every seed, x the GolfMark box's 1.02): birdie circle, bogey square,
+// eagle double circle, double-bogey double square.
+// Scales the mark down so it stays between the − and + keys (it drew under
+// them at full size), but never below 0.6, where it would cut the digit.
+function markFit(toPar: number, room: number): number {
+  const span = toPar <= -2 ? 49 : toPar === -1 ? 38 : toPar === 1 ? 40 : 54
+  return Math.max(0.6, Math.min(1, (room - 2) / span))
+}
+
+// Swaps `value` with motion: the old one leaves `dist` dp up (a negative dist
+// leaves down) as the new one arrives from the other side, both fading.
+// dist 0 is a plain crossfade. Reduce motion: an instant swap.
+function Swap<T extends string | number>({
+  value,
+  dist,
+  duration,
+  children,
+}: {
+  value: T
+  dist: number
+  duration: number
+  children: (v: T) => React.ReactNode
+}) {
+  const reduce = useReducedMotion()
+  const [prev, setPrev] = useState<{ v: T; d: number } | null>(null)
+  const shown = useRef(value)
+  const p = useSharedValue(1)
+  useEffect(() => {
+    if (shown.current === value) return
+    const old = shown.current
+    shown.current = value
+    if (reduce) return
+    setPrev({ v: old, d: dist })
+    p.value = 0
+    p.value = withTiming(1, { duration, easing: Easing.out(Easing.cubic) }, (done) => {
+      if (done) runOnJS(setPrev)(null)
+    })
+  }, [value, dist, duration, reduce, p])
+  const d = prev?.d ?? 0
+  const inStyle = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * d }] }))
+  const outStyle = useAnimatedStyle(() => ({ opacity: 1 - p.value, transform: [{ translateY: -p.value * d }] }))
+  return (
+    <View>
+      {prev ? (
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, outStyle]}>
+          {children(prev.v)}
+        </Animated.View>
+      ) : null}
+      <Animated.View style={inStyle}>{children(value)}</Animated.View>
+    </View>
+  )
+}
+
 function ShotRow({
   row,
+  shotYards,
   onChange,
   onOpenAimer,
   onDelete,
   deleteDisabled,
 }: {
   row: ReviewedShotRow
+  /** How far it went; none for the last shot (#1848). */
+  shotYards: number | null
   onChange: (next: ReviewedShotRow) => void
   /** Open the full-screen green aimer for this putt row. */
   onOpenAimer: () => void
@@ -462,17 +615,23 @@ function ShotRow({
     .join(' · ')
   const speedText = SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
+  const headline = isPutt
+    ? lengthFt != null ? `${toDisplayFt(lengthFt)} putt` : 'Putt'
+    : shotYards != null ? toDisplay(shotYards) : null
   const expand = (children: React.ReactNode) => <View style={{ marginTop: 10, gap: 7 }}>{children}</View>
+  // The quiet ✕ goes to ink while held and its row's rule thickens, so the
+  // player sees which shot it hits. Brick red is kept for the confirm's Delete.
+  const [deleteHeld, setDeleteHeld] = useState(false)
 
   return (
-    <View style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: P.line }}>
+    <View style={{ paddingVertical: 12, borderBottomWidth: deleteHeld ? 1.5 : 1, borderColor: deleteHeld ? P.lineStrong : P.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 9 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {row.shotNumber}</Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
-          {isPutt
-            ? lengthFt != null ? `${toDisplayFt(lengthFt)} putt` : 'Putt'
-            : toDisplay(row.distanceYards)}
-        </Text>
+        {headline != null && (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
+            {headline}
+          </Text>
+        )}
         {/* A putt's headline already is its distance to the pin (its putt length). */}
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginLeft: 'auto' }]}>
           {isPutt ? '' : `${toDisplay(row.distanceToPin)} to pin`}
@@ -482,10 +641,12 @@ function ShotRow({
           accessibilityLabel={`Delete shot ${row.shotNumber}`}
           disabled={deleteDisabled}
           onPress={onDelete}
+          onPressIn={() => setDeleteHeld(true)}
+          onPressOut={() => setDeleteHeld(false)}
           hitSlop={10}
           style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', opacity: deleteDisabled ? 0.35 : 1 }}
         >
-          <Icon.x size={16} color={P.neg} />
+          <Icon.x size={16} color={deleteHeld ? P.ink : P.inkDim} />
         </Pressable>
       </View>
 
@@ -713,7 +874,7 @@ function AimerOverlay({
             onChange({
               ...row,
               aimOffsetInches: n,
-              breakDirectionHorizontal: horizontalBreakFromAim(n) ?? row.breakDirectionHorizontal,
+              breakDirectionHorizontal: horizontalBreakFromAim(n),
             })
           }
         />

@@ -1,46 +1,51 @@
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import Animated, { useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { findLearnArticle } from '@oga/core'
+import { findLearnArticle, learnNeighbours, readingTimeMinutes, type LearnArticle } from '@oga/core'
 import { AppBar } from '../../../components/ui/AppBar'
-import { BODY, C, KICKER, TITLE } from '../../../components/learn/primitives'
+import { ArticleTop, BODY, C, KICKER, NudgeArrow, TITLE, usePressNudge } from '../../../components/learn/primitives'
+import { PressableTouch } from '../../../components/ui/PressableTouch'
 import { MOBILE_ARTICLES } from '../../../components/learn/articles'
 import { PaperSurface } from '../../../components/paper/Paper'
 import { PaperTile } from '../../../components/paper/Section'
 import { FONT_CAP, P } from '../../../components/paper/tokens'
 import { FONT, TYPE } from '../../../lib/typography'
 
-// The dark AppBar keeps its mono-caps back link.
-const BACK: import('react-native').TextStyle = {
-  fontFamily: FONT.mono,
-  color: 'rgba(242,238,229,0.6)',
-  fontSize: 10,
-  letterSpacing: 1.4,
-  textTransform: 'uppercase',
-  padding: 4,
-}
+// How far the title's last stretch of travel runs under the bar while the bar
+// takes it over.
+const TITLE_FADE = 24
 
 export default function ArticleScreen() {
   const router = useRouter()
+  const reduce = useReducedMotion()
   const { article: slug, from } = useLocalSearchParams<{ article: string; from?: string }>()
   const found = slug ? findLearnArticle(slug) : null
+
+  // The bar reads 'Learn' until the article's title scrolls up under it, then
+  // the title crossfades in over its last 24 dp; Reduce Motion swaps at the line.
+  const titleBottom = useSharedValue(Number.POSITIVE_INFINITY)
+  const titleShown = useSharedValue(0)
+  const articleY = useSharedValue(0)
+  const progress = useSharedValue(0)
+  const onScroll = useAnimatedScrollHandler((e) => {
+    const room = e.contentSize.height - e.layoutMeasurement.height
+    progress.value = room > 0 ? e.contentOffset.y / room : 1
+    const past = e.contentOffset.y - (articleY.value + titleBottom.value - TITLE_FADE)
+    titleShown.value = reduce ? (past >= TITLE_FADE ? 1 : 0) : Math.min(1, Math.max(0, past / TITLE_FADE))
+  })
 
   return (
     <PaperSurface style={{ flex: 1 }}>
       <AppBar
-        eyebrow={found?.section.title ?? 'Yardage book'}
-        title={found?.article.title ?? 'Article'}
-        right={
-          // To the list, popping to it when it's below (#1773). An article
-          // opened straight from Home or Practice is alone in the Learn stack,
-          // and router.back() would leave the tab for Home.
-          <Pressable onPress={() => router.dismissTo({ pathname: '/(app)/learn', params: { from } })}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={BACK}>
-              ← Back
-            </Text>
-          </Pressable>
-        }
+        title="Learn"
+        scrolledTitle={found ? { text: found.article.title, shown: titleShown } : undefined}
+        progress={found ? progress : undefined}
+        // To the list, popping to it when it's below (#1773). An article
+        // opened straight from Home or Practice is alone in the Learn stack,
+        // and router.back() would leave the tab for Home.
+        back={{ label: 'Learn', onPress: () => router.dismissTo({ pathname: '/(app)/learn', params: { from } }) }}
       />
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 64 }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 18, paddingBottom: 64 }}>
         {!found ? (
           <NotFound />
         ) : found.article.status === 'soon' ? (
@@ -48,11 +53,91 @@ export default function ArticleScreen() {
         ) : (
           <>
             {found.article.status === 'draft' && <DraftBanner />}
-            <LiveArticle id={found.article.id} />
+            <View onLayout={(e) => (articleY.value = e.nativeEvent.layout.y)}>
+              <ArticleTop.Provider value={{ section: found.section.title, onTitleBottom: (y) => (titleBottom.value = y) }}>
+                <LiveArticle id={found.article.id} />
+              </ArticleTop.Provider>
+            </View>
+            <NeighbourNav
+              id={found.article.id}
+              // In place, so Back still goes to Learn rather than through every guide read.
+              onOpen={(a) => router.replace({ pathname: '/(app)/learn/[article]', params: { article: a.id, from } })}
+              onBackToPlan={from === 'practice' ? () => router.navigate('/(app)/practice') : undefined}
+            />
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </PaperSurface>
+  )
+}
+
+// The article's end leads on, as the web's does: the previous guide in a
+// small row, the next in a full one, both in reading order through the whole
+// book; and back to the plan when a plan's Read: link opened it.
+function NeighbourNav({
+  id,
+  onOpen,
+  onBackToPlan,
+}: {
+  id: string
+  onOpen: (article: LearnArticle) => void
+  onBackToPlan?: () => void
+}) {
+  const { prev, next } = learnNeighbours(id)
+  if (!prev && !next && !onBackToPlan) return null
+  return (
+    <View style={{ borderTopWidth: 1, borderColor: P.ink, marginTop: 28, paddingTop: 4 }}>
+      {onBackToPlan ? (
+        <PressableTouch accessibilityRole="link" onPress={onBackToPlan} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 14 }]}>
+            ← Back to your plan
+          </Text>
+        </PressableTouch>
+      ) : null}
+      {prev ? <NeighbourRow label="Previous" article={prev} small onPress={() => onOpen(prev)} /> : null}
+      {next ? <NeighbourRow label="Next" article={next} onPress={() => onOpen(next)} /> : null}
+    </View>
+  )
+}
+
+function NeighbourRow({
+  label,
+  article,
+  small,
+  onPress,
+}: {
+  label: string
+  article: LearnArticle
+  small?: boolean
+  onPress: () => void
+}) {
+  const nudge = usePressNudge()
+  const minutes = readingTimeMinutes(article)
+  return (
+    <PressableTouch
+      accessibilityRole="link"
+      accessibilityLabel={`${label}: ${article.title}`}
+      onPress={onPress}
+      {...nudge.handlers}
+      style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingVertical: small ? 10 : 14, borderTopWidth: small ? 0 : 1, borderColor: P.line }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 3 }]}>
+          {label}
+        </Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: small ? 16 : 19, lineHeight: small ? 21 : 25 }, nudge.underline]}>
+          {article.title}
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+        {minutes != null ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
+            {minutes} min
+          </Text>
+        ) : null}
+        <NudgeArrow style={nudge.arrow} />
+      </View>
+    </PressableTouch>
   )
 }
 

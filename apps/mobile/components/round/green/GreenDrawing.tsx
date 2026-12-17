@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
+import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { View } from 'react-native'
 import Svg, { G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
 import { gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, placeHeightPlates, slideToShow, type GeoPoint, type PinSheet } from '@oga/core'
@@ -23,6 +24,37 @@ const FLAG_Y = 42 / 48
 
 // The native path parser rejects long float tails (see FlagMarker).
 const r3 = (n: number) => Math.round(n * 1000) / 1000
+
+const AnimatedPath = Animated.createAnimatedComponent(Path)
+// Greens whose Height contours have drawn in once (LIV-18): later visits show them at once.
+const contoursDrawn = new WeakSet<object>()
+
+// Height's contour lines draw in (300 ms) the first time per green. Each
+// segment is its own subpath and the dash pattern restarts on each, so one
+// dash a segment long, offset from its length to 0, draws them all together.
+function Contours({ d, maxSeg, u, drawKey }: { d: string; maxSeg: number; u: number; drawKey: object }) {
+  const reduce = useReducedMotion()
+  const first = !reduce && !contoursDrawn.has(drawKey)
+  const off = useSharedValue(first ? maxSeg : 0)
+  useEffect(() => {
+    contoursDrawn.add(drawKey)
+    if (first) off.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) })
+    // Once per mount: `first` is read as it was then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawKey])
+  const props = useAnimatedProps(() => ({ strokeDashoffset: off.value }))
+  return (
+    <AnimatedPath
+      d={d}
+      fill="none"
+      stroke={P.ink}
+      strokeOpacity={0.35}
+      strokeWidth={u}
+      strokeDasharray={[maxSeg, maxSeg]}
+      animatedProps={props}
+    />
+  )
+}
 
 /** Core's turned frame (#1380) as screen metres: x right, y down the screen (toward the player). */
 export interface ScreenFrame {
@@ -95,7 +127,7 @@ export function fitGreenWithBars(frame: ScreenFrame, w: number, h: number, fit: 
   }
 }
 
-export function GreenDrawing({
+export const GreenDrawing = memo(function GreenDrawing({
   green,
   frame,
   layout,
@@ -148,9 +180,16 @@ export function GreenDrawing({
   const contours = useMemo(() => {
     if (!lidar || mini || shown !== 'height') return null
     const to = (e: number, so: number) => frame.to(gridPointGeo(lidar.lng0, lidar.lat0, e, so)).map(r3).join(' ')
-    return lidar.contours.levels
-      .flatMap((l) => l.segments.map(([e1, s1, e2, s2]) => `M${to(e1, s1)} L${to(e2, s2)}`))
+    let maxSeg = 0
+    const d = lidar.contours.levels
+      .flatMap((l) =>
+        l.segments.map(([e1, s1, e2, s2]) => {
+          maxSeg = Math.max(maxSeg, Math.hypot(e2 - e1, s2 - s1))
+          return `M${to(e1, s1)} L${to(e2, s2)}`
+        }),
+      )
       .join(' ')
+    return { d, maxSeg: maxSeg * 1.05 + 0.01 }
   }, [lidar, frame, shown, mini])
 
   // The picture's north-west corner (the cells' outer edge), turned with the frame.
@@ -207,7 +246,7 @@ export function GreenDrawing({
             <SvgImage href={picture.uri} x={0} y={0} width={picture.w} height={picture.h} preserveAspectRatio="none" />
           </G>
         )}
-        {contours && <Path d={contours} fill="none" stroke={P.ink} strokeOpacity={0.35} strokeWidth={u} />}
+        {contours && <Contours d={contours.d} maxSeg={contours.maxSeg} u={u} drawKey={lidar!} />}
         {marks && <Path d={marks} fill={P.raised} stroke="rgba(28,33,28,.65)" strokeWidth={u} strokeLinejoin="round" />}
         <Path
           d={outline}
@@ -248,7 +287,7 @@ export function GreenDrawing({
       )}
     </View>
   )
-}
+})
 
 // The rails (#1385): while the flag is held, dashed cream lines with an ink
 // halo from the pin to the front edge along the player's line and to the

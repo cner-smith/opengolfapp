@@ -1,5 +1,5 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   KeyboardAvoidingView,
@@ -9,12 +9,18 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { Link, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import { OAuthButtons } from '../../components/auth/OAuthButtons'
+import { AuthInput, AuthTitle, CaptchaWait, ErrorLine, FieldLabel, Masthead, PasswordInput, SwitchLink } from '../../components/auth/AuthFields'
+import { Entrance } from '../../components/ui/Entrance'
+import { useShake } from '../../components/ui/useShake'
+import { haptic } from '../../lib/haptics'
+import { authErrorWords, type AuthErrorWords } from '@oga/core'
+import Animated from 'react-native-reanimated'
 import { supabase } from '../../lib/supabase'
 import { WEB_URL } from '../../lib/webLinks'
-import { FONT, TYPE } from '../../lib/typography'
+import { TYPE } from '../../lib/typography'
 import { HardShadow, Key, KeyText, PaperSurface } from '../../components/paper/Paper'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { PaperTile } from '../../components/paper/Section'
@@ -31,16 +37,26 @@ type Mode = 'signin' | 'forgot' | 'sent'
 export default function Login() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  // Sign up's 'Sign in instead' carries the address over (?email=), as on web.
+  const params = useLocalSearchParams<{ email?: string }>()
+  const [email, setEmail] = useState(params.email ?? '')
+  useEffect(() => {
+    if (params.email) setEmail(params.email)
+  }, [params.email])
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AuthErrorWords | null>(null)
+  const shake = useShake()
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const emailRef = useRef<TextInput>(null)
+  const passwordRef = useRef<TextInput>(null)
   // Turnstile tokens are single-use; a failed sign-in consumes the token, so
   // the widget must be remounted (key bump) to mint a fresh one — otherwise
   // the submit button stays disabled until the screen remounts. Same pattern
   // as signup's check-email screen introduced in #738.
   const [captchaNonce, setCaptchaNonce] = useState(0)
+  // The widget page has loaded (a remount for a fresh token starts it again).
+  const [captchaLoaded, setCaptchaLoaded] = useState(false)
   // 'forgot' asks for the password reset email, 'sent' confirms it (web's
   // LoginPage forgot / sent modes).
   const [mode, setMode] = useState<Mode>('signin')
@@ -63,6 +79,20 @@ export default function Login() {
 
   const captchaEnabled = Boolean(TURNSTILE_SITE_KEY)
   const canSubmit = !loading && (!captchaEnabled || captchaToken !== null) && (mode !== 'forgot' || email.trim() !== '')
+  // ONB-03: the moment the key becomes possible is felt (it rises, Key), and
+  // the first token over empty fields puts the cursor in Email.
+  const wasReady = useRef(canSubmit)
+  useEffect(() => {
+    if (canSubmit && !wasReady.current) haptic('tick')
+    wasReady.current = canSubmit
+  }, [canSubmit])
+  const focusedOnToken = useRef(false)
+  useEffect(() => {
+    if (!captchaToken || focusedOnToken.current) return
+    focusedOnToken.current = true
+    if (mode === 'signin' && email === '' && password === '') emailRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the first token only
+  }, [captchaToken])
 
   function switchTo(next: Mode) {
     setResent(false)
@@ -81,8 +111,22 @@ export default function Login() {
     // Single-use token: remount the widget for the next send either way.
     setCaptchaToken(null)
     setCaptchaNonce((n) => n + 1)
-    if (sendError) setError(sendError.message)
+    if (sendError) fail(sendError)
     return !sendError
+  }
+
+  // An error in words (ONB-04): the field it's about goes brick and shakes,
+  // with the penalty haptic.
+  function fail(e: { message: string; code?: string }) {
+    const words = authErrorWords(e)
+    setError(words)
+    haptic('penalty')
+    if (words.field) shake.shake()
+  }
+
+  // The keyboard's Go submits when the key would.
+  function submitIfReady() {
+    if (canSubmit) void handleSubmit()
   }
 
   async function handleSubmit() {
@@ -101,7 +145,7 @@ export default function Login() {
     })
     setLoading(false)
     if (signInError) {
-      setError(signInError.message)
+      fail(signInError)
       setCaptchaToken(null)
       setCaptchaNonce((n) => n + 1)
       return
@@ -122,12 +166,16 @@ export default function Login() {
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: 'center',
+          // From the top (ONB-07): the masthead, then the form in the thumb's reach.
+          justifyContent: 'flex-start',
           paddingHorizontal: 24,
-          paddingVertical: 24,
+          paddingTop: 48,
+          paddingBottom: 24,
         }}
         keyboardShouldPersistTaps="handled"
       >
+      <Masthead />
+      <Entrance index={1}>
       <PaperTile innerStyle={{ padding: 20 }}>
         {mode === 'sent' ? (
           <>
@@ -160,31 +208,43 @@ export default function Login() {
             </Text>
           </>
         ) : (
-          <Title>Sign in to OGA</Title>
+          <AuthTitle sub="Your rounds, strokes gained and practice plan.">Welcome back.</AuthTitle>
         )}
         {mode !== 'sent' && (
           <>
             <FieldLabel>Email</FieldLabel>
-            <TextInput
+            <AuthInput
+              ref={emailRef}
               autoCapitalize="none"
+              autoCorrect={false}
               keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+              returnKeyType={mode === 'forgot' ? 'go' : 'next'}
+              submitBehavior={mode === 'forgot' ? 'blurAndSubmit' : 'submit'}
+              onSubmitEditing={() => (mode === 'forgot' ? submitIfReady() : passwordRef.current?.focus())}
               value={email}
               onChangeText={setEmail}
-              maxFontSizeMultiplier={FONT_CAP}
-              style={{ ...inputStyle, marginBottom: mode === 'forgot' ? 14 : 12 }}
+              marginBottom={mode === 'forgot' ? 14 : 12}
             />
           </>
         )}
         {mode === 'signin' && (
           <>
             <FieldLabel>Password</FieldLabel>
-            <TextInput
-              secureTextEntry
+            <Animated.View style={error?.field === 'password' ? shake.style : undefined}>
+            <PasswordInput
+              ref={passwordRef}
+              invalid={error?.field === 'password'}
+              textContentType="password"
+              autoComplete="current-password"
+              returnKeyType="go"
+              onSubmitEditing={submitIfReady}
               value={password}
               onChangeText={setPassword}
-              maxFontSizeMultiplier={FONT_CAP}
-              style={{ ...inputStyle, marginBottom: 6 }}
+              marginBottom={6}
             />
+            </Animated.View>
             <PressableTouch
               accessibilityRole="button"
               onPress={() => switchTo('forgot')}
@@ -200,6 +260,8 @@ export default function Login() {
         {captchaEnabled && (
           <WebView
             key={captchaNonce}
+            onLoadStart={() => setCaptchaLoaded(false)}
+            onLoadEnd={() => setCaptchaLoaded(true)}
             source={{ uri: `https://oga.golf/captcha.html?siteKey=${encodeURIComponent(TURNSTILE_SITE_KEY ?? '')}` }}
             // about:blank + about:srcdoc required for the Turnstile challenge
             // iframe to load inside iOS WKWebView — without them iOS filters the
@@ -222,9 +284,11 @@ export default function Login() {
           />
         )}
         {error && (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, marginBottom: 10 }]}>
-            {error}
-          </Text>
+          <ErrorLine
+            key={error.text}
+            text={error.text}
+            action={error.action === 'reset' && mode === 'signin' ? { label: 'Reset your password', onPress: () => switchTo('forgot') } : null}
+          />
         )}
         {mode === 'sent' ? (
           <SentActions
@@ -248,6 +312,9 @@ export default function Login() {
             </KeyText>
           </Key>
         )}
+        {mode !== 'sent' && captchaEnabled && !captchaToken && !loading && (
+          <CaptchaWait loaded={captchaLoaded} then={mode === 'forgot' ? 'send the link' : 'sign in'} />
+        )}
         {mode === 'forgot' && (
           <TextLink onPress={() => switchTo('signin')} style={{ marginTop: 18 }}>
             Back to sign in
@@ -263,39 +330,16 @@ export default function Login() {
           <View style={{ flex: 1, height: 1, backgroundColor: P.line }} />
         </View>
         <OAuthButtons />
-        <Link
-          href="/(auth)/signup"
-          maxFontSizeMultiplier={FONT_CAP}
-          style={[TYPE.body, {
-            color: P.forest,
-            fontSize: 13,
-            marginTop: 14,
-            textAlign: 'center',
-          }]}
-        >
-          No account? Sign up
-        </Link>
+        <SwitchLink lead="No account?" label="Sign up" onPress={() => router.push('/(auth)/signup')} />
         </>
         )}
       </PaperTile>
+      </Entrance>
       </ScrollView>
     </KeyboardAvoidingView>
     </PaperSurface>
   )
 }
-
-const inputStyle = {
-  backgroundColor: P.raised,
-  borderWidth: 1,
-  borderColor: P.ink,
-  borderRadius: R,
-  paddingHorizontal: 12,
-  paddingVertical: 11,
-  fontSize: 15,
-  color: P.ink,
-  fontFamily: FONT.body,
-  marginBottom: 12,
-} as const
 
 // Web's .auth-sent-tag: a hand-lettered paper slip.
 const sentTag = {
@@ -353,13 +397,5 @@ function SentActions({ loading, resent, canSend, onResend, onBack, onOtherEmail 
         <TextLink onPress={onOtherEmail}>Use a different email</TextLink>
       </View>
     </>
-  )
-}
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 6 }]}>
-      {children}
-    </Text>
   )
 }

@@ -23,7 +23,6 @@ export function LessonsAndCoachingArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Working with coaches · Lessons and coaching"
         title="Lessons and coaching."
       />
 

@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  DEFAULT_HANDICAP,
   ballReadout,
   placedStartIsPutt,
   shotLegReadout,
@@ -34,6 +35,9 @@ import {
 } from '../../../components/round/map/PaperChrome'
 import { PhoneFoot } from '../../../components/round/map/MapBottomChrome'
 import { useUnits } from '../../../hooks/useUnits'
+import { useCountUp } from '../../../hooks/useCountUp'
+import { GolfMark } from './PencilMarks'
+import '../../insights/insights.css'
 import { useWind } from '../../../hooks/useWind'
 import { GreenView } from '../../../components/round/green/GreenView'
 import { GreenRedraw } from '../../../components/round/green/GreenRedraw'
@@ -64,8 +68,9 @@ interface MapViewProps {
   userId: string | undefined
   /** Picks the dispersion-dots overlay's club (the page's useClubDispersion). */
   selectClub: UseClubDispersionResult['selectClub']
-  /** Player handicap index — calibrates the live expected-strokes / SG HUD. */
-  handicap: number
+  /** Player handicap index — calibrates the live expected-strokes / SG HUD;
+   *  null = none set, so DEFAULT_HANDICAP. */
+  handicap: number | null
   activeHoleNumber: number
   onSwitchHole: (n: number) => void
   activeHoleGeo: HoleGeo | null
@@ -121,9 +126,14 @@ interface MapViewProps {
   reviewOpen: boolean
   /** The active hole's hole_scores row, for the score corner. */
   holeScore: { score: number | null; putts: number | null } | null
+  /** Every hole's score, for the hole grid's mini scorecard (WEB-10). */
+  scoresByHoleId: Map<string, { score: number | null }>
   /** A Remove or Add shot is saving. */
   shotBusy: boolean
   onRemoveShot: (shotId: string) => void
+  /** A Remove waiting on its 5 s Undo (#1702): "Shot 3 removed." */
+  removedLabel?: string | null
+  onUndoRemove?: () => void
   /** Resolves to the new shot's id, or null if the save failed. */
   onAddShot: (afterShotId: string, start: PlacedPoint) => Promise<string | null>
   onEditShot: (shotId: string) => void
@@ -166,8 +176,11 @@ export function MapView({
   reviewSheet,
   reviewOpen,
   holeScore,
+  scoresByHoleId,
   shotBusy,
   onRemoveShot,
+  removedLabel = null,
+  onUndoRemove,
   onAddShot,
   onEditShot,
 }: MapViewProps) {
@@ -178,6 +191,11 @@ export function MapView({
   // or pin coords. Dismiss state resets on every hole switch so the
   // player isn't surprised by a missing-data hole later in the round.
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  // WEB-10: which way the last hole change went, so the hole block and shot
+  // list slide in from that side (next = from the right). None on first show.
+  const [turn, setTurn] = useState<{ hole: number; from: 'left' | 'right' | null }>({ hole: activeHoleNumber, from: null })
+  if (turn.hole !== activeHoleNumber) setTurn({ hole: activeHoleNumber, from: activeHoleNumber > turn.hole ? 'right' : 'left' })
+  const holeTurn = turn.from
   useEffect(() => {
     setNoticeDismissed(false)
   }, [activeHoleNumber])
@@ -316,14 +334,15 @@ export function MapView({
       par,
       selected ? selected.shotNumber === 1 : placedPoints.length === 1 && existingShots.length === 0,
     ),
-    handicap,
+    handicap: handicap ?? DEFAULT_HANDICAP,
   })
+  // PST-09: past hero ticks old → new; a feet/yards switch shows at once. Live rolls (LIV-08).
+  const heroInFeet = hero?.puttFt != null
+  const heroValue = heroInFeet ? hero.puttFt : hero?.yards ?? null
+  const ticked = useCountUp(heroValue, { duration: 260, snapKey: heroInFeet ? 'ft' : 'yd' })
+  const heroNum = isLiveEntry ? heroValue : ticked
   const heroDistance =
-    hero?.puttFt != null
-      ? splitDisplay(toDisplayFt(hero.puttFt))
-      : hero?.yards == null
-        ? null
-        : splitDisplay(toDisplay(hero.yards, 1))
+    heroNum == null ? null : splitDisplay(heroInFeet ? toDisplayFt(heroNum) : toDisplay(heroNum, 1))
   const expected = hero?.expected ?? null
   const score = holeScore?.score ?? 0
   const result: HoleResult =
@@ -331,12 +350,12 @@ export function MapView({
       ? { scored: true, score, toPar: par != null ? score - par : null, putts: holeScore?.putts ?? null }
       : { scored: false, shots: placedPoints.length }
 
-  // Leg length of each saved shot: its start to the next start, or the pin
-  // (a putt's leg to the pin is its saved length first, core shotLegReadout).
+  // Leg of each saved shot: start to next start; a last putt's is its saved length first (core shotLegReadout).
+  // The last full shot has none: its finish is never recorded (#1858, the rule of core reviewedShotYards).
   const legOf = (i: number): string | null => {
     const s = steps[i]
-    if (!s) return null
     const nx = steps[i + 1]
+    if (!s || (!nx && s.category !== 'putt')) return null
     const end = nx ? { lat: nx.startLat!, lng: nx.startLng! } : effectivePin
     if (!end) return null
     const leg = shotLegReadout({
@@ -492,7 +511,10 @@ export function MapView({
           />
         )}
         <div
-          className="lg:border-r border-caddie-ink"
+          key={`hole-${activeHoleNumber}`}
+          className="hole-turn lg:border-r border-caddie-ink"
+          data-animate={holeTurn != null}
+          data-from={holeTurn ?? undefined}
           style={{ gridArea: 'hole', ...chromeSurface, borderBottom: `1px solid ${P.ink}` }}
         >
           <HoleBlock
@@ -503,20 +525,24 @@ export function MapView({
             result={result}
             distance={heroDistance}
             expected={expected}
+            handicap={handicap}
             onPrev={() => onSwitchHole(activeHoleNumber - 1)}
             onNext={() => onSwitchHole(activeHoleNumber + 1)}
+            rollKey={isLiveEntry ? selected?.id ?? 'hole' : 'hole'}
           />
         </div>
         <div
           className="hidden lg:flex flex-col lg:border-r border-caddie-ink min-h-0"
           style={{ gridArea: 'list', ...chromeSurface }}
         >
-          <ShotList
-            steps={steps}
-            legOf={legOf}
-            selectedId={review ? selected?.id ?? null : null}
-            onSelect={setSelectedId}
-          />
+          <div key={`list-${activeHoleNumber}`} className="hole-turn" data-animate={holeTurn != null} data-from={holeTurn ?? undefined}>
+            <ShotList
+              steps={steps}
+              legOf={legOf}
+              selectedId={review ? selected?.id ?? null : null}
+              onSelect={setSelectedId}
+            />
+          </div>
           {courseHasGreens ? (
             // Round 6 (#1379): the green takes the hole picker's place; holes
             // stay a ‹ › away in the hole block.
@@ -528,7 +554,7 @@ export function MapView({
             </>
           ) : (
             <>
-              <HolePicker holes={holes} activeNumber={activeHoleNumber} onSelect={onSwitchHole} />
+              <HolePicker holes={holes} scores={scoresByHoleId} activeNumber={activeHoleNumber} onSelect={onSwitchHole} />
               <div style={{ flex: 1 }} />
             </>
           )}
@@ -630,6 +656,19 @@ export function MapView({
           className="lg:border-r border-caddie-ink"
           style={{ gridArea: 'foot', ...chromeSurface, borderTop: `1px solid ${P.ink}`, padding: '0 12px 10px' }}
         >
+          {removedLabel && onUndoRemove && (
+            <div aria-live="polite" style={{ fontSize: 14, textAlign: 'center', padding: '8px 0' }}>
+              {removedLabel}{' '}
+              <button
+                type="button"
+                onClick={onUndoRemove}
+                className="font-serif"
+                style={{ fontStyle: 'italic', fontSize: 17, textDecoration: 'underline', background: 'none', border: 'none', padding: 0 }}
+              >
+                Undo
+              </button>
+            </div>
+          )}
           {review && selected ? (
             <>
               <StepperRow
@@ -856,12 +895,16 @@ function ShotList({
 }
 
 // Desktop jump-to-hole grid under the shot list (phones step with ‹ ›).
+// Each hole's score sits under its number with its pencil mark (0.6), so the
+// grid doubles as a mini scorecard (WEB-10).
 function HolePicker({
   holes,
+  scores,
   activeNumber,
   onSelect,
 }: {
   holes: HoleRow[]
+  scores: Map<string, { score: number | null }>
   activeNumber: number
   onSelect: (n: number) => void
 }) {
@@ -873,15 +916,21 @@ function HolePicker({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: 4 }}>
         {holes.map((h) => {
           const on = h.number === activeNumber
+          const score = scores.get(h.id)?.score ?? 0
           return (
             <button
               key={h.id}
               type="button"
               onClick={() => onSelect(h.number)}
               aria-pressed={on}
-              title={`Hole ${h.number} · Par ${h.par}`}
+              title={`Hole ${h.number} · Par ${h.par}${score > 0 ? ` · scored ${score}` : ''}`}
               style={{
-                height: 30,
+                height: 48,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 1,
                 borderRadius: 3,
                 border: on ? `2px solid ${P.ink}` : `1px solid ${P.line}`,
                 background: on ? P.well : P.raised,
@@ -891,7 +940,18 @@ function HolePicker({
                 cursor: 'pointer',
               }}
             >
-              {h.number}
+              <span>{h.number}</span>
+              <span
+                className="font-serif"
+                style={{ position: 'relative', fontStyle: 'italic', fontSize: 12, lineHeight: '14px', minHeight: 14, fontWeight: 400 }}
+              >
+                {score > 0 ? (
+                  <>
+                    <GolfMark toPar={score - h.par} seed={h.number} scale={0.6} />
+                    <span style={{ position: 'relative' }}>{score}</span>
+                  </>
+                ) : null}
+              </span>
             </button>
           )
         })}

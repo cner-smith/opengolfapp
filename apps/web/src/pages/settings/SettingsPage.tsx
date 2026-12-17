@@ -48,6 +48,7 @@ const SKILL_LABELS: Record<SkillLevel, string> = {
   casual: 'Casual',
   developing: 'Developing',
   competitive: 'Competitive',
+  professional: 'Professional',
 }
 
 const GOAL_LABELS: Record<Goal, string> = {

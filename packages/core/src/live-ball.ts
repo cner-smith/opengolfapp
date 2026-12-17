@@ -216,6 +216,9 @@ export interface LiveShotRow {
   /** Optional: offline caches written before #1483 lack them. */
   aim_lat?: number | null
   aim_lng?: number | null
+  /** Where it finished. Optional: offline caches written before #1811 lack them. */
+  end_lat?: number | null
+  end_lng?: number | null
 }
 
 /** A shot on the live hole: where it was played from and what the round stored for it. */
@@ -244,6 +247,11 @@ export interface LiveHoleShots {
   lastHoled: boolean
   /** The hole's latest row was played from the green. */
   lastPutt: boolean
+  /** The id of the hole's latest row when it is stored with no end, and isn't a made
+   *  putt: the next Mark is where it finished. A row read without the end columns
+   *  doesn't count (unknown, not empty). Lets a hole resumed after an app kill end
+   *  the shot played before it (#1811). */
+  awaitingEnd: string | null
 }
 
 /** A shot added after another one that the server's insert_shot hasn't run for yet. */
@@ -285,6 +293,8 @@ export function liveHoleShots(
       putt_distance_ft: p.putt_distance_ft ?? null,
       aim_lat: p.aim_lat ?? null,
       aim_lng: p.aim_lng ?? null,
+      end_lat: p.end_lat,
+      end_lng: p.end_lng,
     })
   }
   const fromServer = new Set(rows.slice(0, remoteCount))
@@ -329,6 +339,8 @@ export function liveHoleShots(
     putts: rows.filter((r) => isPuttShot(r.lie_type)).length,
     lastHoled: last?.putt_result === 'made',
     lastPutt: !!last && isPuttShot(last.lie_type),
+    awaitingEnd:
+      last?.id && last.end_lat === null && last.end_lng === null && last.putt_result !== 'made' ? last.id : null,
   }
 }
 
@@ -346,6 +358,23 @@ export function overlayLocalEdits<T extends { id: string; putt_result: string | 
   return remote.map((s) => {
     const q = edited.get(s.id)
     return q ? { ...s, putt_result: q.putt_result ?? null } : s
+  })
+}
+
+/**
+ * A shot end still queued for a shot the server already has (#1827: the next Mark came
+ * with no signal) is newer than the server row's empty end. Without it, a hole reopened
+ * before the end syncs reads that shot as still awaiting its end, and the next Mark
+ * writes it again from a different spot.
+ */
+export function overlayQueuedEnds<T extends { id: string; end_lat?: number | null; end_lng?: number | null }>(
+  remote: readonly T[],
+  ends: ReadonlyArray<{ id: string; end_lat: number; end_lng: number }>,
+): T[] {
+  const byId = new Map(ends.map((e) => [e.id, e]))
+  return remote.map((s) => {
+    const e = byId.get(s.id)
+    return e ? { ...s, end_lat: e.end_lat, end_lng: e.end_lng } : s
   })
 }
 
@@ -489,4 +518,20 @@ export function standsAtLastStart(
 export function liveStrokeNumber(rows: number, obs: readonly boolean[], atLastStart: boolean): number {
   const strokes = rows + obs.filter(Boolean).length
   return atLastStart && rows > 0 ? strokes : strokes + 1
+}
+
+/**
+ * Played-hole mode's selected shot, an index into the hole's shots: the one
+ * the player picked, else the first. A finished hole opens with none (#1875):
+ * it reads as finished, its score in the header and no distance from the tee,
+ * until the player picks a shot.
+ */
+export function playedHoleShotIndex(picked: number | null, finished: boolean): number | null {
+  return picked ?? (finished ? null : 0)
+}
+
+/** Played-hole mode's header stroke: the selected shot's, the penalty strokes
+ *  before it counted; none while no shot is selected. */
+export function playedHoleStroke(index: number | null, obs: readonly boolean[]): number | null {
+  return index == null ? null : index + 1 + obs.slice(0, index).filter(Boolean).length
 }

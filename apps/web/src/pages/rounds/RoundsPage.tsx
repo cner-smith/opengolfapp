@@ -1,28 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatHandicapIndex, formatSG, isPartialRound, parseLocalDate, partialRoundLabel } from '@oga/core'
+import { bestRound, formatHandicapIndex, parseLocalDate, scoreTrend, type ScoreTrend } from '@oga/core'
 import { useDeleteRound, useRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { toUserMessage } from '../../lib/errors'
-import { formatPlayed } from '../dashboard/DashboardPage'
+import { RoundRow } from '../../components/rounds/RoundRow'
+import { GRAPHITE } from './components/PencilMarks'
 import './rounds.css'
-
-// Tee names are stored as typed ("black", "Blue"); read them in sentence case.
-function teeLabel(tee: string): string {
-  return `${tee.charAt(0).toUpperCase()}${tee.slice(1)} tees`
-}
 
 export function RoundsPage() {
   // The whole history, as the app's list does (an import can bring years of rounds).
   const { data: rounds, isLoading, error } = useRounds(500)
   const handicap = useProfile().data?.handicap_index
-  // The trend reads whole, scored rounds only, newest 20, oldest first.
-  const trend = (rounds ?? [])
-    .filter((r) => (r.total_score ?? 0) > 0 && !isPartialRound(r.hole_scores, r.hole_count))
-    .slice(0, 20)
-    .reverse()
-    .map((r) => ({ date: r.played_at, score: r.total_score! }))
+  // The trend reads whole, scored rounds only, newest 20, oldest first; the
+  // app's All rounds draws the same (core scoreTrend, #1624).
+  const trend = scoreTrend(rounds ?? [], 20)
+  // The best whole round in the trend's window gets a pencil ring (#1723).
+  const best = bestRound(rounds ?? [], 20)
   const deleteMutation = useDeleteRound()
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -66,7 +61,7 @@ export function RoundsPage() {
         </div>
       </div>
 
-      {trend.length >= 2 && <ScoreTrend points={trend} handicap={handicap ?? null} />}
+      {trend && <ScoreTrendChart trend={trend} handicap={handicap ?? null} bestId={best?.id ?? null} />}
 
       {isLoading && (
         <div className="text-caddie-ink-mute" style={{ fontSize: 13 }}>
@@ -130,43 +125,7 @@ export function RoundsPage() {
                 className="flex items-center"
                 style={{ borderBottom: '1px solid #D9D2BF', gap: 6, ['--i' as string]: Math.min(i, 8) }}
               >
-                <Link
-                  to={`/rounds/${r.id}`}
-                  className="flex min-w-0 flex-1 items-center justify-between transition-colors duration-100 hover:bg-caddie-surface"
-                  style={{ padding: '14px 4px', gap: 12 }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="font-serif text-caddie-ink"
-                      style={{ fontSize: 19, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.25 }}
-                    >
-                      {name}
-                    </div>
-                    <div className="text-caddie-ink-dim truncate" style={{ fontSize: 13, marginTop: 3 }}>
-                      {formatPlayed(r.played_at)}
-                      {r.tee_color ? ` · ${teeLabel(r.tee_color)}` : ''}
-                      {partialRoundLabel(r.hole_scores, r.hole_count)}
-                    </div>
-                  </div>
-                  <div className="flex items-baseline" style={{ gap: 14 }}>
-                    <span
-                      className="font-serif tabular text-caddie-ink"
-                      style={{ fontSize: 24, fontWeight: 500, lineHeight: 1 }}
-                    >
-                      {r.total_score ? r.total_score : '—'}
-                    </span>
-                    <span
-                      className="font-serif tabular text-right"
-                      style={{
-                        fontSize: 14,
-                        minWidth: 44,
-                        color: r.sg_total == null ? '#5C6356' : r.sg_total >= 0 ? '#1F3D2C' : '#A33A2A',
-                      }}
-                    >
-                      {r.sg_total == null ? '—' : formatSG(r.sg_total)}
-                    </span>
-                  </div>
-                </Link>
+                <RoundRow round={r} bestOf={r.id === best?.id ? best.of : undefined} />
                 {/* Desktop only, shown on row hover/focus; on a phone it
                     lives on the round's own page, as in the app. */}
                 <button
@@ -213,7 +172,9 @@ export function RoundsPage() {
 
 // Score by round above the list: one dot per round (the latest in forest),
 // a three-round average line in ink-dim, and the average beside it.
-function ScoreTrend({ points, handicap }: { points: { date: string; score: number }[]; handicap: number | null }) {
+function ScoreTrendChart({ trend, handicap, bestId }: { trend: ScoreTrend; handicap: number | null; bestId: string | null }) {
+  const { points, average } = trend
+  const { lo, hi, ticks } = trend.axis
   // Drawn at the box's own width, so the labels stay 11px on any screen.
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(600)
@@ -229,19 +190,12 @@ function ScoreTrend({ points, handicap }: { points: { date: string; score: numbe
   const R = 10
   const T = 10
   const B = 24
-  const scores = points.map((p) => p.score)
-  const step = Math.max(...scores) - Math.min(...scores) > 20 ? 10 : 5
-  const lo = Math.floor((Math.min(...scores) - 1) / step) * step
-  const hi = Math.ceil((Math.max(...scores) + 1) / step) * step
   const x = (i: number) => L + (i * (W - L - R)) / (points.length - 1)
   const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo)
-  const ticks = Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step)
   const avg3 = points
-    .map((_, i) => (i < 2 ? null : (scores[i]! + scores[i - 1]! + scores[i - 2]!) / 3))
-    .map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`))
+    .map((p, i) => (p.avg3 == null ? null : `${x(i).toFixed(1)},${y(p.avg3).toFixed(1)}`))
     .filter(Boolean)
     .join(' ')
-  const average = scores.reduce((a, b) => a + b, 0) / scores.length
   const short = (d: string) => parseLocalDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   return (
     <section
@@ -271,8 +225,11 @@ function ScoreTrend({ points, handicap }: { points: { date: string; score: numbe
         {points.map((p, i) => {
           const last = i === points.length - 1
           return (
+            <g key={i}>
+            {p.id === bestId && (
+              <circle cx={x(i)} cy={y(p.score)} r={(last ? 4.5 : 3.5) + 4} fill="none" stroke={GRAPHITE} strokeWidth={1.2} opacity={0.9} style={{ ['--i' as string]: i }} />
+            )}
             <circle
-              key={i}
               cx={x(i)}
               cy={y(p.score)}
               r={last ? 4.5 : 3.5}
@@ -281,8 +238,9 @@ function ScoreTrend({ points, handicap }: { points: { date: string; score: numbe
               strokeWidth={1.5}
               style={{ ['--i' as string]: i }}
             >
-              <title>{`${short(p.date)} · ${p.score}`}</title>
+              <title>{`${short(p.date)} · ${p.score}${p.id === bestId ? ' · your best' : ''}`}</title>
             </circle>
+            </g>
           )
         })}
         <text x={L} y={H - 6} fontSize={11} fill="#8A8B7E">

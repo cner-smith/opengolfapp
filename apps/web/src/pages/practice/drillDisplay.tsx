@@ -134,3 +134,12 @@ export function ModeBar({ parts }: { parts: { type: BlockType; minutes: number }
     </div>
   )
 }
+
+/** The serif '▸' on a row that opens in place; it turns down while open (index.css .open-mark). */
+export function OpenMark({ open }: { open: boolean }) {
+  return (
+    <span aria-hidden className="open-mark font-serif text-caddie-ink-dim" data-open={open}>
+      ▸
+    </span>
+  )
+}

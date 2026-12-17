@@ -3,6 +3,7 @@ import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
+  Easing,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -14,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { MIN_SAMPLES_FOR_STATS as MIN_SHOTS, tourMakePercent, type Club } from '@oga/core'
+import { useCountUp } from '../../hooks/useCountUp'
 import { useUnits } from '../../hooks/useUnits'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface, Rocker } from '../paper/Paper'
@@ -229,7 +231,7 @@ export function LiveRoundDock(p: LiveRoundDockProps) {
           </>
         }
       >
-        <KeyText size={11}>{p.overlayMode === 'tee' ? 'Aim width' : 'Aim circle'}</KeyText>
+        <KeyText size={11} fit>{p.overlayMode === 'tee' ? 'Aim width' : 'Aim circle'}</KeyText>
         <Text allowFontScaling={false} style={[TYPE.serif, { fontSize: 26, lineHeight: 30, color: P.ink }]}>
           {rulerValues[Math.round(p.rulerPos)]}
           <Text style={[TYPE.body, { fontSize: 12 }]}> {p.overlayMode === 'tee' ? 'yd' : 'ft'}</Text>
@@ -324,7 +326,7 @@ export function LiveRoundDock(p: LiveRoundDockProps) {
           paddingBottom: 7 + insets.bottom,
         }}
       >
-        {voice && <CoachTarget id="live.voice">{voice}</CoachTarget>}
+        {voice}
         {p.editStepper ?? (
           <CoachTarget
             id={putting ? 'live.row.putt' : p.roundState === 'SET_AIM' ? 'live.row.aim' : 'live.row.place'}
@@ -427,15 +429,27 @@ function voiceLine(p: LiveRoundDockProps): ReactNode {
 // "Shot 1 went 164 yd." after a Mark (#1087): it takes the place of the
 // generic guidance until the next Mark. The OB question and hints outrank it.
 function hitLine(p: LiveRoundDockProps): ReactNode {
-  return p.lastHit ? <HitLine {...p.lastHit} /> : null
+  return p.lastHit ? <HitLine key={p.lastHit.shot} {...p.lastHit} /> : null
 }
 
+// LIV-07: the line fades in with each Mark (keyed by shot) and the yardage
+// counts up from 0 over 420 ms; the keys under it are live from the first
+// frame. Reduce motion: it is simply there, number and all.
 function HitLine({ shot, yards }: { shot: number; yards: number }) {
   const { toDisplay } = useUnits()
+  const reduce = useReducedMotion()
+  const counted = useCountUp(yards, { duration: 420 })
+  const shown = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (!reduce) shown.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) })
+  }, [reduce, shown])
+  const fade = useAnimatedStyle(() => ({ opacity: shown.value }))
   return (
-    <Voice>
-      Shot {shot} went <Em>{toDisplay(Math.round(yards))}</Em>.
-    </Voice>
+    <Animated.View style={fade}>
+      <Voice>
+        Shot {shot} went <Em>{toDisplay(Math.round(counted))}</Em>.
+      </Voice>
+    </Animated.View>
   )
 }
 

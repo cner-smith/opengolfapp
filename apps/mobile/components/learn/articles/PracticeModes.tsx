@@ -20,7 +20,6 @@ export function PracticeModesArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Improving your game · Practice modes"
         title="Block, random, and pressure."
       />
 

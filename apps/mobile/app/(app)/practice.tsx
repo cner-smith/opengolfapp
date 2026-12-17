@@ -1,45 +1,42 @@
-import { useEffect, useMemo, useState } from 'react'
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
+import Svg, { Path } from 'react-native-svg'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native'
-import { Link } from 'expo-router'
+import { Link, useFocusEffect } from 'expo-router'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import {
+  barScale,
+  focusAreaSG,
   generateMaySendToAi,
   isAiWrittenPlan,
   homeSummary,
   insightUnderFinding,
   normalizeCategoryProse,
   parseLocalDate,
+  planWaitLines,
   shouldPromptPlanRefresh,
   todayLocalDate,
+  weekProgress,
 } from '@oga/core'
-import type { BlockType, StoredBlock, StoredFocusArea, StoredSession } from '@oga/core'
+import type { StoredFocusArea, StoredSession } from '@oga/core'
 import { AppBar } from '../../components/ui/AppBar'
+import { haptic } from '../../lib/haptics'
+import { useOnChange } from '../../hooks/useOnChange'
 import { Entrance } from '../../components/ui/Entrance'
 import { PressableTouch } from '../../components/ui/PressableTouch'
-import {
-  BLOCK_TYPE_LABEL,
-  CATEGORY_LABEL,
-  FACILITY_LABEL,
-  MODE_COLOR,
-  renderInstructions,
-} from '../../components/practice/drillDisplay'
+import { CATEGORY_LABEL } from '../../components/practice/drillDisplay'
+import { DrawnCheck, SessionBlock } from '../../components/practice/SessionBlock'
+import { SGBar } from '../../components/home/SGBreakdown'
+import { WeekBar } from '../../components/practice/WeekBar'
+import { OpenMark, Reveal } from '../../components/practice/OpenMark'
 import { getRecentRounds } from '@oga/supabase'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
-import { haptic } from '../../lib/haptics'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
-import { PaperTile, SectionHead } from '../../components/paper/Section'
+import { SectionHead } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
-import { usePracticePlan, type DrillCard as DrillRow } from '../../hooks/usePracticePlan'
+import { usePracticePlan } from '../../hooks/usePracticePlan'
 
 const INK = P.ink
 const INK_DIM = P.inkDim
@@ -75,11 +72,12 @@ function formatDate(value: string | null): string {
   return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-// Home's finding over the same window (the 20 most recent whole rounds), so
-// the plan opens on the leak it was built for; null with no counted category.
-function useFinding(): string | null {
+// Home's strokes-gained summary over the same window (the 20 most recent whole
+// rounds), so the plan opens on the leak it was built for and its focus areas
+// show the same numbers; null until it loads.
+function useSummary(): ReturnType<typeof homeSummary> | null {
   const { user } = useAuth()
-  const [text, setText] = useState<string | null>(null)
+  const [summary, setSummary] = useState<ReturnType<typeof homeSummary> | null>(null)
   useEffect(() => {
     if (!user) return
     let active = true
@@ -90,17 +88,18 @@ function useFinding(): string | null {
         console.warn('[practice/getRecentRounds]', error.message)
         return
       }
-      setText(homeSummary(data ?? []).finding)
+      setSummary(homeSummary(data ?? []))
     })
     return () => {
       active = false
     }
   }, [user])
-  return text
+  return summary
 }
 
 export default function Practice() {
-  const finding = useFinding()
+  const summary = useSummary()
+  const finding = summary?.finding ?? null
   const {
     plan,
     drillsById,
@@ -132,6 +131,21 @@ export default function Practice() {
   }, [loadDrills, drillIds])
 
   const completed = new Set(plan?.completed_drill_ids ?? [])
+  const week = weekProgress(sessions, completed)
+
+  // Ticking the week's last drill brings the note for next week into view.
+  const reduce = useReducedMotion()
+  const scroll = useRef<ScrollView>(null)
+  const noteY = useRef(0)
+  // A plan that loads finished stays put: only a tick here moves the page.
+  const ticked = useRef(false)
+  const onToggle = (blockId: string) => {
+    ticked.current = true
+    toggleCompletion(blockId)
+  }
+  useOnChange(week.weekDone, (done) => {
+    if (done && ticked.current) scroll.current?.scrollTo({ y: Math.max(0, noteY.current - 120), animated: !reduce })
+  })
 
   // No-regenerate-within-window: only offer Generate once the plan's date passed,
   // or (#1056) right after the 2nd/3rd round when the plan hasn't seen them.
@@ -147,6 +161,7 @@ export default function Practice() {
       ? 'Generate this week’s plan'
       : null
   const mayUseAi = generateMaySendToAi(roundsWithSG)
+  const waitLines = planWaitLines(roundsWithSG, summary?.areas ?? [])
   // The 2nd/3rd-round update is always built without AI.
   const aiAtGenerate = !!generateLabel && !promptRefresh && mayUseAi
   const sub = !plan
@@ -186,22 +201,26 @@ export default function Practice() {
           </Link>
         }
       />
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 48 }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: 18, paddingBottom: 48 }}>
         {loading ? (
           <View style={{ paddingTop: 48, alignItems: 'center' }}>
             <ActivityIndicator color={ACCENT} />
           </View>
         ) : !plan ? (
-          <NoPlan finding={finding} generating={generating} error={error} onGenerate={generate} aiDisclosure={mayUseAi} />
+          <NoPlan finding={finding} generating={generating} waitLines={waitLines} error={error} onGenerate={generate} aiDisclosure={mayUseAi} />
         ) : (
           <>
             <Entrance index={0}>
             <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 13, marginBottom: 8 }}>{sub}</Text>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: INK, fontSize: 22, lineHeight: 28, marginBottom: 18 }]}>
-              {finding ?? plan.ai_insight ?? 'Your practice plan'}
-            </Text>
+            {generating ? (
+              <PlanWait lines={waitLines} />
+            ) : (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: INK, fontSize: 22, lineHeight: 28, marginBottom: 18 }]}>
+                {finding ?? plan.ai_insight ?? 'Your practice plan'}
+              </Text>
+            )}
 
-            <WeekBar sessions={sessions} completed={completed} />
+            <WeekBar week={week} past={isExpired} />
 
             {/* Regenerate affordance: once the plan has expired, or the
                 post-round "update your plan" prompt. */}
@@ -230,16 +249,25 @@ export default function Practice() {
             ) : null}
             </Entrance>
 
-            <Entrance index={1}>
-            {sessions.map((session, i) => (
-              <SessionBlock
-                key={`session-${i}`}
-                session={session}
-                drillsById={drillsById}
-                completed={completed}
-                onToggle={toggleCompletion}
-              />
-            ))}
+            {/* Keyed by plan: a plan that just arrived rises in again. */}
+            <Entrance key={plan.id} index={1}>
+            {isExpired ? (
+              <PastSessions count={sessions.reduce((n, s) => n + (s.blocks?.length ?? 0), 0)}>
+                {sessions.map((session, i) => (
+                  <SessionBlock key={`session-${i}`} session={session} drillsById={drillsById} completed={completed} locked />
+                ))}
+              </PastSessions>
+            ) : (
+              sessions.map((session, i) => (
+                <SessionBlock
+                  key={`session-${i}`}
+                  session={session}
+                  drillsById={drillsById}
+                  completed={completed}
+                  onToggle={onToggle}
+                />
+              ))
+            )}
             </Entrance>
 
             <Entrance index={2}>
@@ -253,9 +281,10 @@ export default function Practice() {
                 }
                 aiWritten={isAiWrittenPlan(plan.raw_model_output)}
               />
-              {focusAreas.length > 0 ? <FocusAreas areas={focusAreas} /> : null}
+              {focusAreas.length > 0 ? <FocusAreas areas={focusAreas} summary={summary} /> : null}
             </Entrance>
 
+            <View onLayout={(e) => (noteY.current = e.nativeEvent.layout.y)}>
             <Entrance index={3}>
             {plan.id ? (
               <FeedbackSection key={plan.id} initial={plan.feedback ?? ''} onSave={submitFeedback} aiReadsNote={mayUseAi} />
@@ -267,6 +296,7 @@ export default function Practice() {
               </PressableTouch>
             </Link>
             </Entrance>
+            </View>
           </>
         )}
       </ScrollView>
@@ -277,19 +307,23 @@ export default function Practice() {
 function NoPlan({
   finding,
   generating,
+  waitLines,
   error,
   onGenerate,
   aiDisclosure,
 }: {
   finding: string | null
   generating: boolean
+  waitLines: string[]
   error: string | null
   onGenerate: () => void
   aiDisclosure: boolean
 }) {
   return (
     <View>
-      {finding ? (
+      {generating ? (
+        <PlanWait lines={waitLines} />
+      ) : finding ? (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: INK, fontSize: 22, lineHeight: 28, marginBottom: 18 }]}>
           {finding}
         </Text>
@@ -325,11 +359,6 @@ function NoPlan({
         )}
       </Key>
       {aiDisclosure ? <AiDisclosure style={{ marginTop: 10 }} /> : null}
-      {generating ? (
-        <Text style={[TYPE.body, { color: INK_MUTE, fontSize: 12, textAlign: 'center', marginTop: 10 }]}>
-          Reading your rounds and writing the plan… this takes a few seconds.
-        </Text>
-      ) : null}
       {error ? (
         <Text style={[TYPE.body, { color: NEG, fontSize: 13, marginTop: 12 }]}>{error}</Text>
       ) : null}
@@ -354,12 +383,48 @@ function NoPlan({
   )
 }
 
+const SCRAWL =
+  'M2 13 C 18 4, 30 19, 46 11 S 74 5, 90 12 S 118 18, 134 10 S 160 4, 178 12 S 206 18, 222 9 S 252 5, 268 12 S 288 15, 298 10'
+
+// While the plan is written (10–16 s): the finding is a pencil scrawl, and the
+// generator's real steps fade in under it one at a time, 1.2 s apart. No
+// progress numbers: there are none to give. Reduce Motion: the steps appear
+// at the same times without fading.
+function PlanWait({ lines }: { lines: string[] }) {
+  return (
+    <View accessible accessibilityLabel="Writing your plan" accessibilityLiveRegion="polite" style={{ marginBottom: 18 }}>
+      <Svg width="62%" height={22} viewBox="0 0 300 22" preserveAspectRatio="none">
+        <Path d={SCRAWL} fill="none" stroke={P.graphite} strokeWidth={1.6} strokeLinecap="round" opacity={0.55} />
+      </Svg>
+      <View style={{ marginTop: 12, gap: 6 }}>
+        {lines.map((line, i) => (
+          <WaitLine key={line} text={`${line}…`} delay={i * 1200} />
+        ))}
+      </View>
+    </View>
+  )
+}
+
+function WaitLine({ text, delay }: { text: string; delay: number }) {
+  const reduce = useReducedMotion()
+  const shown = useSharedValue(0)
+  useEffect(() => {
+    shown.value = withDelay(delay, withTiming(1, { duration: reduce ? 0 : 400 }))
+  }, [delay, reduce, shown])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Animated.Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 14, lineHeight: 20 }, style]}>
+      {text}
+    </Animated.Text>
+  )
+}
+
 // Apple 5.1.2(i): say who gets the data before the press that sends it.
 function AiDisclosure({ style }: { style?: TextStyle }) {
   return (
-    <Text testID="practice-ai-disclosure" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19 }, style]}>
-      Claude, Anthropic’s AI, writes your plan. Generating sends it your handicap, skill level, goal, how often you
-      play, where you practice, your strokes-gained numbers and your plan note. Never your name or email.
+    <Text testID="practice-ai-disclosure" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 12, lineHeight: 17 }, style]}>
+      Claude, Anthropic’s AI, writes your plan. Generating sends it your handicap, skill, goal, how often you play,
+      where you practice, strokes gained and plan note. Never your name or email.
     </Text>
   )
 }
@@ -400,270 +465,77 @@ function WhyThisPlan({
   )
 }
 
-// Sessions done of planned and minutes done of planned: one segment per session,
-// sized by its minutes and filled by the minutes ticked off.
-function WeekBar({ sessions, completed }: { sessions: StoredSession[]; completed: Set<string> }) {
-  const rows = sessions.map((s) => {
-    const blocks = s.blocks ?? []
-    return {
-      title: s.title,
-      total: blocks.reduce((m, b) => m + b.minutes, 0),
-      done: blocks.filter((b) => completed.has(b.id)).reduce((m, b) => m + b.minutes, 0),
-      complete: blocks.length > 0 && blocks.every((b) => completed.has(b.id)),
-    }
-  })
-  if (rows.length === 0) return null
-  const totalMin = rows.reduce((m, r) => m + r.total, 0)
-  const doneMin = rows.reduce((m, r) => m + r.done, 0)
-  const doneSessions = rows.filter((r) => r.complete).length
-  return (
-    <View style={{ marginBottom: 24 }} accessible accessibilityLabel={`${doneSessions} of ${rows.length} sessions done, ${doneMin} of ${totalMin} minutes`}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK, fontSize: 14 }]}>
-          <Text style={[TYPE.serifUpright, { fontSize: 20 }]}>{doneSessions}</Text> of {rows.length} session{rows.length === 1 ? '' : 's'} done this week
-        </Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>
-          <Text style={[TYPE.serifUpright, { color: INK, fontSize: 16 }]}>{doneMin}</Text> of {totalMin} min
-        </Text>
-      </View>
-      <View style={{ flexDirection: 'row', gap: 3, height: 12 }}>
-        {rows.map((r, i) => (
-          <View key={i} style={{ flex: r.total || 1, backgroundColor: P.well, borderRadius: 1, overflow: 'hidden' }}>
-            <FillBar pct={r.total ? r.done / r.total : 0} />
-          </View>
-        ))}
-      </View>
-    </View>
-  )
-}
-
-function FillBar({ pct }: { pct: number }) {
-  const reduce = useReducedMotion()
-  const w = useSharedValue(pct)
-  useEffect(() => {
-    w.value = reduce ? pct : withTiming(pct, { duration: 420 })
-  }, [pct, w, reduce])
-  const style = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }))
-  return <Animated.View style={[{ height: '100%', backgroundColor: ACCENT }, style]} />
-}
-
-const MODE_ORDER: BlockType[] = ['warmup', 'blocked', 'random', 'skill_game', 'pressure_game', 'on_course']
-
-// A session's minutes by practice mode as one stacked bar, the modes named under it.
-function ModeBar({ parts }: { parts: { type: BlockType; minutes: number }[] }) {
-  const byMode = new Map<BlockType, number>()
-  for (const p of parts) byMode.set(p.type, (byMode.get(p.type) ?? 0) + p.minutes)
-  const modes = MODE_ORDER.filter((m) => (byMode.get(m) ?? 0) > 0)
-  if (modes.length === 0) return null
-  return (
-    <View accessible accessibilityLabel={modes.map((m) => `${BLOCK_TYPE_LABEL[m]} ${byMode.get(m)} minutes`).join(', ')}>
-      <View style={{ flexDirection: 'row', height: 10, gap: 2 }}>
-        {modes.map((m) => (
-          <View key={m} style={{ flex: byMode.get(m)!, backgroundColor: MODE_COLOR[m], borderRadius: 1 }} />
-        ))}
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, marginTop: 8 }}>
-        {modes.map((m) => (
-          <View key={m} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <View style={{ width: 8, height: 8, backgroundColor: MODE_COLOR[m], borderRadius: 1 }} />
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 12 }]}>
-              {BLOCK_TYPE_LABEL[m]} <Text style={[TYPE.serifUpright, { color: INK }]}>{byMode.get(m)}</Text>
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  )
-}
-
-function SessionBlock({
-  session,
-  drillsById,
-  completed,
-  onToggle,
-}: {
-  session: StoredSession
-  drillsById: Record<string, DrillRow>
-  completed: Set<string>
-  onToggle: (blockId: string) => void
-}) {
-  const blocks = [...(session.blocks ?? [])].sort((a, b) => a.order - b.order)
-  const doneCount = blocks.filter((b) => completed.has(b.id)).length
-  const allDone = blocks.length > 0 && doneCount === blocks.length
-  return (
-    <PaperTile style={{ marginBottom: 22 }} innerStyle={{ paddingHorizontal: 14, paddingTop: 16, paddingBottom: 4, borderColor: allDone ? ACCENT : P.ink }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: INK, fontSize: 20, lineHeight: 25, flex: 1 }]}>
-          {session.title}
-        </Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[allDone ? TYPE.bodyBold : TYPE.body, { color: allDone ? ACCENT : INK_DIM, fontSize: 13 }]}>
-          {allDone ? 'Done' : doneCount > 0 ? `${doneCount} of ${blocks.length} done` : `${session.total_minutes} min`}
-        </Text>
-      </View>
-      <View style={{ marginBottom: 12 }}>
-        <ModeBar parts={blocks} />
-      </View>
-      {blocks.map((block, i) => (
-        <DrillRowItem
-          key={block.id ?? `${block.drill_id}-${i}`}
-          block={block}
-          drill={block.drill_id ? drillsById[block.drill_id] : undefined}
-          completed={completed.has(block.id)}
-          onToggle={() => onToggle(block.id)}
-        />
-      ))}
-    </PaperTile>
-  )
-}
-
-// The tick: the box pops past full size and settles, with a light haptic.
-function TickBox({ checked, label, onPress }: { checked: boolean; label: string; onPress: () => void }) {
-  const reduce = useReducedMotion()
-  const scale = useSharedValue(1)
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
-  return (
-    <PressableTouch
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-      accessibilityLabel={label}
-      hitSlop={10}
-      onPress={() => {
-        if (!checked) {
-          if (!reduce) scale.value = withSequence(withTiming(0.75, { duration: 70 }), withSpring(1, { damping: 7, stiffness: 320 }))
-          haptic('toggleOn')
-        } else {
-          haptic('toggleOff')
-        }
-        onPress()
-      }}
-    >
-      <Animated.View
-        style={[
-          {
-            width: 24,
-            height: 24,
-            borderRadius: 2,
-            marginTop: 1,
-            borderWidth: 1,
-            borderColor: checked ? ACCENT : P.lineStrong,
-            backgroundColor: checked ? ACCENT : P.raised,
-            alignItems: 'center',
-            justifyContent: 'center',
-          },
-          style,
-        ]}
-      >
-        {checked ? <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: CREAM, fontSize: 14, lineHeight: 16 }]}>✓</Text> : null}
-      </Animated.View>
-    </PressableTouch>
-  )
-}
-
-function DrillRowItem({
-  block,
-  drill,
-  completed,
-  onToggle,
-}: {
-  block: StoredBlock
-  drill: DrillRow | undefined
-  completed: boolean
-  onToggle: () => void
-}) {
+// Last week's sessions under one hairline row, closed: ticking an old plan's
+// drills does nothing useful, so they are there to read, not to tick.
+function PastSessions({ count, children }: { count: number; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
-  const name = drill?.name ?? 'Drill'
-  const facilities = drill?.facility ?? []
-  const instructions = drill?.instructions?.trim() || drill?.description?.trim() || ''
-  const canExpand = instructions.length > 0
-  const meta = [BLOCK_TYPE_LABEL[block.type] ?? block.type, ...facilities.map((f) => FACILITY_LABEL[f] ?? f)].join(' · ')
   return (
-    <View style={{ borderTopWidth: 1, borderColor: LINE, paddingVertical: 14 }}>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <TickBox checked={completed} label={`Mark ${name} done`} onPress={onToggle} />
-        {/* Everything but the box opens the how-to. */}
-        <PressableTouch
-          onPress={() => canExpand && setOpen((o) => !o)}
-          disabled={!canExpand}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
-          accessibilityLabel={`${name}${canExpand ? `, tap to ${open ? 'close' : 'read how'}` : ''}`}
-          style={{ flex: 1 }}
-        >
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              style={[TYPE.serif, {
-                color: completed ? INK_MUTE : INK,
-                fontSize: 18,
-                lineHeight: 23,
-                flex: 1,
-                textDecorationLine: completed ? 'line-through' : 'none',
-              }]}
-            >
-              {name}
-            </Text>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: INK, fontSize: 19, lineHeight: 23 }]}>
-              {block.minutes}
-              <Text style={[TYPE.body, { color: INK_DIM, fontSize: 12 }]}> min</Text>
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-            <View style={{ width: 8, height: 8, backgroundColor: MODE_COLOR[block.type], borderRadius: 1 }} />
-            <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, flex: 1 }}>
-              {meta}
-              {block.target != null ? ` · target ${block.target}` : ''}
-            </Text>
-          </View>
-          {block.rationale && !completed ? (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19, marginTop: 6 }]}>
-              {block.rationale}
-            </Text>
-          ) : null}
-          {canExpand ? (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, marginTop: 6, textDecorationLine: 'underline' }]}>
-              {open ? 'Hide how to run it' : 'How to run it'}
-            </Text>
-          ) : null}
-        </PressableTouch>
-      </View>
-
-      {open && canExpand ? (
-        <View style={{ marginTop: 12, marginLeft: 36, paddingLeft: 12, borderLeftWidth: 2, borderColor: LINE }}>
-          {renderInstructions(instructions)}
-          {drill?.source ? (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11, marginTop: 12 }}>
-              From {drill.source}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
+    <View style={{ marginBottom: 22 }}>
+      <PressableTouch
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          if (!open) haptic('tick')
+          setOpen((o) => !o)
+        }}
+        style={{
+          minHeight: 48,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          borderTopWidth: 1,
+          borderBottomWidth: open ? 0 : 1,
+          borderColor: LINE,
+        }}
+      >
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK, fontSize: 15, flex: 1 }]}>
+          Last week’s drills ({count})
+        </Text>
+        <OpenMark open={open} />
+      </PressableTouch>
+      {open ? <Reveal style={{ paddingTop: 14 }}>{children}</Reveal> : null}
     </View>
   )
 }
 
-function FocusAreas({ areas }: { areas: StoredFocusArea[] }) {
+// Each focus area as a diverging strokes-gained bar over the finding's window
+// (DESIGN.md: hairline track, centre tick, brick left, the value in Fraunces
+// italic at the end), growing from the tick 60 ms apart. With no number for
+// the area yet (a starter plan), the plan's reason says why instead.
+function FocusAreas({ areas, summary }: { areas: StoredFocusArea[]; summary: ReturnType<typeof homeSummary> | null }) {
+  const max = barScale(summary?.maxAbs ?? 0)
   return (
     <View style={{ marginBottom: 24 }}>
       <SectionHead title="What to work on" />
-      {areas.map((a, i) => (
-        <View key={`focus-${i}`} style={{ borderTopWidth: i === 0 ? 0 : 1, borderColor: LINE, paddingVertical: 10 }}>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: INK, fontSize: 15 }]}>
-            {CATEGORY_LABEL[a.category] ?? a.category}
-          </Text>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19, marginTop: 2 }]}>
-            {normalizeCategoryProse(a.reason)}
-          </Text>
-          {a.article ? (
-            <Link href={{ pathname: '/(app)/learn/[article]', params: { article: a.article.slug } }} asChild>
-              <PressableTouch accessibilityRole="link" hitSlop={6} style={{ marginTop: 6 }}>
-                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: ACCENT, fontSize: 13 }]}>
-                  Read: {a.article.title}
+      {areas.map((a, i) => {
+        const sg = summary ? focusAreaSG(summary.areas, a.category) : null
+        const label = CATEGORY_LABEL[a.category] ?? a.category
+        return (
+          <View key={`focus-${i}`} style={{ borderTopWidth: i === 0 ? 0 : 1, borderColor: LINE, paddingVertical: 10 }}>
+            {sg != null ? (
+              <SGBar label={label} value={sg} max={max} growDelay={120 + i * 60} />
+            ) : (
+              <>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: INK, fontSize: 15 }]}>
+                  {label}
                 </Text>
-              </PressableTouch>
-            </Link>
-          ) : null}
-        </View>
-      ))}
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13, lineHeight: 19, marginTop: 2 }]}>
+                  {normalizeCategoryProse(a.reason)}
+                </Text>
+              </>
+            )}
+            {a.article ? (
+              <Link href={{ pathname: '/(app)/learn/[article]', params: { article: a.article.slug, from: 'practice' } }} asChild>
+                <PressableTouch accessibilityRole="link" hitSlop={6} style={{ marginTop: 6 }}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.bodyBold, { color: ACCENT, fontSize: 13 }]}>
+                    Read: {a.article.title}
+                  </Text>
+                </PressableTouch>
+              </Link>
+            ) : null}
+          </View>
+        )
+      })}
     </View>
   )
 }
@@ -674,26 +546,50 @@ function FeedbackSection({
   aiReadsNote,
 }: {
   initial: string
-  onSave: (feedback: string) => Promise<void> | void
+  /** Resolves true once saved; false (or a throw) leaves the note unsaved. */
+  onSave: (feedback: string) => Promise<boolean>
   aiReadsNote: boolean
 }) {
   const [value, setValue] = useState(initial)
-  // Track the last persisted value so blur only saves real edits and the
-  // "Saved" indicator clears the moment the user edits again.
-  const [savedValue, setSavedValue] = useState(initial)
   const [saving, setSaving] = useState(false)
+  // Refs, so the save on leaving the screen reads the latest text and handler.
+  const latest = useRef({ value, onSave })
+  latest.current = { value, onSave }
+  // What is saved, or being saved: set before the await so the timer, blur
+  // and focus loss don't save the same text twice.
+  const claimed = useRef(initial)
+  const [savedAt, setSavedAt] = useState(0)
 
-  const handleBlur = async () => {
-    const next = value.trim()
-    if (next === savedValue.trim()) return
-    if (next.length === 0 && savedValue.trim().length === 0) return
+  const persist = useCallback(async () => {
+    const { value: v, onSave: save } = latest.current
+    const next = v.trim()
+    const saved = claimed.current
+    if (next === saved.trim()) return
+    // Handed back on a failure, so the next of them tries again.
+    claimed.current = next
     setSaving(true)
-    await onSave(next)
-    setSavedValue(next)
-    setSaving(false)
-  }
+    let ok = false
+    try {
+      ok = await save(next)
+    } catch {
+      ok = false
+    } finally {
+      setSaving(false)
+    }
+    if (!ok) {
+      if (claimed.current === next) claimed.current = saved
+      return
+    }
+    setSavedAt(Date.now())
+  }, [])
 
-  const showSaved = !saving && value.trim() === savedValue.trim() && savedValue.trim().length > 0
+  // Saves 900 ms after typing stops, on blur, and when the screen loses focus:
+  // a tab switch with the keyboard up doesn't always blur the box.
+  useEffect(() => {
+    const t = setTimeout(() => void persist(), 900)
+    return () => clearTimeout(t)
+  }, [value, persist])
+  useFocusEffect(useCallback(() => () => void persist(), [persist]))
 
   return (
     <View style={{ marginBottom: 28 }}>
@@ -702,10 +598,24 @@ function FeedbackSection({
         One note on how the week went: what worked, what felt off. Next week’s plan reads it.
         {aiReadsNote ? ' Claude reads this note too.' : ''}
       </Text>
+      {/* Above the box: the keyboard pans the screen only as far as the box,
+          so a line under it sat behind the keyboard while typing (#1698). */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, minHeight: 20 }}>
+        {saving ? (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>Saving…</Text>
+        ) : savedAt ? (
+          <SavedNote key={savedAt} />
+        ) : (
+          <View />
+        )}
+        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>
+          {value.length} / {FEEDBACK_MAX}
+        </Text>
+      </View>
       <TextInput
         value={value}
         onChangeText={setValue}
-        onBlur={handleBlur}
+        onBlur={() => void persist()}
         maxLength={FEEDBACK_MAX}
         multiline
         textAlignVertical="top"
@@ -723,12 +633,26 @@ function FeedbackSection({
           lineHeight: 21,
         }]}
       />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>{saving ? 'Saving…' : showSaved ? 'Saved' : ''}</Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={{ ...META, fontSize: 11 }}>
-          {value.length} / {FEEDBACK_MAX}
-        </Text>
-      </View>
     </View>
+  )
+}
+
+// 'Saved' with a drawn check: fades in (150 ms) and out again after 1.8 s.
+// Reduce Motion: it shows and hides without fading.
+function SavedNote() {
+  const reduce = useReducedMotion()
+  const shown = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    const fade = (to: number) => (reduce ? to : withTiming(to, { duration: 150 }))
+    shown.value = fade(1)
+    const t = setTimeout(() => (shown.value = fade(0)), 1800)
+    return () => clearTimeout(t)
+  }, [reduce, shown])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Animated.View accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'center', gap: 5 }, style]}>
+      <DrawnCheck color={INK_DIM} />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: INK_DIM, fontSize: 13 }]}>Saved</Text>
+    </Animated.View>
   )
 }

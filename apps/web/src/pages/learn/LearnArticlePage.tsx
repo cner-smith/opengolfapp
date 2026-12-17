@@ -1,16 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
-import {
-  READABLE_LEARN_ARTICLES,
-  findLearnArticle,
-  type LearnArticle,
-  type LearnSection,
-} from '@oga/core'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { findLearnArticle, learnNeighbours, type LearnArticle, type LearnSection } from '@oga/core'
 import { getArticleComponent } from './data/articleRegistry'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 
 export function LearnArticlePage() {
   const { slug = '' } = useParams<{ slug: string }>()
+  // A plan's Read: link says so, and the article's end offers the way back.
+  const fromPlan = useSearchParams()[0].get('from') === 'practice'
   const found = findLearnArticle(slug)
   const Component = getArticleComponent(slug)
   useDocumentTitle(found ? `${found.article.title} · OGA Learn` : 'The yardage book · OGA')
@@ -20,17 +17,58 @@ export function LearnArticlePage() {
   }
 
   const { article, section } = found
-  const { prev, next } = neighbours(article.id)
+  const { prev, next } = learnNeighbours(article.id)
   const isDraft = article.status === 'draft'
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
+      <ReadingBar key={article.id} />
       <Breadcrumb section={section} />
       {isDraft && <DraftBanner slug={article.id} />}
       <Component />
+      {fromPlan ? (
+        <Link
+          to="/practice"
+          className="text-caddie-ink-dim hover:text-caddie-ink"
+          style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 32, fontSize: 14 }}
+        >
+          ← Back to your plan
+        </Link>
+      ) : null}
       <NeighbourNav prev={prev} next={next} />
     </div>
   )
+}
+
+// 2 px of forest across the top of the page, growing from the left as the
+// reader scrolls the shell's <main> (learn.css .learn-reading). It follows the
+// scroll, so it stays under Reduce Motion; at the end it holds 600 ms and then
+// fades to the line colour, a fade Reduce Motion skips.
+function ReadingBar() {
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = bar.current
+    const scroller = el?.closest('main')
+    if (!el || !scroller) return
+    let raf = 0
+    const update = () => {
+      raf = 0
+      const room = scroller.scrollHeight - scroller.clientHeight
+      const p = room > 0 ? Math.min(1, scroller.scrollTop / room) : 1
+      el.style.transform = `scaleX(${p})`
+      el.dataset.end = String(p >= 0.995)
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update)
+    }
+    update()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(raf)
+    }
+  }, [])
+  return <div ref={bar} aria-hidden className="learn-reading" data-end="false" />
 }
 
 // The one way back, and the article's category (no separate kicker).
@@ -98,17 +136,6 @@ function DraftBanner({ slug }: { slug: string }) {
       </button>
     </div>
   )
-}
-
-// Reading order runs through the whole book, so the last guide in a section
-// leads on to the next section instead of to nothing.
-function neighbours(currentId: string): { prev: LearnArticle | null; next: LearnArticle | null } {
-  const idx = READABLE_LEARN_ARTICLES.findIndex((a) => a.id === currentId)
-  if (idx === -1) return { prev: null, next: null }
-  return {
-    prev: READABLE_LEARN_ARTICLES[idx - 1] ?? null,
-    next: READABLE_LEARN_ARTICLES[idx + 1] ?? null,
-  }
 }
 
 function NeighbourNav({

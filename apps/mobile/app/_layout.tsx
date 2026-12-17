@@ -9,6 +9,7 @@ import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
@@ -17,6 +18,7 @@ import { useAuth } from '../hooks/useAuth'
 import { ErrorBoundary } from '../components/errors/ErrorBoundary'
 import { SlowStart } from '../components/ui/SlowStart'
 import { restoreBrightness } from '../lib/keepScreenOn'
+import { P } from '../components/paper/tokens'
 
 // Native splash stays up until our JS-side font load finishes so the brand
 // mark never renders in a fallback serif. The animated brand splash now lives
@@ -47,6 +49,7 @@ function RootLayoutContent() {
     'Epilogue-Italic': require('../assets/fonts/Epilogue-Italic.ttf'),
   })
   const { loading: authLoading } = useAuth()
+  const reduceMotion = useReducedMotion()
 
   // A shown slow-start screen lifts when its ball has finished, not before.
   const [hold, setHold] = useState(false)
@@ -89,7 +92,15 @@ function RootLayoutContent() {
           covers the screen, then auto-resolve takes over. */}
       <StatusBar style={gateMounted ? 'light' : 'auto'} animated />
       <ErrorBoundary>
-        <Stack screenOptions={{ headerShown: false }} />
+        {/* Paper under every screen: the navigator's default (#F2F2F2 grey)
+            showed between the splash and onboarding, and on sign out. */}
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: P.chrome } }}>
+          {/* The splash resets the stack to (app), and a reset plays the new
+              screen's push animation. Android's default slides the app's
+              monogram in over the splash's; a crossfade of the same mark in
+              the same place is still (ONB-11). Reduce motion: a cut. */}
+          <Stack.Screen name="(app)" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        </Stack>
       </ErrorBoundary>
       {gateMounted && (
         <Animated.View

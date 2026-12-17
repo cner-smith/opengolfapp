@@ -2,12 +2,14 @@ import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { ColourBy } from '@oga/core'
 import { COLOUR_BY, type Glyph, type Layer } from '../layers'
 import { Marker } from './chartParts'
+import { Rocker } from '../../../components/ui/Rocker'
 
 // The chart's controls. A layer shows or hides one kind of mark; a legend
 // entry shows or hides one group of shots; "Colour by" picks the groups. Each
 // toggle says what it hides to a screen reader as well as in its tooltip.
-// Off = a solid hairline and a faded icon; dashed only for "needs five shots"
-// (the app's look).
+// Two grammars (#1725): a toggle or filter is a key, pressed in while on, with
+// a faded icon while off (dashed only for "needs five shots"); a choice of
+// view (colour, which shots, which chart) is a rocker.
 
 const INK = '#1C211C'
 const FOREST = '#1F3D2C'
@@ -95,21 +97,13 @@ function Toggle({ on, onClick, hint, children, onHover, compact, disabled }: {
       onPointerLeave={onHover && ((e) => e.pointerType === 'mouse' && onHover(false))}
       onFocus={onHover && ((e) => e.currentTarget.matches(':focus-visible') && onHover(true))}
       onBlur={onHover && (() => onHover(false))}
-      className={`pat-tap ${FOCUS_RING} ${disabled ? '' : 'hover:border-caddie-line-strong'}`}
+      // A toggle is a paper key, pressed in while on (#1725), the same as the
+      // lie filters; "needs five shots" keeps its dashed rim.
+      className="key key-sm"
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
         gap: 7,
-        minHeight: compact ? 36 : 32,
-        padding: compact ? '5px 8px 5px 7px' : '5px 10px 5px 8px',
-        borderRadius: 2,
-        border: live ? '1px solid #9F9580' : disabled ? '1px dashed #D9D2BF' : '1px solid #D9D2BF',
-        background: live ? '#EBE5D6' : 'transparent',
-        color: live ? INK : '#5C6356',
-        fontSize: 13,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        whiteSpace: 'nowrap',
-        transition: 'background-color 150ms ease',
+        padding: compact ? '0 8px 0 7px' : '0 10px 0 8px',
+        ...(disabled ? { borderStyle: 'dashed' } : null),
       }}
     >
       <span style={{ display: 'inline-flex' }}>{children}</span>
@@ -146,44 +140,11 @@ export function LayerBar({ layers, available, disabled, onToggle, compact }: {
   )
 }
 
-export function ColourByControl({ value, onChange, compact }: { value: ColourBy; onChange: (v: ColourBy) => void; compact?: boolean }) {
-  const i = COLOUR_BY.findIndex((o) => o.value === value)
+export function ColourByControl({ value, onChange }: { value: ColourBy; onChange: (v: ColourBy) => void }) {
   return (
-    <div className="flex items-center flex-wrap" style={{ gap: compact ? 8 : 10 }}>
+    <div className="flex items-center flex-wrap" style={{ gap: 8 }}>
       <span className="text-caddie-ink-dim" style={{ fontSize: 13 }} aria-hidden>Colour</span>
-      <div role="radiogroup" aria-label="Colour the shots by" className="flex" style={{ gap: compact ? 12 : 14 }}>
-        {COLOUR_BY.map((o, j) => {
-          const on = j === i
-          return (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              tabIndex={on ? 0 : -1}
-              onClick={() => onChange(o.value)}
-              onKeyDown={(e) => {
-                const k = rovingKey(e, j, COLOUR_BY.length)
-                if (k != null) onChange(COLOUR_BY[k]!.value)
-              }}
-              className={`pat-tap ${FOCUS_RING}`}
-              style={{
-                background: 'none',
-                border: 'none',
-                borderBottom: on ? `2px solid ${INK}` : '2px solid transparent',
-                minHeight: 32,
-                padding: '4px 0 3px',
-                fontSize: 13,
-                fontWeight: on ? 600 : 400,
-                color: on ? INK : '#5C6356',
-                cursor: 'pointer',
-              }}
-            >
-              {o.label}
-            </button>
-          )
-        })}
-      </div>
+      <Rocker label="Colour the shots by" options={COLOUR_BY} value={value} onChange={onChange} className="rocker-tight pat-rocker" />
     </div>
   )
 }

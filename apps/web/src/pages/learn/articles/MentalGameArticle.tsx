@@ -1,5 +1,11 @@
-import { ArticleTitle, SrcBody, SrcLabel, Subhead } from '../components/ArticlePrimitives'
+import { ArticleTitle, NoteMark, SourceNotes, SrcBody, SrcLabel, Subhead } from '../components/ArticlePrimitives'
 const DEV = import.meta.env.DEV
+
+// Footnotes for the NoteMarks in the text, in reading order.
+const NOTES = [
+  'Mental imagery and motor performance: see Guillot & Collet (2008) on mental simulation of motor actions.',
+  'Manu, The Upbeat Golfer (YouTube): target commitment and pre-shot routine for process-driven play.',
+]
 
 export function MentalGameArticle() {
   return (
@@ -192,12 +198,8 @@ export function MentalGameArticle() {
         see exactly what you want the ball to do. Then step into the
         shot with that image in your mind — not with swing thoughts,
         not with mechanical checkpoints. The image.
+        <NoteMark n={1} />
       </P>
-      <EditorialNote variant="research">
-        Research basis: mental imagery and motor performance. See
-        Guillot &amp; Collet (2008) on mental simulation of motor
-        actions.
-      </EditorialNote>
       <EditorialNote variant="todo">
         TODO: Add more specific research citations
       </EditorialNote>
@@ -241,11 +243,8 @@ export function MentalGameArticle() {
         practice swing, the same target look — every time, regardless
         of the situation. The bigger the moment, the more important
         it is that the routine does not change.
+        <NoteMark n={2} />
       </P>
-      <EditorialNote variant="research">
-        Manu, The Upbeat Golfer — YouTube. Target commitment and
-        pre-shot routine for process-driven play.
-      </EditorialNote>
 
       <Hr />
 
@@ -453,6 +452,7 @@ export function MentalGameArticle() {
       <Hr />
 
       <Sources />
+      <SourceNotes notes={NOTES} />
 
       <Footer />
     </article>

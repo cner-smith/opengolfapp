@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   LEARN_SECTIONS,
@@ -8,21 +8,12 @@ import {
   type LearnSection,
 } from '@oga/core'
 import { AppBar } from '../../../components/ui/AppBar'
-import { KICKER } from '../../../components/learn/primitives'
+import { KICKER, NudgeArrow, usePressNudge } from '../../../components/learn/primitives'
+import { PressableTouch } from '../../../components/ui/PressableTouch'
 import { PaperSurface } from '../../../components/paper/Paper'
 import { SectionHead } from '../../../components/paper/Section'
-import { FONT, TYPE } from '../../../lib/typography'
+import { TYPE } from '../../../lib/typography'
 import { FONT_CAP, P } from '../../../components/paper/tokens'
-
-// The dark AppBar keeps its mono-caps back link.
-const BACK: import('react-native').TextStyle = {
-  fontFamily: FONT.mono,
-  color: 'rgba(242,238,229,0.6)',
-  fontSize: 10,
-  letterSpacing: 1.4,
-  textTransform: 'uppercase',
-  padding: 4,
-}
 
 // Library-signal counts — static (derived from the @oga/core catalog), so
 // they live at module scope rather than re-deriving each render.
@@ -39,14 +30,11 @@ export default function LearnScreen() {
   return (
     <PaperSurface style={{ flex: 1 }}>
       <AppBar
-        eyebrow="Yardage book"
         title="Learn"
-        right={
-          <Pressable onPress={() => router.navigate(from === 'home' ? '/(app)' : '/(app)/practice')}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={BACK}>
-              ← Back
-            </Text>
-          </Pressable>
+        back={
+          from === 'home'
+            ? { label: 'Home', onPress: () => router.navigate('/(app)') }
+            : { label: 'Practice', onPress: () => router.navigate('/(app)/practice') }
         }
       />
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 64 }}>
@@ -95,10 +83,14 @@ function ArticleRow({
   const isDraft = article.status === 'draft'
   const reading = readingTimeMinutes(article)
   const titleColor = isSoon ? P.inkDim : P.ink
+  const nudge = usePressNudge()
 
   return (
-    <Pressable
+    <PressableTouch
+      accessibilityRole="link"
+      accessibilityLabel={`${article.title}${isSoon ? ', coming soon' : reading != null ? `, ${reading} minute read` : ''}`}
       onPress={() => (isSoon ? null : onSelect(article))}
+      {...(isSoon ? null : nudge.handlers)}
       disabled={isSoon}
       style={{
         borderTopWidth: 1,
@@ -122,7 +114,7 @@ function ArticleRow({
             style={[TYPE.serif, {
               color: titleColor,
               fontSize: 17,
-            }]}
+            }, nudge.underline]}
           >
             {article.title}
           </Text>
@@ -157,16 +149,11 @@ function ArticleRow({
                 {reading} min
               </Text>
             )}
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              style={[TYPE.serif, { color: P.inkDim, fontSize: 18 }]}
-            >
-              →
-            </Text>
+            <NudgeArrow style={nudge.arrow} />
           </>
         )}
       </View>
-    </Pressable>
+    </PressableTouch>
   )
 }
 
@@ -181,9 +168,10 @@ function SectionBlock({
     <View style={{ marginTop: 28 }}>
       <SectionHead
         title={section.title}
+        // A hand-set chapter numeral, as a printed book marks its sections.
         trailing={
-          <Text maxFontSizeMultiplier={FONT_CAP} style={KICKER}>
-            {section.number}
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.inkDim, fontSize: 18 }]}>
+            {LEARN_SECTIONS.findIndex((s) => s.id === section.id) + 1}
           </Text>
         }
       />

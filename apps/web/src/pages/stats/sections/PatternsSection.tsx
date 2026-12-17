@@ -10,7 +10,8 @@ import {
 
 export function PatternsSection({ data }: { data: DetailedStats }) {
   return (
-    <Section title="Patterns">
+    // Not 'Patterns': the Insights switch has a Patterns side (#1639).
+    <Section title="Misses and lies">
       <Subhead>Miss tendency</Subhead>
       <MissTendencyList entries={data.missTendency} />
 

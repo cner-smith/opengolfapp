@@ -42,6 +42,7 @@ import { useAuth } from '../../../hooks/useAuth'
 import { TYPE } from '../../../lib/typography'
 import { ManualCourseForm } from '../../../components/round/new/ManualCourseForm'
 import { RoundSetupStep } from '../../../components/round/new/RoundSetupStep'
+import { CourseResultRow, NearYou } from '../../../components/round/new/CourseResultRow'
 import { META } from '../../../components/round/new/styles'
 import { PressableTouch } from '../../../components/ui/PressableTouch'
 import { Key, KeyText, PaperSurface } from '../../../components/paper/Paper'
@@ -185,10 +186,12 @@ function NewRoundScreen() {
       if (live && Number.isFinite(lat) && Number.isFinite(lng)) setKnownPos({ lat: lat!, lng: lng! })
     }
     let since = Infinity
+    let fresh = false
     const onFix = (l: Parameters<typeof take>[0] & { timestamp?: number }) => {
       // addListener replays the remembered fix first: wait for one taken since
       // (a fix without a timestamp counts as new).
       if (l?.timestamp != null && l.timestamp < since) return
+      fresh = true
       take(l)
       locationManager.removeListener(onFix)
       clearTimeout(giveUp)
@@ -197,12 +200,14 @@ function NewRoundScreen() {
     ;(async () => {
       const perm = await Location.getForegroundPermissionsAsync().catch(() => null)
       if (!live || perm?.status !== 'granted') return
-      const last = await locationManager.getLastKnownLocation().catch(() => null)
-      if (last?.timestamp != null && Date.now() - last.timestamp < 10 * 60_000) take(last)
-      if (!live) return
+      // Listen before asking for the remembered fix: on Android, with none
+      // remembered, rnmapbox's getLastLocation never calls back, so awaiting it
+      // first never started the GPS request (#1807).
       since = Date.now() - 2_000
       locationManager.addListener(onFix)
       giveUp = setTimeout(() => locationManager.removeListener(onFix), 10_000)
+      const last = await locationManager.getLastKnownLocation().catch(() => null)
+      if (!fresh && last?.timestamp != null && Date.now() - last.timestamp < 10 * 60_000) take(last)
     })()
     return () => {
       live = false
@@ -211,6 +216,15 @@ function NewRoundScreen() {
     }
   }, [])
   const near = gps.status === 'ok' ? { lat: gps.lat!, lng: gps.lng! } : knownPos
+  // Allowed but no fix yet: Near you says it's finding them, not 'allow
+  // location' (#1807). Live mode's own request counts while it's pending.
+  const [locAllowed, setLocAllowed] = useState(false)
+  useEffect(() => {
+    Location.getForegroundPermissionsAsync()
+      .then((p) => setLocAllowed(p.status === 'granted'))
+      .catch(() => {})
+  }, [])
+  const locating = locAllowed || gps.status === 'pending'
   // ~1 km of rounding, so a later or jittering fix doesn't re-run the search.
   const nearKey = near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : null
 
@@ -304,36 +318,16 @@ function NewRoundScreen() {
     apiResults.length > 0 || localResults.length > 0 || facilityResults.length > 0
   // Courses that may be closed (#1508) list last, under every other result.
   const { open: openResults, mayBeClosed } = splitMayBeClosed(localResults)
-  const courseRow = (c: CourseRow, first: boolean) => {
-    const where = [c.city, c.state].filter((s) => !!s).join(', ')
-    return (
-      <Pressable
-        key={c.id}
-        onPress={() => setPendingCourse({ id: c.id, name: c.name })}
-        disabled={busy}
-        style={{
-          borderTopWidth: first ? 0 : 1,
-          borderColor: P.line,
-          paddingVertical: 14,
-          opacity: busy ? 0.4 : 1,
-        }}
-      >
-        <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_TITLE}>
-          {c.name}
-        </Text>
-        {where ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={ROW_SUB}>
-            {where}
-          </Text>
-        ) : null}
-        {c.closed_reason ? (
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[ROW_SUB, { color: P.warn }]}>
-            {MAY_BE_CLOSED}
-          </Text>
-        ) : null}
-      </Pressable>
-    )
-  }
+  const courseRow = (c: CourseRow, first: boolean) => (
+    <CourseResultRow
+      key={c.id}
+      course={c}
+      near={near}
+      first={first}
+      disabled={busy}
+      onPress={() => setPendingCourse({ id: c.id, name: c.name })}
+    />
+  )
   // Pin "Add it" below the results whenever there's a query to name the
   // course from — not only on an empty search. Near-but-wrong fuzzy
   // matches used to trap the user with no way to add the course they
@@ -527,18 +521,18 @@ function NewRoundScreen() {
 
       const holes: HoleInsert[] =
         detail.holes.length > 0
-          ? detail.holes.map((h, idx) => ({
+          ? detail.holes.map((h) => ({
               course_id: course.id,
               number: h.number,
               par: h.par,
               yards: h.yards ?? null,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
           : new Array(18).fill(null).map((_, idx) => ({
               course_id: course.id,
               number: idx + 1,
               par: 4,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
       const { error: holeErr } = await createHoles(supabase, holes)
       if (holeErr) throw holeErr
@@ -592,7 +586,7 @@ function NewRoundScreen() {
               course_id: course.id,
               number: idx + 1,
               par,
-              stroke_index: idx + 1,
+              stroke_index: null,
             }))
             const { error: holeErr } = await createHoles(supabase, holes)
             if (holeErr) throw holeErr
@@ -665,7 +659,10 @@ function NewRoundScreen() {
         <ActivityIndicator color={P.forest} style={{ marginVertical: 8 }} />
       )}
 
-      <ScrollView keyboardShouldPersistTaps="handled">
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {!facility && query.trim() === '' && (
+          <NearYou near={near} locating={locating} disabled={busy} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
+        )}
         {facility ? (
           <View style={{ marginBottom: 14 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>

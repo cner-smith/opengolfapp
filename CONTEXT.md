@@ -18,6 +18,10 @@ _Avoid_: Hole (for the cup), flag, target
 One set of tee markers on a course (by colour or name) that a player plays from.
 _Avoid_: Tee name, tees
 
+**Stroke index**:
+A hole's difficulty rank on the course's card, 1 = hardest. On screen: "Hcp" / "hole handicap".
+_Avoid_: "SI" in UI, Handicap (alone)
+
 ## Play
 
 **Shot**:

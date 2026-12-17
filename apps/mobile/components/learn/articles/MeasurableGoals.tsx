@@ -18,7 +18,7 @@ import {
 export function MeasurableGoalsArticle() {
   return (
     <View>
-      <ArticleHeader kicker="Improving your game · Measurable goals" title="A goal you can pass or fail." />
+      <ArticleHeader title="A goal you can pass or fail." />
 
       <P>
         Most practice goals are wishes wearing a goal's clothes — work on my

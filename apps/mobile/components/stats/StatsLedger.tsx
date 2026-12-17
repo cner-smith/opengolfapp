@@ -1,7 +1,13 @@
-import { useState } from 'react'
-import { Text, View } from 'react-native'
-import Svg, { Circle, Polyline } from 'react-native-svg'
-import { formatBandLabel, formatSG, sparkPoints, type ApproachBandStat, type PuttSplit } from '@oga/core'
+import { useEffect, useState } from 'react'
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useRouter } from 'expo-router'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
+import Svg, { Polyline } from 'react-native-svg'
+import { formatBandLabel, formatPlayedDate, formatSG, sparkPoints, type ApproachBandStat, type BestRound, type PuttSplit } from '@oga/core'
+import { haptic } from '../../lib/haptics'
+import { PressableTouch } from '../ui/PressableTouch'
+import { StatTile } from '../paper/Section'
 import { useUnits } from '../../hooks/useUnits'
 import { TYPE } from '../../lib/typography'
 import { FONT_CAP, P } from '../paper/tokens'
@@ -37,9 +43,22 @@ export function LedgerRow({ label, value, note }: { label: string; value: string
 }
 
 // Approach band as a bar either side of zero, scaled to `max` (the largest
-// magnitude among the bands) so the bars compare.
-export function ApproachBandRow({ band, max }: { band: ApproachBandStat; max: number }) {
+// magnitude among the bands) so the bars compare. Each bar grows out of the
+// zero tick (420 ms, the web st-grow curve, 50 ms per band); Reduce Motion: drawn.
+const GROW = Easing.bezier(0.22, 1, 0.36, 1)
+
+export function ApproachBandRow({ band, max, index = 0 }: { band: ApproachBandStat; max: number; index?: number }) {
   const { unit, toDisplay } = useUnits()
+  const reduce = useReducedMotion()
+  const k = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (reduce) {
+      k.value = 1
+      return
+    }
+    k.value = withDelay(index * 50, withTiming(1, { duration: 420, easing: GROW }))
+  }, [reduce, index, k])
+  const grow = useAnimatedStyle(() => ({ transform: [{ scaleX: k.value }] }))
   const v = band.avgSg
   const half = v == null ? 0 : Math.min(1, Math.abs(v) / max) * 50
   return (
@@ -58,15 +77,19 @@ export function ApproachBandRow({ band, max }: { band: ApproachBandStat; max: nu
       <View style={{ height: 10, marginTop: 6 }}>
         <View style={{ position: 'absolute', left: '50%', top: -3, bottom: -3, width: 1, backgroundColor: '#8A8B7E' }} />
         {v != null && (
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              height: 10,
-              backgroundColor: sgTone(v),
-              left: v >= 0 ? '50%' : `${50 - half}%`,
-              width: `${half}%`,
-            }}
+          <Animated.View
+            style={[
+              {
+                position: 'absolute',
+                top: 0,
+                height: 10,
+                backgroundColor: sgTone(v),
+                left: v >= 0 ? '50%' : `${50 - half}%`,
+                width: `${half}%`,
+                transformOrigin: v >= 0 ? 'left' : 'right',
+              },
+              grow,
+            ]}
           />
         )}
       </View>
@@ -75,12 +98,30 @@ export function ApproachBandRow({ band, max }: { band: ApproachBandStat; max: nu
 }
 
 // The last rounds under a headline tile's number (#1354): no axis, a dot and
-// the exact value on the latest round, no trend words. Empty draws nothing.
+// the latest round's value, labelled 'last' so it doesn't read as another stat
+// (#1649), no trend words. The line draws in once (400 ms) and the end dot pops
+// in after it (120 ms); Reduce Motion: drawn. Empty draws nothing.
 const SPARK_H = 20
 const DOT = 2.5
 
-export function Sparkline({ values }: { values: number[] }) {
+export function Sparkline({ values, suffix = '' }: { values: number[]; suffix?: string }) {
   const [w, setW] = useState(0)
+  const reduce = useReducedMotion()
+  const draw = useSharedValue(reduce ? 1 : 0)
+  const pop = useSharedValue(reduce ? 1 : 0)
+  const measured = w > 0
+  useEffect(() => {
+    if (!measured) return
+    if (reduce) {
+      draw.value = 1
+      pop.value = 1
+      return
+    }
+    draw.value = withTiming(1, { duration: 400, easing: Easing.out(Easing.cubic) })
+    pop.value = withDelay(400, withTiming(1, { duration: 120, easing: Easing.out(Easing.quad) }))
+  }, [measured, reduce, draw, pop])
+  const clip = useAnimatedStyle(() => ({ width: draw.value * w }))
+  const dot = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }))
   if (values.length === 0) return null
   const pts = w > 0 ? sparkPoints(values, w - DOT, SPARK_H) : []
   const last = pts[pts.length - 1]
@@ -88,28 +129,37 @@ export function Sparkline({ values }: { values: number[] }) {
   return (
     <View
       accessible
-      accessibilityLabel={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}.`}
+      accessibilityLabel={`Last ${values.length} rounds: ${values.map((v) => Math.round(v)).join(', ')}. Latest ${latest}${suffix}.`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}
     >
       <View style={{ flex: 1, height: SPARK_H + DOT * 2 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {last && (
-          <Svg width={w} height={SPARK_H + DOT * 2}>
-            <Polyline
-              points={pts.map((p) => `${p.x},${p.y + DOT}`).join(' ')}
-              fill="none"
-              stroke={P.inkDim}
-              strokeWidth={1.25}
-              strokeLinejoin="round"
+          <>
+            <Animated.View style={[{ height: SPARK_H + DOT * 2, overflow: 'hidden' }, clip]}>
+              <Svg width={w} height={SPARK_H + DOT * 2}>
+                <Polyline
+                  points={pts.map((p) => `${p.x},${p.y + DOT}`).join(' ')}
+                  fill="none"
+                  stroke={P.inkDim}
+                  strokeWidth={1.25}
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Animated.View>
+            <Animated.View
+              style={[
+                { position: 'absolute', left: last.x - DOT, top: last.y, width: DOT * 2, height: DOT * 2, borderRadius: DOT, backgroundColor: P.ink },
+                dot,
+              ]}
             />
-            <Circle cx={last.x} cy={last.y + DOT} r={DOT} fill={P.ink} />
-          </Svg>
+          </>
         )}
       </View>
       <Text
         maxFontSizeMultiplier={FONT_CAP}
-        style={[TYPE.serif, { color: P.ink, fontSize: 12, minWidth: 16, top: last ? last.y + DOT - (SPARK_H + DOT * 2) / 2 : 0 }]}
+        style={[TYPE.body, { color: P.inkDim, fontSize: 11, top: last ? last.y + DOT - (SPARK_H + DOT * 2) / 2 : 0 }]}
       >
-        {latest}
+        last <Text style={[TYPE.serif, { color: P.ink, fontSize: 12 }]}>{latest}{suffix}</Text>
       </Text>
     </View>
   )
@@ -165,5 +215,81 @@ export function PuttStrip({ split }: { split: PuttSplit | null }) {
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 4 }]}>Needs putts logged</Text>
       )}
     </View>
+  )
+}
+
+// The Best round tile (#1647): the score, when and where, and a tap opens that
+// round. When the newest whole round is the best, a small forest plate stamps
+// on the first time it is seen: 'Best of your last 10', pressed in (scale 1.06
+// to 1, 220 ms) with a success haptic, once per round. Reduce Motion: a 150 ms
+// fade, the haptic kept. A stamp, not confetti.
+export function BestRoundTile({ score, best, style }: { score: string; best: BestRound | null; style?: StyleProp<ViewStyle> }) {
+  const router = useRouter()
+  const note = best ? `${formatPlayedDate(best.playedAt)}${best.course ? `, ${best.course}` : ''}` : null
+  const tile = (
+    <StatTile style={best ? { flexGrow: 1 } : style} label="Best round" value={score}>
+      {note && (
+        <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2 }]}>
+          {note}
+        </Text>
+      )}
+      {best?.isNewest && <BestPlate id={best.id} of={best.of} />}
+    </StatTile>
+  )
+  if (!best) return tile
+  return (
+    <PressableTouch
+      style={style}
+      accessibilityRole="button"
+      accessibilityLabel={`Best round ${score}, ${note}${best.isNewest ? `, best of your last ${best.of}` : ''}`}
+      accessibilityHint="Opens the round"
+      onPress={() => router.push(`/(app)/round/${best.id}`)}
+    >
+      {tile}
+    </PressableTouch>
+  )
+}
+
+const plateKey = (id: string) => `oga:bestPlate:${id}`
+
+function BestPlate({ id, of }: { id: string; of: number }) {
+  const reduce = useReducedMotion()
+  const k = useSharedValue(0)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      let seen = false
+      try {
+        seen = (await AsyncStorage.getItem(plateKey(id))) === '1'
+      } catch {
+        /* storage unavailable: stamp without the beat */
+      }
+      if (!live) return
+      if (seen) return void (k.value = 1)
+      haptic('success')
+      k.value = reduce
+        ? withTiming(1, { duration: 150 })
+        : withTiming(1, { duration: 220, easing: Easing.out(Easing.back(1.2)) })
+      AsyncStorage.setItem(plateKey(id), '1').catch(() => {})
+    })()
+    return () => {
+      live = false
+    }
+  }, [id, reduce, k])
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(1, k.value),
+    transform: [{ rotate: '-2deg' }, { scale: reduce ? 1 : 1.06 - 0.06 * k.value }],
+  }))
+  return (
+    <Animated.View
+      style={[
+        { alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: P.forest, borderRadius: 2, paddingHorizontal: 6, paddingVertical: 1 },
+        style,
+      ]}
+    >
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.forest, fontSize: 12 }]}>
+        Best of your last {of}
+      </Text>
+    </Animated.View>
   )
 }

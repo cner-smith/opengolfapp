@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   aimRelativeOffsets,
   computeDispersion,
@@ -41,9 +41,13 @@ export function useShotPatterns({ club, lieType, lieSlopeForward, lieSlopeSide }
   // Cache the dispersion for (user, club) once. Lie filters apply
   // client-side from the cached result so toggling a chip doesn't
   // refetch, and the unfiltered pattern stays at hand as the ghost ring.
+  // A new club keeps the last club's pattern on screen until its own arrives,
+  // so the chart and figures move instead of blanking (#1644); `club` in the
+  // result says whose shots they are.
   const query = useQuery({
     queryKey: ['patterns', user?.id, club],
     enabled: !!user && !!club,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const { data, error } = await getShotsByClub(supabase, user!.id, club)
       if (error) throw error
@@ -59,7 +63,7 @@ export function useShotPatterns({ club, lieType, lieSlopeForward, lieSlopeSide }
         }
       }
       const points = computeDispersion((data ?? []).map(patternRowToShot))
-      return { points, stats: computeDispersionStats(points), extras }
+      return { club: club as Club, points, stats: computeDispersionStats(points), extras }
     },
   })
 
@@ -73,6 +77,7 @@ export function useShotPatterns({ club, lieType, lieSlopeForward, lieSlopeSide }
       points,
       stats: on ? computeDispersionStats(points) : query.data.stats,
       extras: query.data.extras,
+      club: query.data.club,
       allPoints: query.data.points,
       allStats: query.data.stats,
     }

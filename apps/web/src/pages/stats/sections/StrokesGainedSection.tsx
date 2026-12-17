@@ -13,6 +13,7 @@ import {
   DEFAULT_HANDICAP,
   formatBandLabel,
   formatSG,
+  formatSGTick,
   formatWholeHandicap,
   sgFinding,
   sgStandouts,
@@ -99,13 +100,16 @@ function TrendTip({
 export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats; wholeCount: number }) {
   const { data: profile } = useProfile()
   const { unit, toDisplay } = useUnits()
-  // The trend opens on all four; picking one brings it forward.
-  const [focus, setFocus] = useState<SeriesKey | null>(null)
   const handicap = formatWholeHandicap(profile?.handicap_index ?? DEFAULT_HANDICAP)
   const standouts = sgStandouts(data.sg)
   const sgLabel = (key: keyof SGAverages) => SG_SERIES.find((s) => s.key === key)?.label ?? key
   const weakest = standouts.weakest
   const strongest = standouts.strongest
+  // The trend opens on the headline's weakest category, so the chart tells the
+  // sentence above it (#1726); a tile brings its own line forward, and
+  // 'Show all four' levels them. undefined = not picked yet.
+  const [picked, setPicked] = useState<SeriesKey | null | undefined>(undefined)
+  const focus = picked === undefined ? (weakest?.key ?? null) : picked
   const tileScale = Math.max(1, ...SG_SERIES.map((s) => Math.abs(data.sg[s.key] ?? 0)))
 
   // Approach track: zero where the data needs it (an edge when every band
@@ -136,7 +140,12 @@ export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats
         Per round, last {wholeCount} round{wholeCount === 1 ? '' : 's'}, against a {handicap}-handicap.
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4" style={{ gap: 16, marginBottom: 40 }}>
+      <div
+        className="grid grid-cols-2 lg:grid-cols-4"
+        role="group"
+        aria-label="Bring a category forward in the trend"
+        style={{ gap: 16, marginBottom: 40 }}
+      >
         {SG_SERIES.map((s, i) => (
           <SgTile
             key={s.key}
@@ -146,29 +155,24 @@ export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats
             dash={s.dash}
             value={data.sg[s.key]}
             scale={tileScale}
+            pressed={focus === s.key}
+            onPress={() => setPicked(focus === s.key ? null : s.key)}
           />
         ))}
       </div>
 
-      <Subhead>Round by round</Subhead>
+      <div className="flex items-baseline justify-between" style={{ gap: 12 }}>
+        <Subhead>Round by round</Subhead>
+        {focus != null && data.sgTrend.length > 0 && (
+          <button type="button" className="st-all" onClick={() => setPicked(null)}>
+            Show all four
+          </button>
+        )}
+      </div>
       {data.sgTrend.length === 0 ? (
         <Insufficient note="The trend needs at least one round with strokes gained logged." />
       ) : (
         <div style={{ marginBottom: 40 }}>
-          <div className="flex flex-wrap" role="group" aria-label="Bring a category forward" style={{ gap: 8, marginBottom: 14 }}>
-            {[{ key: null, label: 'All four', color: '#1C211C', dash: '' }, ...SG_SERIES].map((s) => (
-              <button
-                key={s.label}
-                type="button"
-                aria-pressed={focus === s.key}
-                onClick={() => setFocus(s.key)}
-                className="key st-chip"
-              >
-                {s.dash && <Key dash={s.dash} color={s.color} />}
-                {s.label}
-              </button>
-            ))}
-          </div>
           <div
             key={`${data.rounds}-${data.sgTrend.length}`}
             className="st-reveal st-trend"
@@ -190,7 +194,7 @@ export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats
                   tick={TICK_STYLE}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(v: number) => (v > 0 ? `+${v}` : `${v}`)}
+                  tickFormatter={formatSGTick}
                 />
                 <ReferenceLine y={0} stroke="#1C211C" strokeWidth={1} />
                 <Tooltip
@@ -211,7 +215,22 @@ export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats
                       strokeOpacity={on ? 1 : 0.14}
                       strokeWidth={lead ? 2.75 : 1.6}
                       strokeDasharray={lead ? '0' : s.dash}
-                      dot={on ? { r: lead ? 3.5 : 2.5, fill: s.color, strokeWidth: 0 } : false}
+                      // The brought-forward line's dots fade up on each focus
+                      // change: the focus in the key remounts them.
+                      dot={
+                        on
+                          ? (p: { key?: string; cx?: number; cy?: number }) => (
+                              <circle
+                                key={`${p.key}-${focus}`}
+                                className={lead ? 'st-dot-in' : undefined}
+                                cx={p.cx}
+                                cy={p.cy}
+                                r={lead ? 3.5 : 2.5}
+                                fill={s.color}
+                              />
+                            )
+                          : false
+                      }
                       activeDot={on ? { r: 4.5, fill: s.color, stroke: '#FBF8F1', strokeWidth: 2 } : false}
                       isAnimationActive={false}
                     />

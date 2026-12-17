@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { Modal, Pressable, Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { TYPE } from '../../lib/typography'
 import { HardShadow, Key, KeyText, PaperSurface } from '../paper/Paper'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
@@ -38,6 +40,17 @@ export function ConfirmCard({
   onCancel,
 }: Omit<ConfirmDialogProps, 'visible'>) {
   const tone = destructive ? 'danger' : 'primary'
+  // The card rises 8 dp as it fades in (180 ms) over the Modal's own scrim
+  // fade; reduce motion: fade only. Keys are live from the first frame.
+  const reduceMotion = useReducedMotion()
+  const shown = useSharedValue(0)
+  useEffect(() => {
+    shown.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) })
+  }, [shown])
+  const rise = useAnimatedStyle(() => ({
+    opacity: shown.value,
+    transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * 8 }],
+  }))
   return (
     <View style={{ flex: 1, backgroundColor: P.scrim, justifyContent: 'center', paddingHorizontal: 24 }}>
       <Pressable
@@ -45,6 +58,7 @@ export function ConfirmCard({
         onPress={busy ? undefined : onCancel}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
       />
+      <Animated.View style={[{ alignSelf: 'center', width: '100%', maxWidth: 420 }, rise]}>
       <HardShadow dx={3} dy={3} style={{ alignSelf: 'center', width: '100%', maxWidth: 420 }}>
         <PaperSurface
           fill={P.raised}
@@ -81,6 +95,7 @@ export function ConfirmCard({
           </View>
         </PaperSurface>
       </HardShadow>
+      </Animated.View>
     </View>
   )
 }

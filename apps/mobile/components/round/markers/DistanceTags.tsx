@@ -6,7 +6,7 @@ import Svg, { Path, Rect } from 'react-native-svg'
 import type { LatLng, MapPlate } from '../HoleMap.types'
 import { TYPE } from '../../../lib/typography'
 import { HardShadow } from '../../paper/Paper'
-import { FONT_CAP, P, R } from '../../paper/tokens'
+import { MAP_FONT_CAP as CAP, P, R, scaledLine } from '../../paper/tokens'
 
 function toCoord(l: LatLng): [number, number] {
   return [l.lng, l.lat]
@@ -225,27 +225,29 @@ export function AimTag({
   lefty: boolean
 }) {
   const { whole, dec, unit } = split(display)
-  const colH = Math.round(32 * FIG)
+  const colH = scaledLine(32, FIG, CAP)
   return (
     <LegTag id="aimDistance" at={at} lefty={lefty} padding={[3, 11, 5, 12]} toward={toward} clamp={clamp} onBox={onBox}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 32, lineHeight: 34, letterSpacing: -0.9, color: P.ink }]}>{whole}</Text>
+        <Text maxFontSizeMultiplier={CAP} style={[TYPE.serif, { fontSize: 32, lineHeight: scaledLine(32, 34 / 32, CAP), letterSpacing: -0.9, color: P.ink }]}>{whole}</Text>
+        {/* minHeight, not height: at a large font the column grows up beside the
+            figures; a fixed height let space-between spill 'yd' below the plate. */}
         <View
           style={{
-            height: colH,
+            minHeight: colH,
             marginLeft: 2,
-            marginBottom: 7,
+            marginBottom: scaledLine(7, 1, CAP),
             justifyContent: dec !== undefined ? 'space-between' : 'flex-end',
           }}
         >
           {dec !== undefined && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 15, lineHeight: 12, color: P.ink }]}>.{dec}</Text>
+            <Text maxFontSizeMultiplier={CAP} style={[TYPE.serif, { fontSize: 15, lineHeight: scaledLine(15, 12 / 15, CAP), color: P.ink }]}>.{dec}</Text>
           )}
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { fontSize: 11, lineHeight: 9, color: P.ink }]}>{unit}</Text>
+          <Text maxFontSizeMultiplier={CAP} style={[TYPE.kicker, { fontSize: 11, lineHeight: scaledLine(11, 9 / 11, CAP), color: P.ink }]}>{unit}</Text>
         </View>
       </View>
       {spread != null && (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 12, lineHeight: 15, color: P.ink }]}>{spread}</Text>
+        <Text maxFontSizeMultiplier={CAP} style={[TYPE.body, { fontSize: 12, lineHeight: scaledLine(12, 15 / 12, CAP), color: P.ink }]}>{spread}</Text>
       )}
     </LegTag>
   )
@@ -257,10 +259,10 @@ export function RemainingTag({ at, display, lefty }: { at: LatLng; display: stri
   const { whole, dec, unit } = split(display)
   return (
     <LegTag id="remainingDistance" at={at} lefty={lefty} padding={[2, 10, 3, 11]}>
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: 26, letterSpacing: -0.5, color: P.ink }]}>
+      <Text maxFontSizeMultiplier={CAP} style={[TYPE.serif, { fontSize: 22, lineHeight: scaledLine(22, 26 / 22, CAP), letterSpacing: -0.5, color: P.ink }]}>
         {whole}
-        {dec !== undefined && <Text maxFontSizeMultiplier={FONT_CAP} style={{ fontSize: 13, letterSpacing: 0 }}>.{dec}</Text>}
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.kicker, { fontSize: 14, letterSpacing: 0 }]}> {unit}</Text>
+        {dec !== undefined && <Text maxFontSizeMultiplier={CAP} style={{ fontSize: 13, letterSpacing: 0 }}>.{dec}</Text>}
+        <Text maxFontSizeMultiplier={CAP} style={[TYPE.kicker, { fontSize: 14, letterSpacing: 0 }]}> {unit}</Text>
       </Text>
     </LegTag>
   )

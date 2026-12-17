@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { inferHoleCount, liveHoleShots, overlayLocalEdits, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
+import { inferHoleCount, liveHoleShots, overlayLocalEdits, overlayQueuedEnds, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
 import { getHoleTeesForCourse } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
   logDiag,
   allShotsForHoleScore,
   listHoleScorePatches,
+  listShotEnds,
   shotInsertsForHoleScore,
   type PendingShot,
   type ShotPayload,
@@ -66,6 +67,8 @@ export interface UseHoleDataResult {
   lastShotHoled: boolean
   /** The hole's latest shot was played from the green. */
   lastShotPutt: boolean
+  /** The hole's latest shot, by id, when it has no end yet (core liveHoleShots). */
+  awaitingEnd: string | null
   /** This hole has a score but its shots haven't loaded (still loading, or no
    *  signal and never seen here), so a saved shot would number from zero. */
   shotsOutOfReach: boolean
@@ -82,12 +85,12 @@ type CachedRoundData = {
   holeTees: HoleTeeRow[]
 }
 
-// The shot columns the hole screen reads (the select below). The aim is
-// optional: offline caches written before #1483 lack it.
+// The shot columns the hole screen reads (the select below). The aim and the
+// end are optional: offline caches written before #1483 / #1811 lack them.
 type LiteShot = Pick<
   Database['public']['Tables']['shots']['Row'],
   'id' | 'club' | 'lie_type' | 'shot_number' | 'start_lat' | 'start_lng' | 'ob' | 'putt_result' | 'putt_distance_ft'
-> & Partial<Pick<Database['public']['Tables']['shots']['Row'], 'aim_lat' | 'aim_lng'>>
+> & Partial<Pick<Database['public']['Tables']['shots']['Row'], 'aim_lat' | 'aim_lng' | 'end_lat' | 'end_lng'>>
 
 function payloadOf(row: PendingShot): ShotPayload | null {
   try {
@@ -208,7 +211,7 @@ export function useHoleData(
         number: num,
         par: 4,
         yards: null,
-        stroke_index: num,
+        stroke_index: null,
         tee_lat: null,
         tee_lng: null,
         pin_lat: null,
@@ -248,9 +251,10 @@ export function useHoleData(
       currentHole
         ? resolveHole(currentHole, holeTeeByHoleId.get(currentHole.id) ?? null, {
             par: currentHoleScore?.par,
+            stroke_index: currentHoleScore?.stroke_index,
           })
         : null,
-    [currentHole, holeTeeByHoleId, currentHoleScore?.par],
+    [currentHole, holeTeeByHoleId, currentHoleScore?.par, currentHoleScore?.stroke_index],
   )
 
   // Same resolution for every hole (no live drag override — that only
@@ -262,7 +266,7 @@ export function useHoleData(
     for (const h of effectiveHoles) {
       const teeOverride = holeTeeByHoleId.get(h.id) ?? null
       const hs = holeScores.find((s) => s.hole_id === h.id)
-      m.set(h.number, resolveHole(h, teeOverride, { par: hs?.par }))
+      m.set(h.number, resolveHole(h, teeOverride, { par: hs?.par, stroke_index: hs?.stroke_index }))
     }
     return m
   }, [effectiveHoles, holeTeeByHoleId, holeScores])
@@ -422,7 +426,7 @@ export function useHoleData(
         const fetchShots = () =>
           supabase
             .from('shots')
-            .select('id, club, lie_type, shot_number, start_lat, start_lng, ob, putt_result, putt_distance_ft, aim_lat, aim_lng')
+            .select('id, club, lie_type, shot_number, start_lat, start_lng, ob, putt_result, putt_distance_ft, aim_lat, aim_lng, end_lat, end_lng')
             .eq('hole_score_id', currentHoleScore.id)
             .order('shot_number')
         // Signed in from the stored session (#1005): with this hole cached,
@@ -466,6 +470,10 @@ export function useHoleData(
         // stays the last await. An add's shot and its insert are written in one
         // transaction, and Add refetches after.
         const inserts = await shotInsertsForHoleScore(currentHoleScore.id).catch(() => null)
+        if (myNonce !== fetchNonceRef.current) return
+        // Ends queued for shots the server has (#1827), read before the queue
+        // for the same reason as the adds.
+        const ends = userId ? await listShotEnds(userId).catch(() => []) : []
         if (myNonce !== fetchNonceRef.current) return
         let local = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
         if (myNonce !== fetchNonceRef.current) return
@@ -518,6 +526,9 @@ export function useHoleData(
         // mid-sync shot counts once, not twice (#714).
         // A still-pending local edit of a shot the server already has (the
         // review's Made → Missed, unholeLastPutt) is newer than the server row.
+        // So is an end queued for a server shot (#1827): without it the shot
+        // reads as awaiting its end and the next Mark ends it again.
+        shots = overlayQueuedEnds(shots, ends)
         shots = overlayLocalEdits(shots, local.flatMap((p) => (p.status === 'pending' ? payloadOf(p) ?? [] : [])))
         const remoteIds = new Set(shots.map((s) => s.id))
         const dedupedLocal = local.filter((p) => {
@@ -567,6 +578,8 @@ export function useHoleData(
         putt_distance_ft: p.putt_distance_ft ?? null,
         aim_lat: p.aim_lat ?? null,
         aim_lng: p.aim_lng ?? null,
+        end_lat: p.end_lat ?? null,
+        end_lng: p.end_lng ?? null,
       }]
     })
     void writeCache(offlineKeys.holeShots(userId, id, hsId), [...remote.rows, ...queued])
@@ -622,6 +635,7 @@ export function useHoleData(
     puttCount: holeShots.putts,
     lastShotHoled: holeShots.lastHoled,
     lastShotPutt: holeShots.lastPutt,
+    awaitingEnd: holeShots.awaitingEnd,
     shotsOutOfReach: !!currentHoleScore?.score && remote?.holeScoreId !== currentHoleScore.id && !pendingForHole.length,
     refreshShots,
     shotNumber,

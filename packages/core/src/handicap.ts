@@ -1,3 +1,5 @@
+import type { SkillLevel } from './constants'
+
 // World Handicap System (WHS) mechanics — in effect since January 2020.
 //
 // - calculateDifferential: per-round score differential from adjusted
@@ -11,6 +13,7 @@
 //
 // Pure module — no DB, no React. Used by web + mobile finalize flows
 // and any future server-side handicap recompute.
+import { DEFAULT_HANDICAP } from './constants'
 
 const MAX_HANDICAP_INDEX = 54.0
 const RECENT_WINDOW = 20
@@ -139,6 +142,37 @@ export function formatHandicapIndex(index: number): string {
   return tenths < 0 ? `+${(-tenths).toFixed(1)}` : Math.abs(tenths).toFixed(1)
 }
 
+// The hero's expected-strokes caption (#1804): which handicap the number is
+// for, so a 5.0 off a par-4 tee reads as a 14's typical score. `index` null =
+// no index set, and the engine used DEFAULT_HANDICAP.
+export function expectedStrokesCaption(
+  index: number | null,
+  expected: number | null,
+): { caption: string; label: string } {
+  let who: string
+  let spoken: string
+  if (index == null) {
+    who = `for a typical ${DEFAULT_HANDICAP}`
+    spoken = `${who} handicap`
+  } else {
+    const shown = formatHandicapIndex(index)
+    if (shown === '0.0') {
+      who = 'for scratch'
+      spoken = 'for a scratch golfer'
+    } else {
+      // "an 8.0", "an 11.4", "an 18.0" — said with a vowel sound.
+      who = `for ${/^(8|11|18)\./.test(shown) ? 'an' : 'a'} ${shown}`
+      spoken = `${who} handicap`
+    }
+  }
+  return {
+    caption: `${who}\nto hole out`,
+    // Never empty: the native view stays mounted across a hole turn, and on
+    // Android a dropped label leaves the last hole's description in place.
+    label: expected == null ? 'Expected strokes not known yet' : `${expected.toFixed(1)} strokes ${spoken} to hole out`,
+  }
+}
+
 // The inverse, for a typed index: "+2.3" is a plus handicap (-2.3), a
 // comma reads as the decimal point, and the result is rounded to tenths.
 export function parseHandicapIndex(text: string): number | null {
@@ -234,6 +268,26 @@ export function plusStartNumber(n: number): number {
 export function plusStartText(text: string): string {
   const n = parseHandicapIndex(text)
   return n !== null && Math.abs(n) > 10 ? plusStartNumber(n).toFixed(1) : text
+}
+
+// Where onboarding's handicap starts for each skill answer, until the golfer
+// moves it (ONB-14): a beginner who skips it isn't saved as a 15. A
+// professional starts on a plus 5 (stored negative, like every plus index).
+export const SEED_HANDICAP: Record<SkillLevel, number> = {
+  beginner: 36,
+  casual: 28,
+  developing: 18,
+  competitive: 6,
+  professional: -5,
+}
+
+// The handicap field's − / + keys: a whole stroke from what's typed, kept in
+// the stored range for the sign (0 to 54, a plus 0 to 10). Text that isn't a
+// number steps from 0.
+export function stepHandicapText(field: HandicapIndexField, delta: number): string {
+  const n = Math.abs(parseHandicapIndex(field.text) ?? 0)
+  const max = field.plus ? 10 : 54
+  return Math.min(max, Math.max(0, Math.round((n + delta) * 10) / 10)).toFixed(1)
 }
 
 export const PLUS_HANDICAP_QUESTION = 'Turn on plus handicap?'

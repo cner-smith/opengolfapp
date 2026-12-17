@@ -85,3 +85,4 @@ export {
   softRing,
   type TagSide,
 } from './bunkers'
+export { endPictures, firstPictures, picturesTarget, switchPictures, type GreenPicture, type GreenPictures } from './picture-switch'

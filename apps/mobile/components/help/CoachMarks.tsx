@@ -277,24 +277,24 @@ function Note(p: {
 /**
  * Tutorial + help for one screen. `steps` is what the screen shows right now
  * (null while something else is up — a sheet, a dialog). Each time it changes,
- * any steps the player hasn't seen open on their own after a beat; `openHelp`
- * shows all of them.
+ * any steps of `tour` (default: all of `steps`) the player hasn't seen open on
+ * their own after a beat; `openHelp` shows all of `steps`.
  */
-export function useCoach(steps: CoachStep[] | null) {
+export function useCoach(steps: CoachStep[] | null, tour: CoachStep[] | null = steps) {
   const [open, setOpen] = useState<CoachStep[] | null>(null)
   const { user } = useAuth()
   const userId = user?.id
   useEffect(() => {
-    if (!steps || !userId) return
+    if (!steps || !tour || !userId) return
     let live = true
     const t = setTimeout(() => {
-      void unseenSteps(userId, steps).then((u) => live && u.length && setOpen((cur) => cur ?? u))
+      void unseenSteps(userId, tour).then((u) => live && u.length && setOpen((cur) => cur ?? u))
     }, 700)
     return () => {
       live = false
       clearTimeout(t)
     }
-  }, [steps, userId])
+  }, [steps, tour, userId])
   return {
     steps: open,
     openHelp: () => steps && setOpen(steps),

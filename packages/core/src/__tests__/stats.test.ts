@@ -176,6 +176,8 @@ describe('sgTrend', () => {
       '2026-02-01',
       '2026-03-01',
     ])
+    // Each point names its round, so the mobile chart's reading opens it (#1635).
+    expect(stats.sgTrend.map((p) => p.id)).toEqual(['r1', 'r2', 'r3'])
   })
 
   // Owner ruling Q3 (2026-11-09): a round with no value in a category is a
@@ -188,14 +190,14 @@ describe('sgTrend', () => {
       makeRound({ id: 'r1', played_at: '2026-01-01', sg_total: 0.4, sg_off_tee: 0.1, sg_approach: null, sg_around_green: 0.2, sg_putting: 0.1, hole_scores: [] }),
     ]
     expect(sgTrend(rounds)).toEqual([
-      { date: '2026-01-01', offTee: 0.1, approach: null, aroundGreen: 0.2, putting: 0.1 },
-      { date: '2026-03-01', offTee: 0.5, approach: -1.2, aroundGreen: null, putting: -0.3 },
+      { id: 'r1', date: '2026-01-01', offTee: 0.1, approach: null, aroundGreen: 0.2, putting: 0.1 },
+      { id: 'r3', date: '2026-03-01', offTee: 0.5, approach: -1.2, aroundGreen: null, putting: -0.3 },
     ])
   })
 
   it('a stored 0 stays a 0 (it is a value, not a gap)', () => {
     const r = makeRound({ played_at: '2026-01-01', sg_total: 0, sg_off_tee: 0, sg_approach: 0, sg_around_green: 0, sg_putting: 0, hole_scores: [] })
-    expect(sgTrend([r])).toEqual([{ date: '2026-01-01', offTee: 0, approach: 0, aroundGreen: 0, putting: 0 }])
+    expect(sgTrend([r])).toEqual([{ id: 'r', date: '2026-01-01', offTee: 0, approach: 0, aroundGreen: 0, putting: 0 }])
   })
 })
 
@@ -948,5 +950,27 @@ describe('shortGameStats — puttSplit (#1355)', () => {
   it('is null with no putts logged', () => {
     const round = makeRound({ hole_scores: [hs(1, null), hs(2, 0, 3)] })
     expect(shortGameStats([round]).puttSplit).toBeNull()
+  })
+})
+
+describe('computeDetailedStats — best round (#1647)', () => {
+  it('names the best whole round: which, when and where', () => {
+    const rounds = [
+      { ...makeRound({ id: 'new', played_at: '2026-11-20', total_score: 90 }), courses: { name: 'Pebble' } },
+      { ...makeRound({ id: 'low', played_at: '2026-11-12', total_score: 85 }), courses: { name: 'Lake Hefner North' } },
+      makeRound({ id: 'old', played_at: '2026-11-01', total_score: 88 }),
+    ]
+    expect(computeDetailedStats(rounds, 15).best).toEqual({
+      id: 'low',
+      playedAt: '2026-11-12',
+      score: 85,
+      course: 'Lake Hefner North',
+      of: 3,
+      isNewest: false,
+    })
+  })
+
+  it('is null for no rounds', () => {
+    expect(computeDetailedStats([], 15).best).toBeNull()
   })
 })

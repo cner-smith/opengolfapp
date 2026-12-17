@@ -8,7 +8,7 @@ import {
   categoriesFor,
   distanceText as dist,
   distanceUnitAbbr as unitWord,
-  missTally,
+  missRows,
   shapeTally,
   tallyWords,
   wholeDistance as num,
@@ -27,7 +27,8 @@ import { TYPE } from '../../lib/typography'
 import { Key, KeyText } from '../paper/Paper'
 import { PaperTile } from '../paper/Section'
 import { FONT_CAP, P } from '../paper/tokens'
-import { Marker } from './chartParts'
+import { Marker, TWEEN } from './chartParts'
+import { useCountUp } from '../../hooks/useCountUp'
 import { styledCategories } from './layers'
 
 // The numbers under the chart: two tiles for the pattern's size and where it
@@ -158,6 +159,8 @@ function Matrix({ points, leftHanded }: { points: DispersionPoint[]; leftHanded:
   )
 }
 
+const useTween = (v: number | null) => useCountUp(v, { duration: TWEEN.duration })
+
 export function PatternNumbers({
   stats,
   points,
@@ -186,18 +189,30 @@ export function PatternNumbers({
   sharing: boolean
 }) {
   const router = useRouter()
-  const n = points.length
   const u = unitWord(unit)
   const pair = (a: number, b: number) => `${num(a, unit)} × ${num(b, unit)} ${u}`
   const finish = stats.avgAimDistance != null ? stats.avgAimDistance + stats.avgDistanceOffset : null
-  const misses = missTally(points)
-  const shortMore = misses.short >= misses.long
+  const misses = missRows(points)
+  // Every figure moves from its old value to the new one with the rings'
+  // tween when the club changes (#1644), so the chart and its numbers land
+  // together. Static under Reduce Motion, as the rings are.
+  const total = points.length
+  const n = Math.round(useTween(total)!)
+  const w68 = useTween(stats.cone68.lateral * 2)!
+  const d68 = useTween(stats.cone68.distance * 2)!
+  const w95 = useTween(stats.cone95.lateral * 2)!
+  const d95 = useTween(stats.cone95.distance * 2)!
+  const lo = useTween(finish != null ? finish - stats.cone68.distance : null)
+  const hi = useTween(finish != null ? finish + stats.cone68.distance : null)
+  const typical = useTween(typicalYards)
+  const miss0 = Math.round(useTween(misses[0]!.count)!)
+  const miss1 = Math.round(useTween(misses[1]!.count)!)
   const shape = shapeTally(points, leftHanded)
   const start = startLineTally(points, leftHanded)
   const [leftKey, rightKey] = leftHanded ? (['push', 'pull'] as const) : (['pull', 'push'] as const)
   const aimNote = stats.avgAimDistance != null && !teeShots ? ` You aim it about ${dist(stats.avgAimDistance, unit)} on average.` : ''
   const startWords = (() => {
-    const w = tallyWords(start, SHOT_START_LINE_LABELS, n)
+    const w = tallyWords(start, SHOT_START_LINE_LABELS, total)
     if (start.recorded === 0) return w
     return { ...w, note: `${w.note}. Starts right of your aim on ${start.counts[rightKey]}, left on ${start.counts[leftKey]}` }
   })()
@@ -206,32 +221,30 @@ export function PatternNumbers({
   return (
     <View style={{ marginTop: 26 }}>
       <View style={{ flexDirection: 'row', gap: 12, marginBottom: 6 }}>
-        <Tile label="68% of shots" value={pair(stats.cone68.lateral * 2, stats.cone68.distance * 2)} note="wide × short to long" />
+        <Tile label="68% of shots" value={pair(w68, d68)} note="wide × deep" />
         {finish != null ? (
           <Tile
             label="Finishes"
-            value={`${num(finish - stats.cone68.distance, unit)}–${num(finish + stats.cone68.distance, unit)} ${u}`}
+            value={`${num(lo!, unit)}–${num(hi!, unit)} ${u}`}
             note="from where it was hit"
           />
         ) : (
-          <Tile label="Typical distance" value={typicalYards != null ? dist(typicalYards, unit) : '—'} note="how far it goes, every lie" />
+          <Tile label="Typical distance" value={typical != null ? dist(typical, unit) : '—'} note="how far it goes, every lie" />
         )}
       </View>
       {finish != null && (
         <Row
           label="Typical distance"
-          value={typicalYards != null ? dist(typicalYards, unit) : '—'}
+          value={typical != null ? dist(typical, unit) : '—'}
           note={`How far it goes, ${filtered ? 'all lies, not just these' : 'every lie'}.${aimNote}`}
         />
       )}
       <Row label="Shots" value={String(n)} note={shotsNote} />
-      <Row
-        label={shortMore ? 'Finishes short' : 'Finishes long'}
-        value={`${shortMore ? misses.short : misses.long} of ${n}`}
-        note={`${shortMore ? `${misses.long} long` : `${misses.short} short`}; ${misses.left} left, ${misses.right} right of the aim`}
-      />
-      <Row label="95% of shots" value={pair(stats.cone95.lateral * 2, stats.cone95.distance * 2)} note="Wide × deep. The dashed ring on From the tee." />
-      <TallyRow label="Shape" tally={shape} words={tallyWords(shape, SHOT_SHAPE_LABELS, n)} by="shape" leftHanded={leftHanded} onColour={onColour} />
+      {misses.map((r, i) => (
+        <Row key={r.label} label={r.label} value={`${i === 0 ? miss0 : miss1} of ${n}`} note={r.note} />
+      ))}
+      <Row label="95% of shots" value={pair(w95, d95)} note="Wide × deep: nearly every shot." />
+      <TallyRow label="Shape" tally={shape} words={tallyWords(shape, SHOT_SHAPE_LABELS, total)} by="shape" leftHanded={leftHanded} onColour={onColour} />
       <TallyRow label="Start line" tally={start} words={startWords} by="start" leftHanded={leftHanded} onColour={onColour} />
       <Matrix points={points} leftHanded={leftHanded} />
       <PressableTouch

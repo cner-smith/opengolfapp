@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { finishRoundPlan, roundSGPatch, shouldAskForReview, type FinishRoundInput } from '../finish-round'
+import { finishRoundPlan, holesAsPlayed, roundSGPatch, shouldAskForReview, type FinishRoundInput } from '../finish-round'
 import type { Database } from '@oga/supabase'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
@@ -18,7 +18,8 @@ function hole(o: Partial<HoleRow> & { id: string }): HoleRow {
 function hs(o: Partial<HoleScoreRow> & { id: string; hole_id: string }): HoleScoreRow {
   return {
     round_id: 'r', score: 0, par: null, putts: null, penalties: 0, fairway_hit: null, gir: null, finished_at: null,
-    pin_lat: null, pin_lng: null, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null, ...o,
+    pin_lat: null, pin_lng: null, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null,
+    stroke_index: null, ...o,
   }
 }
 
@@ -468,6 +469,42 @@ describe("finishRoundPlan: the played tee's par", () => {
       }),
     )
     expect(plan.differential).toBe(2)
+  })
+})
+
+describe("finishRoundPlan: the round's stroke index (#1821)", () => {
+  it("hole_scores.stroke_index beats the tee's and the hole's", () => {
+    const holes = [hole({ id: 'h1', stroke_index: 7 }), hole({ id: 'h2', number: 2, stroke_index: 8 })]
+    const played = holesAsPlayed(
+      holes,
+      [hs({ id: 'a', hole_id: 'h1', stroke_index: 11 }), hs({ id: 'b', hole_id: 'h2' })],
+      [holeTee({ hole_id: 'h1', course_tee_id: 't1', stroke_index: 3 }), holeTee({ hole_id: 'h2', course_tee_id: 't1', stroke_index: 4 })],
+    )
+    expect(played.map((h) => h.stroke_index)).toEqual([11, 4])
+  })
+
+  it('ranks the blow-up hole by the card the player entered', () => {
+    // 18 par 4s, no stroke index on the course; rated tee 72.0 / 113, index 15 → CH 15.
+    // Hole 1 scores 10, the rest 4 (gross 78). Holes ranked 1..15 get a stroke.
+    //   Hole 1 = SI 1: cap 4 + 2 + 1 = 7 → adjusted 7 + 68 = 75 → differential 3.
+    //   Hole 1 = SI 18: cap 6 → adjusted 74 → differential 2.
+    const holes = Array.from({ length: 18 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1 }))
+    const differential = (hardest: boolean) => {
+      const si = (i: number) => (hardest ? i + 1 : 18 - i)
+      const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: i === 0 ? 10 : 4, stroke_index: si(i) }))
+      return finishRoundPlan(
+        input({
+          holes,
+          holeScores,
+          tees: [tee({ id: 't1', course_rating: 72, slope_rating: 113 })],
+          courseTeeId: 't1',
+          roundHoleCount: 18,
+          handicap: 15,
+        }),
+      ).differential
+    }
+    expect(differential(true)).toBe(3)
+    expect(differential(false)).toBe(2)
   })
 })
 

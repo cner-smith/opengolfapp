@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveHoleShots, overlayLocalEdits, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
+import { liveHoleShots, overlayLocalEdits, overlayQueuedEnds, planInsertReplay, rewindInsertNumbers, type LiveShotRow, type ReplayShot } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -31,6 +31,41 @@ const queued = (id: string | undefined, at: { lat: number; lng: number } | null,
 const server = (...rows: LiveShotRow[]) => ({ holeScoreId: HS, rows })
 const ids = (r: ReturnType<typeof liveHoleShots>) => r.shots.map((s) => s.id)
 const obs = (r: ReturnType<typeof liveHoleShots>) => r.shots.map((s) => s.ob)
+
+describe('liveHoleShots: the shot the next Mark ends (#1811)', () => {
+  const ended = { end_lat: FAIRWAY.lat, end_lng: FAIRWAY.lng }
+  const open = { end_lat: null, end_lng: null }
+
+  it('after an app kill, the latest shot with no end, from the server or the queue', () => {
+    // Shot 2 synced before the kill: only the server has it.
+    expect(liveHoleShots(HS, server(row('s1', TEE, ended), row('s2', FAIRWAY, open)), []).awaitingEnd).toBe('s2')
+    // Shot 2 was still queued: the queue has it (a live save stores end_* null).
+    expect(liveHoleShots(HS, server(row('s1', TEE, ended)), [queued('q2', FAIRWAY, open)]).awaitingEnd).toBe('q2')
+  })
+
+  it('none when the latest shot already has its end: an earlier open shot is never ended by a later Mark', () => {
+    const r = liveHoleShots(HS, server(row('s1', TEE, open), row('s2', FAIRWAY, ended)), [])
+    expect(r.awaitingEnd).toBeNull()
+  })
+
+  it('none after a made putt, and none for a row read without the end columns (an old offline cache)', () => {
+    const holed = liveHoleShots(HS, server(row('s1', TEE, ended)), [queued('q2', GREEN, { ...open, putt_result: 'made' })])
+    expect(holed.awaitingEnd).toBeNull()
+    expect(liveHoleShots(HS, server(row('s1', TEE)), []).awaitingEnd).toBeNull()
+    expect(liveHoleShots(HS, null, []).awaitingEnd).toBeNull()
+  })
+
+  it('none when the server shot\'s end is still queued on the phone (#1827): a reopened hole is not ended twice', () => {
+    const remote = [row('s1', TEE, ended), row('s2', FAIRWAY, open)]
+    const ends = [{ id: 's2', end_lat: DROP.lat, end_lng: DROP.lng }, { id: 'elsewhere', end_lat: 1, end_lng: 2 }]
+    const overlaid = overlayQueuedEnds(remote, ends)
+    expect(liveHoleShots(HS, server(...overlaid), []).awaitingEnd).toBeNull()
+    expect(overlaid[1]).toEqual({ ...remote[1], end_lat: DROP.lat, end_lng: DROP.lng })
+    expect(overlaid[0]).toBe(remote[0])
+    // Nothing queued: the open shot still awaits its end.
+    expect(liveHoleShots(HS, server(...overlayQueuedEnds(remote, [])), []).awaitingEnd).toBe('s2')
+  })
+})
 
 describe('liveHoleShots: one list of the live hole shots', () => {
   it('server rows come first, then queued shots in queue order; the next shot is count + 1', () => {
@@ -141,7 +176,7 @@ describe('liveHoleShots: one list of the live hole shots', () => {
     const old = { holeScoreId: 'hs-0', rows: [row('o1', TEE, { ob: true })] }
     const oldQueued = JSON.stringify({ id: 'o2', hole_score_id: 'hs-0', start_lat: 1, start_lng: 2 })
     const r = liveHoleShots(HS, old, [oldQueued])
-    expect(r).toEqual({ shots: [], count: 0, putts: 0, lastHoled: false, lastPutt: false })
+    expect(r).toEqual({ shots: [], count: 0, putts: 0, lastHoled: false, lastPutt: false, awaitingEnd: null })
     // No hole score yet: nothing.
     expect(liveHoleShots(null, server(row('s1', TEE)), [queued('q2', FAIRWAY)]).count).toBe(0)
   })

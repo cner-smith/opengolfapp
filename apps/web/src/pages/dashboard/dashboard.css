@@ -8,19 +8,6 @@
   transform-origin: left center;
 }
 
-.dash-row {
-  transition: background-color 150ms ease-out;
-}
-.dash-row:hover {
-  background: rgba(251, 248, 241, 0.9);
-}
-.dash-row .dash-row-score {
-  transition: transform 150ms ease-out;
-}
-.dash-row:hover .dash-row-score {
-  transform: translateX(2px);
-}
-
 .dash-live-bar {
   background: #a66a1f;
 }

@@ -12,13 +12,16 @@ import {
   isTeeLineShot,
   holeTeeBox,
   liveStrokeNumber,
+  playedHoleShotIndex,
+  playedHoleStroke,
   standsAtLastStart,
   tapToMarkNearPin,
   type CaptureMode,
   type ScreenBox,
   FEET_PER_YARD,
 } from '@oga/core'
-import { supabase } from '../../lib/supabase'
+import { enqueueHoleScorePatch } from '../../lib/db'
+import { syncPendingShots } from '../../lib/sync'
 import { useAuth } from '../../hooks/useAuth'
 import { useClubDispersion } from './hole/useClubDispersion'
 import { useClubWheel } from './hole/useClubWheel'
@@ -40,7 +43,15 @@ import { BackOnlineTag, useBackOnlineTag } from './BackOnline'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { bothTouchProps, IdleBlackout, useIdleBlackout, useMapKeysIdle } from './IdleBlackout'
 import { CoachOverlay, CoachProvider, CoachTarget, useCoach } from '../help/CoachMarks'
-import { LIVE_AIM_STEPS, LIVE_PLACE_STEPS, LIVE_PUTT_STEPS, PLAYED_HOLE_STEPS } from './coachSteps'
+import {
+  LIVE_AIM_STEPS,
+  LIVE_PLACE_STEPS,
+  LIVE_PLACE_TOUR,
+  LIVE_PLACE_TOUR_NEAR_GREEN,
+  LIVE_PUTT_STEPS,
+  NEAR_GREEN_YARDS,
+  PLAYED_HOLE_STEPS,
+} from './coachSteps'
 import { LiveRoundHeader, RoundOptionsMenu } from './LiveRoundHeader'
 import { APPR_RULER_FEET, TEE_RULER_YARDS, rulerValueAt } from './HoleMapOverlays'
 import { LiveRoundError } from './LiveRoundError'
@@ -213,16 +224,24 @@ export default function LiveRoundSession({
   const editMode = data.shots.length > 0 && (finalState.isRevisitingPlayedHole ||
     (holeNumber < furthestHoleReached && (!!data.currentHoleScore?.finished_at || editHole === holeNumber)))
 
-  // Which of this hole's played shots is selected in edit mode. Reset to the
-  // first shot on a hole switch; clamped into bounds whenever the shot count
-  // changes (e.g. after a delete shrinks it).
-  const [activeShotIdx, setActiveShotIdx] = useState(0)
+  // Which of this hole's played shots is selected in edit mode: the picked
+  // one, else the first, or none on a finished hole (#1875). The pick resets on
+  // a hole switch; clamped into bounds whenever the shot count changes (e.g.
+  // after a delete shrinks it).
+  // Reset in the render that sees the new hole, not an effect after it: the
+  // hero's roll key reads the index, and a render with the new hole and the
+  // old index turned the hero a second time (LIV-08).
+  const [pickedShotIdx, setPickedShotIdx] = useState<number | null>(null)
+  const [idxHole, setIdxHole] = useState(holeNumber)
+  if (idxHole !== holeNumber) {
+    setIdxHole(holeNumber)
+    setPickedShotIdx(null)
+  }
   useEffect(() => {
-    setActiveShotIdx(0)
-  }, [holeNumber])
-  useEffect(() => {
-    setActiveShotIdx((i) => Math.min(i, Math.max(0, data.shots.length - 1)))
+    setPickedShotIdx((i) => (i == null ? null : Math.min(i, Math.max(0, data.shots.length - 1))))
   }, [data.shots.length])
+  const activeShotIdx = playedHoleShotIndex(pickedShotIdx, !!data.currentHoleScore?.finished_at)
+  const activeShot = activeShotIdx == null ? undefined : data.shots[activeShotIdx]
 
   // A holed putt whose review was never saved (app killed / relaunched with the
   // sheet up) resumes in PLACE_BALL as "next shot". Reopen the review once per
@@ -296,7 +315,7 @@ export default function LiveRoundSession({
   const { selectClub, byClub } = useClubDispersion(user?.id)
   const { bag } = useUserBag({ seedIfEmpty: true })
   // In edit mode the hero reads the selected shot's start (#1115).
-  const heroBall = editMode ? data.shots[activeShotIdx]?.start ?? null : finalState.ball
+  const heroBall = editMode ? activeShot?.start ?? null : finalState.ball
 
   // Overlay sizing from the ruler. At rest it's the preset; while a finger
   // drags the ruler it's a fractional ruler position for the active mode. Circle radius = diameter-ft ÷ 2 ÷ 3.
@@ -332,9 +351,9 @@ export default function LiveRoundSession({
   // On the green: putting, or walking to the ball after a missed putt.
   const onGreenLive = finalState.roundState === 'PUTTING' ||
     (!editMode && finalState.roundState === 'PLACE_BALL' && data.lastShotPutt && !data.lastShotHoled)
-  const { ballToPinYards, puttDistanceFt, hero, heroDistance } = useHeroReadout({
+  const { ballToPinYards, puttDistanceFt, hero, heroDistance, handicap } = useHeroReadout({
     userId: user?.id, heroBall, pin: data.roundPin ?? data.storedPin, teeShot, unit, toDisplay,
-    editMode, selected: data.shots[activeShotIdx]?.captured, puttingLive: onGreenLive,
+    editMode, selected: activeShot?.captured, puttingLive: onGreenLive,
   })
 
   // "Made it" (#611 §15): the ball rolls into the cup over the committed
@@ -450,10 +469,14 @@ export default function LiveRoundSession({
   // on their own, "?" shows them all. Nothing while a sheet / dialog / menu
   // is up; a played hole shows its own (#1115).
   const rs = finalState.roundState
-  const coach = useCoach(
+  const coachSteps =
     menuOpen || pinPlacementOpen || activeDialog || green.open
       ? null
-      : editMode ? PLAYED_HOLE_STEPS : rs === 'PLACE_BALL' ? LIVE_PLACE_STEPS : rs === 'SET_AIM' ? LIVE_AIM_STEPS : rs === 'PUTTING' ? LIVE_PUTT_STEPS : null,
+      : editMode ? PLAYED_HOLE_STEPS : rs === 'PLACE_BALL' ? LIVE_PLACE_STEPS : rs === 'SET_AIM' ? LIVE_AIM_STEPS : rs === 'PUTTING' ? LIVE_PUTT_STEPS : null
+  const nearGreen = ballToPinYards != null && ballToPinYards <= NEAR_GREEN_YARDS
+  const coach = useCoach(
+    coachSteps,
+    coachSteps === LIVE_PLACE_STEPS ? (nearGreen ? LIVE_PLACE_TOUR_NEAR_GREEN : LIVE_PLACE_TOUR) : coachSteps,
   )
 
   const idle = useIdleBlackout({
@@ -519,22 +542,22 @@ export default function LiveRoundSession({
   // the start from before the move.
   const moveInFlightRef = useRef<Promise<boolean> | null>(null)
   const handleEditModeMove = async (loc: LatLng) => {
-    const shotId = data.shots[activeShotIdx]?.id
+    const shotId = activeShot?.id
     if (!shotId) return false
     moveInFlightRef.current = actions.moveShot(shotId, loc)
     return moveInFlightRef.current
   }
 
-  const handleDeleteActiveShot = () => setDeleteShotId(data.shots[activeShotIdx]?.id ?? null)
+  const handleDeleteActiveShot = () => setDeleteShotId(activeShot?.id ?? null)
 
   // Add inserts a shot after the selected one and selects it, ready to drag into place (#1114).
   const [adding, setAdding] = useState(false)
   const handleAddShot = async () => {
-    const after = data.shots[activeShotIdx]
-    if (!after) return
+    const after = activeShot
+    if (!after || activeShotIdx == null) return
     const start = insertedShotStart(after.start, data.shots[activeShotIdx + 1]?.start ?? null, data.roundPin ?? data.storedPin ?? null)
     setAdding(true)
-    if (await actions.insertShot(after.id, start)) setActiveShotIdx(activeShotIdx + 1)
+    if (await actions.insertShot(after.id, start)) setPickedShotIdx(activeShotIdx + 1)
     setAdding(false)
   }
 
@@ -582,13 +605,29 @@ export default function LiveRoundSession({
         yardsLabel={data.resolvedHole?.yards ? toDisplay(data.resolvedHole.yards) : null}
         // Strokes, not shots: an OB adds its penalty stroke ("hitting 4"). In
         // played-hole mode, the selected shot's stroke. Live, the shot the
-        // player stands at.
+        // player stands at; none while a scored hole's shots haven't loaded,
+        // which an offline relaunch stretches to ~20 s (#1812).
         shotNumber={editMode
-          ? activeShotIdx + 1 + actions.shotObs.slice(0, activeShotIdx).filter(Boolean).length
+          ? playedHoleStroke(activeShotIdx, actions.shotObs)
+          : data.shotsOutOfReach ? null
           : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
         distance={heroDistance}
+        // LIV-08: the hero rolls over only when a Mark moves the ball (either
+        // capture mode), the hole changes or a played shot is picked; never on
+        // GPS jitter or the aim's Confirm, which keeps the number. A hole's
+        // first state has the bare hole number whichever mode it opens in:
+        // a played hole's shots load a render after the hole changes and
+        // turn on edit mode, which turned the hero a second time.
+        heroRollKey={
+          editMode
+            ? pickedShotIdx != null ? `${holeNumber}:pick:${pickedShotIdx}` : `${holeNumber}`
+            : actions.stamp.hole === holeNumber ? `${holeNumber}:mark:${actions.stamp.n}` : `${holeNumber}`
+        }
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
+        // A finished hole opened with no shot picked (#1875): its score, no distance.
+        score={editMode && activeShotIdx == null ? data.currentHoleScore?.score ?? null : null}
         expected={hero?.expected ?? null}
+        handicap={handicap}
         onLeave={() => setActiveDialog('leave')}
         onPrev={() => actions.navigateHole(-1)}
         onNext={() => actions.navigateHole(1)}
@@ -623,7 +662,7 @@ export default function LiveRoundSession({
           // shot itself is the `ball` above, and shots after it aren't drawn
           // while stepping through an earlier one.
           previousShots={
-            editMode ? shotStarts.slice(0, activeShotIdx) : shotStarts
+            editMode ? shotStarts.slice(0, activeShotIdx ?? undefined) : shotStarts
           }
           // Read off `actions.shotObs`, not `data.shots[i].ob`, for the
           // same reason the chip/summary do (see summaryRows above) — our own
@@ -631,7 +670,7 @@ export default function LiveRoundSession({
           // Sliced identically to the starts so the two stay index-aligned
           // in edit mode too (#839).
           previousShotObs={
-            editMode ? actions.shotObs.slice(0, activeShotIdx) : actions.shotObs
+            editMode ? actions.shotObs.slice(0, activeShotIdx ?? undefined) : actions.shotObs
           }
           gpsPosition={finalState.gpsPosition}
           courseCenter={data.courseCenter}
@@ -659,7 +698,8 @@ export default function LiveRoundSession({
             !finalState.isRevisitingPlayedHole
           }
           tapToPlaceBall={!editMode}
-          focusOn={editMode ? data.shots[activeShotIdx]?.start ?? null : null}
+          markStamp={actions.stamp}
+          focusOn={editMode ? activeShot?.start ?? null : null}
           recenterRef={recenterRef}
           lefty={lefty}
           aimBallInset={footerHeight + BALL_ABOVE_DOCK}
@@ -730,12 +770,12 @@ export default function LiveRoundSession({
                 <ShotStepper
                   index={activeShotIdx}
                   count={data.shots.length}
-                  onPrev={() => setActiveShotIdx((i) => Math.max(0, i - 1))}
-                  onNext={() => setActiveShotIdx((i) => Math.min(data.shots.length - 1, i + 1))}
+                  onPrev={() => setPickedShotIdx(Math.max(0, (activeShotIdx ?? 0) - 1))}
+                  onNext={() => setPickedShotIdx(activeShotIdx == null ? 0 : Math.min(data.shots.length - 1, activeShotIdx + 1))}
                   onDelete={handleDeleteActiveShot}
-                  deleteDisabled={data.shots.length === 0}
+                  deleteDisabled={data.shots.length === 0 || activeShotIdx == null}
                   onAdd={handleAddShot}
-                  addDisabled={adding}
+                  addDisabled={adding || activeShotIdx == null}
                   onDone={editHole !== holeNumber || data.currentHoleScore.finished_at ? undefined : async () => {
                     await moveInFlightRef.current
                     finalState.setRoundState('SUMMARY')
@@ -865,24 +905,21 @@ export default function LiveRoundSession({
           // hole's hole_scores row is batch-created at round start.
           const hs = data.holeScores.find((s) => s.hole_id === holeId)
           if (!hs) return
-          // Optimistic update so the cell reflects the tap immediately.
-          // Roll back if the DB write fails so the UI doesn't lie.
-          const prev = hs.par
-          data.setHoleScores((cur) =>
-            cur.map((s) => (s.id === hs.id ? { ...s, par: newPar } : s)),
-          )
-          const { data: updated, error: parErr } = await supabase
-            .from('hole_scores')
-            .update({ par: newPar })
-            .eq('id', hs.id)
-            .select('id')
-          // 0 returned rows = RLS filtered the write while reporting
-          // success — the exact failure mode from #710. Treat as failure.
-          if (parErr || !updated || updated.length === 0) {
-            data.setHoleScores((cur) =>
-              cur.map((s) => (s.id === hs.id ? { ...s, par: prev } : s)),
-            )
+          // Through the hole-score queue like score and pin, so a par change
+          // made with no signal lands once the phone reconnects (#1823).
+          const setPar = (par: number | null) =>
+            data.setHoleScores((cur) => cur.map((s) => (s.id === hs.id ? { ...s, par } : s)))
+          setPar(newPar)
+          try {
+            await enqueueHoleScorePatch(hs, { par: newPar })
+          } catch (e) {
+            // Nothing queued: show the par that's stored, not the tap.
+            setPar(hs.par)
+            // eslint-disable-next-line no-console
+            console.warn('[hole/par-queue]', (e as Error).message)
+            return
           }
+          syncPendingShots().catch(() => undefined)
         }}
         setScorecardOpen={setScorecardOpen}
         activeDialog={activeDialog}

@@ -118,8 +118,9 @@ export function finishRoundPlan(input: FinishRoundInput): FinishRoundPlan {
 // Each hole's par and stroke index as played, for everything stamped at the
 // finish: par = the round's hole_scores.par (#710) over the played tee's
 // hole_tees.par over holes.par (owner rule Q4, resolveHole; #1456); stroke
-// index = the played tee's hole_tees.stroke_index over holes.stroke_index
-// (#1463). `teeRows` are the played tee's hole_tees rows only.
+// index = the round's hole_scores.stroke_index (#1821) over the played tee's
+// hole_tees.stroke_index over holes.stroke_index (#1463). `teeRows` are the
+// played tee's hole_tees rows only.
 export function holesAsPlayed(
   holes: HoleRow[],
   holeScores: HoleScoreRow[],
@@ -128,7 +129,8 @@ export function holesAsPlayed(
   const scoreByHole = new Map(holeScores.map((hs) => [hs.hole_id, hs]))
   const teeRowByHole = new Map(teeRows.map((ht) => [ht.hole_id, ht]))
   return holes.map((h) => {
-    const { par, strokeIndex } = resolveHole(h, teeRowByHole.get(h.id), { par: scoreByHole.get(h.id)?.par })
+    const hs = scoreByHole.get(h.id)
+    const { par, strokeIndex } = resolveHole(h, teeRowByHole.get(h.id), { par: hs?.par, stroke_index: hs?.stroke_index })
     return par !== h.par || strokeIndex !== h.stroke_index ? { ...h, par, stroke_index: strokeIndex } : h
   })
 }

@@ -24,6 +24,7 @@ import {
   selectBaselinePlan,
   validatePlanDraft,
   playFrequencyPlan,
+  practiceSkillLevel,
   resolvePlanForStorage,
   buildPlanPrompt,
   sanitizeFeedback,
@@ -377,7 +378,7 @@ Deno.serve(async (req) => {
   let articles: PlanArticle[]
   try {
     candidates = await getCandidatePool(supabase, {
-      skillLevel: profile.skill_level ?? 'developing',
+      skillLevel: practiceSkillLevel(profile.skill_level ?? 'developing'),
       goal: profile.goal ?? 'break_90',
       // NO facility gate (Decisions §4) — facilities are not passed to retrieval;
       // every drill is surfaced. Top weaknesses drive the gate; retrieval's

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { expectedStrokesCaption } from '@oga/core'
 import { Rocker } from '../../ui/Rocker'
 
 // #611 paper chrome for the web round map, ported from mobile's
@@ -101,8 +102,13 @@ export function HoleBlock(p: {
   result: HoleResult
   distance: { value: string; unit: string } | null
   expected: number | null
+  /** The handicap index `expected` is for; null = none set (DEFAULT_HANDICAP). */
+  handicap: number | null
   onPrev: () => void
   onNext: () => void
+  /** LIV-08: changes on a discrete event (a picked shot); the hero numbers
+   *  roll in then, and update in place otherwise. */
+  rollKey?: string
 }) {
   const sub = [
     p.par != null ? `Par ${p.par}` : null,
@@ -111,6 +117,8 @@ export function HoleBlock(p: {
   ]
     .filter(Boolean)
     .join(' · ')
+  const { caption, label } = expectedStrokesCaption(p.handicap, p.expected)
+  const long = (p.distance?.value.split('.')[0]?.length ?? 0) >= 4
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 50, padding: '0 2px' }}>
@@ -131,6 +139,7 @@ export function HoleBlock(p: {
           aria-label={p.distance ? `${p.distance.value} ${p.distance.unit} to the pin` : 'No pin set yet'}
           role="img"
         >
+          <span key={p.rollKey} className="hero-roll" style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
           {p.distance ? (
             <HeroNumber value={p.distance.value} unit={p.distance.unit} />
           ) : (
@@ -143,12 +152,17 @@ export function HoleBlock(p: {
               </span>
             </>
           )}
+          </span>
         </div>
-        <div style={{ flex: 1, minWidth: 0, padding: '0 8px 3px' }}>
-          <div style={{ ...serif, fontSize: 22, lineHeight: '24px', color: p.expected == null ? P.ink35 : P.ink }}>
+        {/* "to hole out" sits on the hero's baseline, as "to the pin" does (see
+            mobile HeroRow). */}
+        <div style={{ flex: 1, minWidth: 0, padding: '0 8px', marginBottom: -1 }} role="img" aria-label={label}>
+          <div key={p.rollKey} className="hero-roll" style={{ ...serif, fontSize: 22, lineHeight: '20px', whiteSpace: 'nowrap', color: p.expected == null ? P.ink35 : P.ink }}>
             {p.expected == null ? '—' : p.expected.toFixed(1)}
+            {/* Beside a 4-digit hero the column is too narrow for the word (as mobile). */}
+            {p.expected != null && !long && <span style={{ ...body, fontStyle: 'normal', fontSize: 12 }}> strokes</span>}
           </div>
-          <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink }}>strokes to hole out</div>
+          <div style={{ ...body, fontSize: 12, lineHeight: '15px', color: P.ink, whiteSpace: 'pre-line', textWrap: 'balance' }}>{caption}</div>
         </div>
         <ResultCorner result={p.result} />
       </div>
@@ -344,6 +358,9 @@ export function StepperRow({
 }
 
 // Adding is only offered off the last shot, as on mobile (#593).
+// Both Add shot faces share one width, so the Edit key beside them holds still.
+const ADD_W = 124
+
 export function FooterKeys({
   n,
   isLast,
@@ -372,10 +389,23 @@ export function FooterKeys({
       >
         Remove
       </button>
-      {isLast && (
-        <button type="button" className="key" onClick={onAdd} disabled={busy} style={{ ...label, padding: '0 12px 0 8px', gap: 6 }}>
+      {/* Adding is only off the last shot (#593); elsewhere the key keeps its
+          slot, disabled, so Edit never moves under the pointer (#1711). */}
+      {isLast ? (
+        <button type="button" className="key" onClick={onAdd} disabled={busy} style={{ ...label, padding: '0 12px 0 8px', gap: 6, minWidth: ADD_W }}>
           {Glyph.plus()}
           Add shot
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="key"
+          disabled
+          aria-label="Add shot, from the last shot"
+          style={{ ...label, padding: '0 10px', gap: 0, flexDirection: 'column', lineHeight: 1.15, minWidth: ADD_W }}
+        >
+          Add shot
+          <span style={{ fontSize: 11 }}>last shot only</span>
         </button>
       )}
       <button

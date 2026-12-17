@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../lib/typography'
 import { HardShadow, Key, KeyText, PaperSurface } from '../paper/Paper'
 import { HeroRow } from '../paper/HeroRow'
+import { RollSwap } from '../paper/RollSwap'
 import { Icon } from '../paper/icons'
-import { FONT_CAP, P, R } from '../paper/tokens'
+import { FONT_CAP, MAP_FONT_CAP, P, R } from '../paper/tokens'
 import { PressableTouch } from '../ui/PressableTouch'
 import { CoachTarget } from '../help/CoachMarks'
 
@@ -16,11 +17,18 @@ interface LiveRoundHeaderProps {
   holeCount: number
   par: number
   yardsLabel: string | null
-  shotNumber: number
+  /** Null = no shot named: a finished hole with none picked (#1875). */
+  shotNumber: number | null
+  /** A finished hole with no shot picked: its score takes the shot's place. */
+  score?: number | null
   distance: { value: string; unit: string } | null
+  /** Changes on a Mark / hole change / picked shot: the hero rolls over (LIV-08). */
+  heroRollKey: string
   /** A pin is set but there's no ball to measure from yet. */
   noBall?: boolean
   expected: number | null
+  /** The handicap index `expected` is for; null = none set (DEFAULT_HANDICAP). */
+  handicap: number | null
   onLeave: () => void
   onPrev: () => void
   onNext: () => void
@@ -34,7 +42,13 @@ interface LiveRoundHeaderProps {
 // (distance to the pin, expected strokes, Card key).
 export function LiveRoundHeader(p: LiveRoundHeaderProps) {
   const insets = useSafeAreaInsets()
-  const ordinal = ORDINAL[p.shotNumber - 1] ?? `${p.shotNumber}th`
+  const ordinal = p.shotNumber == null ? null : ORDINAL[p.shotNumber - 1] ?? `${p.shotNumber}th`
+  const tail = ordinal ? ` · ${ordinal} shot` : p.score ? ` · ${p.score} ${p.score === 1 ? 'stroke' : 'strokes'}` : ''
+  // The page turn's direction, latched once per hole change. Read from a ref
+  // moved on in an effect, a re-render before RollSwap's turn started (it waits
+  // two frames) saw the new hole as "last" and turned ‹ the way of ›.
+  const [turn, setTurn] = useState({ hole: p.holeNumber, dx: 14 })
+  if (turn.hole !== p.holeNumber) setTurn({ hole: p.holeNumber, dx: p.holeNumber > turn.hole ? 14 : -14 })
   return (
     <PaperSurface style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: P.ink, zIndex: 2 }}>
       <CoachTarget id="live.holes" style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 2 }}>
@@ -47,16 +61,30 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
         <View style={{ flex: 1, alignItems: 'center', paddingVertical: 3 }}>
           {/* Full row width: sized to its content, Android under-measures the
               italic Fraunces title and wraps the number onto a clipped line. */}
-          <Text maxFontSizeMultiplier={FONT_CAP}
-            numberOfLines={1}
-            style={[TYPE.serif, { alignSelf: 'stretch', textAlign: 'center', fontSize: 24, lineHeight: 28, color: P.ink }]}
-          >
-            {`Hole ${p.holeNumber}`}
-          </Text>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 13, lineHeight: 17, color: P.ink, textAlign: 'center' }]}>
-            Par {p.par}
-            {p.yardsLabel ? ` · ${p.yardsLabel}` : ''} · {ordinal} shot
-          </Text>
+          {/* LIV-08: a hole change turns the title like a page, the way the
+              round moved (old leaves 14 dp, 160 ms; new arrives, 200 ms). The
+              Par · yd line turns with it, so it never names the new hole
+              under the old title while the turn waits to start. */}
+          <View style={{ alignSelf: 'stretch' }}>
+            <RollSwap swapKey={p.holeNumber} dx={turn.dx} outMs={160} inMs={200}>
+              <Text maxFontSizeMultiplier={FONT_CAP}
+                numberOfLines={1}
+                style={[TYPE.serif, { alignSelf: 'stretch', textAlign: 'center', fontSize: 24, lineHeight: 28, color: P.ink }]}
+              >
+                {`Hole ${p.holeNumber}`}
+              </Text>
+              <Text
+                maxFontSizeMultiplier={MAP_FONT_CAP}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                style={[TYPE.body, { fontSize: 13, color: P.ink, textAlign: 'center' }]}
+              >
+                Par {p.par}
+                {p.yardsLabel ? ` · ${p.yardsLabel}` : ''}{tail}
+              </Text>
+            </RollSwap>
+          </View>
         </View>
         <NavButton label="Next hole" onPress={p.onNext} disabled={p.holeNumber >= p.holeCount}>
           <Icon.next size={20} color={P.inkDim} />
@@ -72,8 +100,10 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
       <CoachTarget id="live.hero">
       <HeroRow
         distance={p.distance}
-        emptyLabel={p.noBall ? 'mark your\nball' : undefined}
+        rollKey={p.heroRollKey}
+        emptyLabel={p.shotNumber == null ? 'pick a\nshot' : p.noBall ? 'mark your\nball' : undefined}
         expected={p.expected}
+        handicap={p.handicap}
         trailing={
           <CoachTarget id="live.card">
             <Key
@@ -82,7 +112,7 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
               faceStyle={{ minHeight: 44, flexDirection: 'row', gap: 6, paddingLeft: 9, paddingRight: 10 }}
             >
               <Icon.card size={18} />
-              <KeyText>Card</KeyText>
+              <KeyText fit>Card</KeyText>
             </Key>
           </CoachTarget>
         }

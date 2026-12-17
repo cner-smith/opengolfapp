@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useRouter } from 'expo-router'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
 import * as Sharing from 'expo-sharing'
 import { File, Paths } from 'expo-file-system'
 import {
@@ -30,6 +31,7 @@ import {
   stepPlusHandicap,
   typedHandicapSign,
   isValidUsername,
+  pencilTick,
 } from '@oga/core'
 import { getProfile, updateProfile } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
@@ -46,7 +48,9 @@ import { getSoundsOn, setSoundsOn } from '../../lib/sounds'
 import { getKeepScreenOn, setKeepScreenOn } from '../../lib/keepScreenOn'
 import { readDiagLog } from '../../lib/db'
 import { AppBar } from '../../components/ui/AppBar'
-import { SectionHead } from '../../components/paper/Section'
+import { PencilDraw } from '../../components/paper/PencilDraw'
+import { haptic } from '../../lib/haptics'
+import { Chips, CLOSE_MS, Group, Hint, NavRow, Row } from '../../components/profile/SettingsRows'
 import { PressableTouch } from '../../components/ui/PressableTouch'
 import { FONT_CAP, P, R } from '../../components/paper/tokens'
 import { HardShadow, Key, KeyText, PaperSurface } from '../../components/paper/Paper'
@@ -80,6 +84,7 @@ const SKILL_LABEL: Record<string, string> = {
   casual: 'Casual',
   developing: 'Developing',
   competitive: 'Competitive',
+  professional: 'Professional',
 }
 const GOAL_LABEL: Record<string, string> = {
   break_100: 'Break 100',
@@ -156,12 +161,29 @@ export default function ProfileTab() {
   // only ever non-zero for players who've also logged rated rounds on web.
   const [differentialsCount, setDifferentialsCount] = useState(0)
   const [saving, setSaving] = useState(false)
+  // The save strip's outcome: an error said in place (no Alert), or the moment
+  // it saved, which holds the strip up to say so.
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedAt, setSavedAt] = useState(0)
+  // An edit answers the error; it goes until the next save says otherwise.
+  useEffect(() => setSaveError(null), [username, handicap, plusToggle.plus])
   const [usernameTouched, setUsernameTouched] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  // One settings row open at a time; its editor sits under it.
+  // One settings row open at a time; its editor sits under it. Opening one
+  // while another is open closes that first, then opens (no Reduce Motion
+  // wait: there is no close to watch).
+  const reduce = useReducedMotion()
   const [openRow, setOpenRow] = useState<string | null>(null)
-  const toggleRow = (key: string) => setOpenRow((cur) => (cur === key ? null : key))
+  const nextRow = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => clearTimeout(nextRow.current ?? undefined), [])
+  const toggleRow = (key: string) => {
+    clearTimeout(nextRow.current ?? undefined)
+    if (openRow === key) return setOpenRow(null)
+    if (openRow == null || reduce) return setOpenRow(key)
+    setOpenRow(null)
+    nextRow.current = setTimeout(() => setOpenRow(key), CLOSE_MS)
+  }
 
   async function deleteAccount() {
     setDeleting(true)
@@ -246,14 +268,15 @@ export default function ProfileTab() {
     if (!user) return
     if (usernameInvalid) {
       setUsernameTouched(true)
-      Alert.alert('Username invalid', USERNAME_HELPER)
+      setSaveError(`Username: ${USERNAME_HELPER}`)
       return
     }
     const handicapField = readHandicapIndexField({ text: handicap, plus: plusToggle.plus })
     if ('error' in handicapField) {
-      Alert.alert(handicapField.error)
+      setSaveError(handicapField.error)
       return
     }
+    setSaveError(null)
     setSaving(true)
     const { data, error } = await updateProfile(supabase, user.id, {
       username: trimmedUsername || null,
@@ -269,13 +292,13 @@ export default function ProfileTab() {
     if (error) {
       // eslint-disable-next-line no-console
       console.error('[profile/save]', error.message)
-      Alert.alert('Save failed', humanizeProfileSaveError(error.message))
+      setSaveError(humanizeProfileSaveError(error.message))
       return
     }
     if (data) setProfile(data)
     setAppUnit(unit)
     setAppLefty(playsLefty)
-    Alert.alert('Saved', 'Profile updated.')
+    setSavedAt(Date.now())
   }
 
   function toggleFacility(f: string) {
@@ -319,7 +342,8 @@ export default function ProfileTab() {
           </PressableTouch>
         }
       />
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      {/* Room under the last group for the save strip when it is up. */}
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: dirty || savedAt ? 120 : 40 }} keyboardShouldPersistTaps="handled">
         {/* The one headline number: no tile, just the figure and what it is. */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginBottom: 6 }}>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 48, lineHeight: 54 }]}>
@@ -462,21 +486,6 @@ export default function ProfileTab() {
           </Row>
         </Group>
 
-        {dirty ? (
-          <Key
-            accessibilityLabel={saving ? 'Saving profile' : 'Save profile changes'}
-            tone="primary"
-            onPress={save}
-            // An open plus-handicap question must be answered first.
-            disabled={saving || usernameInvalid || plusToggle.asking}
-            style={{ marginTop: -8, marginBottom: 28 }}
-            faceStyle={{ minHeight: 50 }}
-          >
-            <KeyText tone="primary" bold size={15} disabled={saving || usernameInvalid || plusToggle.asking}>
-              {saving ? 'Saving…' : 'Save changes'}
-            </KeyText>
-          </Key>
-        ) : null}
 
         <Group title="On this phone" note="These save straight away.">
           <Row label="Aim view" value={aimTilt === 60 ? 'Flyover' : 'Flat'} open={openRow === 'aim'} onToggle={() => toggleRow('aim')} first>
@@ -507,7 +516,7 @@ export default function ProfileTab() {
         </Group>
 
         <Group title="Your data">
-          <NavRow label="Import rounds on the web" value="↗" onPress={() => void openWebImport()} first />
+          <NavRow label="Import rounds on the web" external onPress={() => void openWebImport()} first />
         </Group>
 
         <Group title="Help">
@@ -517,8 +526,8 @@ export default function ProfileTab() {
             first
           />
           <NavRow label="Export diagnostic log" onPress={() => void exportDiagLog()} />
-          <NavRow label="Data sources" value="↗" onPress={() => Linking.openURL(`${WEB_URL}/data-sources`)} />
-          <NavRow label="OGA on the web" value="oga.golf ↗" onPress={() => Linking.openURL(WEB_URL)} />
+          <NavRow label="Data sources" external onPress={() => Linking.openURL(`${WEB_URL}/data-sources`)} />
+          <NavRow label="OGA on the web" value="oga.golf" external onPress={() => Linking.openURL(WEB_URL)} />
         </Group>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginTop: -16, marginBottom: 28 }]}>
           Your rounds sync to the web: sign in at oga.golf with the same account for bigger charts.
@@ -529,8 +538,8 @@ export default function ProfileTab() {
             find Ko-fi / GitHub Sponsors on the site. Android keeps them. */}
         {Platform.OS !== 'ios' && (
           <Group title="Support OGA" note="OGA is free and open source. If it helps your game, consider buying us a round.">
-            <NavRow label="Ko-fi" value="↗" onPress={() => Linking.openURL('https://ko-fi.com/nartana')} first />
-            <NavRow label="GitHub Sponsors" value="↗" onPress={() => Linking.openURL('https://github.com/sponsors/cner-smith')} />
+            <NavRow label="Ko-fi" external onPress={() => Linking.openURL('https://ko-fi.com/nartana')} first />
+            <NavRow label="GitHub Sponsors" external onPress={() => Linking.openURL('https://github.com/sponsors/cner-smith')} />
           </Group>
         )}
 
@@ -575,6 +584,16 @@ export default function ProfileTab() {
         </Group>
       </ScrollView>
 
+      <SaveStrip
+        dirty={dirty}
+        saving={saving}
+        disabled={usernameInvalid || plusToggle.asking}
+        error={saveError}
+        savedAt={savedAt}
+        onSave={save}
+        onGone={() => setSavedAt(0)}
+      />
+
       <DeleteAccountModal
         visible={deleteOpen}
         busy={deleting}
@@ -583,124 +602,6 @@ export default function ProfileTab() {
       />
     </PaperSurface>
   )
-}
-
-function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <View style={{ marginBottom: 28 }}>
-      <SectionHead title={title} style={{ marginBottom: note ? 2 : 0 }} />
-      {note ? (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, lineHeight: 19, marginBottom: 4 }]}>
-          {note}
-        </Text>
-      ) : null}
-      {children}
-    </View>
-  )
-}
-
-// A settings row: plain label left, the current value right. Tapping opens
-// its editor underneath (one at a time).
-function Row({
-  label,
-  value,
-  serifValue,
-  open,
-  onToggle,
-  first,
-  children,
-}: {
-  label: string
-  value: string
-  serifValue?: boolean
-  open: boolean
-  onToggle: () => void
-  first?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <View style={{ borderTopWidth: first ? 0 : 1, borderColor: P.line }}>
-      <PressableTouch
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${value}`}
-        accessibilityState={{ expanded: open }}
-        onPress={onToggle}
-        style={rowStyle}
-      >
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15 }]}>
-          {label}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
-          <Text
-            maxFontSizeMultiplier={FONT_CAP}
-            numberOfLines={1}
-            style={[
-              serifValue ? TYPE.serifUpright : TYPE.body,
-              { color: serifValue ? P.ink : P.inkDim, fontSize: serifValue ? 18 : 15, flexShrink: 1, textAlign: 'right' },
-            ]}
-          >
-            {value}
-          </Text>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink45, fontSize: 16 }]}>
-            {open ? '⌃' : '⌄'}
-          </Text>
-        </View>
-      </PressableTouch>
-      {open ? <View style={{ paddingBottom: 16 }}>{children}</View> : null}
-    </View>
-  )
-}
-
-function NavRow({
-  label,
-  value,
-  danger,
-  first,
-  onPress,
-}: {
-  label: string
-  value?: string
-  danger?: boolean
-  first?: boolean
-  onPress: () => void
-}) {
-  return (
-    <PressableTouch
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[rowStyle, { borderTopWidth: first ? 0 : 1, borderColor: P.line }]}
-    >
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: danger ? P.neg : P.ink, fontSize: 15 }]}>
-        {label}
-      </Text>
-      <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 15 }]}>
-        {value ?? ''}
-        {danger ? '' : '  ›'}
-      </Text>
-    </PressableTouch>
-  )
-}
-
-function Chips({ children }: { children: React.ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{children}</View>
-}
-
-function Hint({ children }: { children: React.ReactNode }) {
-  return (
-    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginTop: 8 }]}>
-      {children}
-    </Text>
-  )
-}
-
-const rowStyle = {
-  minHeight: 52,
-  flexDirection: 'row' as const,
-  alignItems: 'center' as const,
-  justifyContent: 'space-between' as const,
-  gap: 16,
-  paddingVertical: 12,
 }
 
 const inputStyle = {
@@ -714,6 +615,118 @@ const inputStyle = {
   fontSize: 15,
   color: P.ink,
 } as const
+
+const TICK = pencilTick(7)
+const STRIP_TRAVEL = 64
+
+// Unsaved edits raise a paper strip from the bottom edge, above the tab bar:
+// 'Unsaved changes' and the Save key, wherever on the page the edit was. It
+// rises 64 dp in 220 ms (ease-out) and drops in 160 ms. Saved, the key reads
+// 'Saved' with a pencil tick drawn beside it and a success haptic, and the
+// strip leaves 900 ms later. An error is said in the strip, in brick, and the
+// strip shakes 6 dp three times (300 ms). Reduce Motion: it appears and goes
+// without travel, and an error shows without the shake.
+function SaveStrip({
+  dirty,
+  saving,
+  disabled,
+  error,
+  savedAt,
+  onSave,
+  onGone,
+}: {
+  dirty: boolean
+  saving: boolean
+  disabled: boolean
+  error: string | null
+  savedAt: number
+  onSave: () => void
+  onGone: () => void
+}) {
+  const reduce = useReducedMotion()
+  const up = dirty || savedAt > 0
+  const [mounted, setMounted] = useState(up)
+  if (up && !mounted) setMounted(true)
+  // The strip keeps the words it rose with while it drops: clearing savedAt is
+  // what sends it down, and reading that straight flipped it back to 'Unsaved
+  // changes' for the 160 ms drop (#1841).
+  const [justSaved, setJustSaved] = useState(savedAt > 0)
+  if (up && justSaved !== savedAt > 0) setJustSaved(savedAt > 0)
+  const y = useSharedValue(up ? 0 : STRIP_TRAVEL)
+  const x = useSharedValue(0)
+
+  useEffect(() => {
+    if (up) {
+      y.value = reduce ? 0 : withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) })
+      return
+    }
+    y.value = reduce ? STRIP_TRAVEL : withTiming(STRIP_TRAVEL, { duration: 160, easing: Easing.in(Easing.cubic) })
+    const t = setTimeout(() => setMounted(false), reduce ? 0 : 160)
+    return () => clearTimeout(t)
+  }, [up, reduce, y])
+
+  useEffect(() => {
+    if (savedAt === 0) return
+    haptic('success')
+    const t = setTimeout(onGone, 900)
+    return () => clearTimeout(t)
+    // onGone is a fresh closure each render; the save moment drives this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedAt])
+
+  useEffect(() => {
+    if (!error || reduce) return
+    x.value = withSequence(
+      ...[6, -6, 6, -6, 6, 0].map((to) => withTiming(to, { duration: 50 })),
+    )
+  }, [error, reduce, x])
+
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { translateX: x.value }] }))
+  if (!mounted) return null
+  return (
+    <Animated.View
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: P.raised,
+          borderTopWidth: 1,
+          borderColor: P.ink,
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: 12,
+        },
+        style,
+      ]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15, flex: 1 }]}>
+          {justSaved ? 'Profile saved' : 'Unsaved changes'}
+        </Text>
+        <Key
+          accessibilityLabel={justSaved ? 'Saved' : saving ? 'Saving profile' : 'Save profile changes'}
+          tone={justSaved ? 'raised' : 'primary'}
+          onPress={onSave}
+          // An open plus-handicap question must be answered first.
+          disabled={saving || disabled || justSaved}
+          faceStyle={{ minHeight: 46, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+        >
+          {justSaved ? <PencilDraw marks={TICK} width={16} height={16} viewBox="-8 -8 16 16" duration={300} /> : null}
+          <KeyText tone={justSaved ? 'raised' : 'primary'} bold size={15} disabled={!justSaved && (saving || disabled)}>
+            {justSaved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+          </KeyText>
+        </Key>
+      </View>
+      {error ? (
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.neg, fontSize: 13, lineHeight: 18, marginTop: 8 }]}>
+          {error}
+        </Text>
+      ) : null}
+    </Animated.View>
+  )
+}
 
 // What the live round did on this phone (#1105), for a bug report.
 async function exportDiagLog() {

@@ -21,7 +21,6 @@ export function FittingsWithCoachesArticle() {
   return (
     <View>
       <ArticleHeader
-        kicker="Working with coaches · Fittings with coaches"
         title="A lesson changes the swing; a fitting fits it."
       />
 

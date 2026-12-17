@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Text, View, useWindowDimensions } from 'react-native'
+import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg'
 import { parseLocalDate, symmetricNiceTicks } from '@oga/core'
 import { FONT, TYPE } from '../../lib/typography'
@@ -8,6 +9,8 @@ interface SGTrendChartProps {
   // x is an ordinal (even spacing); date labels the ends
   data: { x: number; y: number; date: string }[]
 }
+
+const AnimatedPolyline = Animated.createAnimatedComponent(Polyline)
 
 const HEIGHT = 200
 const PAD = { top: 12, right: 16, bottom: 28, left: 32 }
@@ -29,6 +32,16 @@ export function SGTrendChart({ data }: SGTrendChartProps) {
   const px = (x: number) => PAD.left + ((x - xMin) / xSpan) * plotW
   const py = (y: number) => PAD.top + (1 - (y + yMax) / (2 * yMax)) * plotH
   const points = data.map((d) => `${px(d.x)},${py(d.y)}`).join(' ')
+  const length = data.reduce((sum, d, i) => (i === 0 ? 0 : sum + Math.hypot(px(d.x) - px(data[i - 1]!.x), py(d.y) - py(data[i - 1]!.y))), 0)
+
+  // The line draws on left to right (700 ms, in-out) after the bars (#1619).
+  const reduce = useReducedMotion()
+  const drawn = useSharedValue(reduce ? 1 : 0)
+  useEffect(() => {
+    if (reduce) return
+    drawn.value = withDelay(700, withTiming(1, { duration: 700, easing: Easing.inOut(Easing.cubic) }))
+  }, [reduce, drawn])
+  const lineProps = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - drawn.value) }))
 
   return (
     <View>
@@ -58,7 +71,16 @@ export function SGTrendChart({ data }: SGTrendChartProps) {
             </SvgText>
           ))}
         {/* SG line */}
-        {data.length >= 2 && <Polyline points={points} fill="none" stroke="#1F3D2C" strokeWidth={1.5} />}
+        {data.length >= 2 && (
+          <AnimatedPolyline
+            points={points}
+            fill="none"
+            stroke="#1F3D2C"
+            strokeWidth={1.5}
+            strokeDasharray={[length, length]}
+            animatedProps={lineProps}
+          />
+        )}
       </Svg>
     </View>
   )

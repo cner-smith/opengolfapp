@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -35,10 +35,15 @@ import {
   GREEN_DATA_HELP_LINE,
   GREEN_DATA_URL,
   greenDataHelpShown,
+  endPictures,
+  firstPictures,
+  switchPictures,
+  type GreenPictures,
 } from '@oga/core'
 import { haptic } from '../../../lib/haptics'
 import { TYPE } from '../../../lib/typography'
 import { Key, KeyText, Rocker } from '../../paper/Paper'
+import { RollSwap } from '../../paper/RollSwap'
 import { Primary } from '../../paper/Dock'
 import { Icon } from '../../paper/icons'
 import { MAP_KEY, P } from '../../paper/tokens'
@@ -46,6 +51,7 @@ import { fitGreen, fitGreenWithBars, GreenDrawing, screenFrame, type ScreenFrame
 import { keyColor, sendGreenReport, SLOPE_FULL_PCT, useGreenMaps, type PreparedGreen } from './greenData'
 import { GreenMapLayers } from './GreenMapLayers'
 import { addFixLater, dropFixLater, GreenRedraw } from './GreenRedraw'
+import { fadeTop, PictureSlot, type TopOpacity } from './PictureSlot'
 import { BunkersOnMap, withSand } from './Bunkers'
 
 // The green view (#1381, design locked on #1379). Nothing is on the map
@@ -361,7 +367,7 @@ function GreenKey({
           {/* The trailing space keeps Android from clipping the italic's last figure. */}
           {sheet ? `${Math.round(sheet.onPaces)} on · ${Math.round(sheet.sidePaces)} ${sheet.side === 'left' ? 'L' : 'R'} ` : 'Set pin '}
         </Text>
-        <KeyText size={11}>Green</KeyText>
+        <KeyText size={11} fit>Green</KeyText>
       </View>
     </Pressable>
   )
@@ -575,20 +581,58 @@ function Detail(
   const sand = green.bunkers.length > 0
   // The view zooms out to take in the bunkers; the pin-sheet bars sit past them.
   const drawn = useMemo(() => withSand(frame, green.bunkers), [frame, green.bunkers])
-  const layout = fitGreenWithBars(drawn, G0, G0, sand ? 0.7 : 0.64)
-  const flagPin = pin ?? greenMiddle(green.ring)
+  // Kept between renders, with flagPin, so a switch's commits skip the pictures already drawn (#1840).
+  const layout = useMemo(() => fitGreenWithBars(drawn, G0, G0, sand ? 0.7 : 0.64), [drawn, G0, sand])
+  const flagPin = useMemo(() => pin ?? greenMiddle(green.ring), [pin, green.ring])
   const [fx, fy] = frame.to(flagPin)
   const flagPx = [(fx - layout.vx) * layout.s, (fy - layout.vy) * layout.s] as const
   const start = useRef<[number, number]>([0, 0])
   const moved = useRef<GeoPoint | null>(null)
   // Touch moves can outrun the screen: the pin (and its paces) move at most once a frame.
   const frameReq = useRef(0)
+  const depth = Math.round((frame.box.y1 - frame.box.y0) / PACE_M)
+  // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
+  const shownFor = (mode: GreenMode, held: boolean): GreenMode =>
+    greenLayersVisible({ held, view: mode, lidar: lidar != null, paceLines: false }).colour ? mode : 'plain'
+  const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
+  const shown = shownFor(p.mode, dragging)
+  // The pictures on screen (#1829, rules in core switchPictures): the target at
+  // full underneath, the one it replaces fading over it. Reduce Motion swaps at
+  // once. The latest pictures live in a ref, so a switch decides on them at the
+  // tap, before React renders it (#1840); the state follows for the render.
+  const reduce = useReducedMotion()
+  const [pics, setPics] = useState(() => firstPictures(shown))
+  const picsRef = useRef(pics)
+  const topRef = useRef<TopOpacity | null>(null)
+  const setPictures = (next: GreenPictures<GreenMode>) => {
+    if (next === picsRef.current) return
+    picsRef.current = next
+    setPics(next)
+  }
+  const fadeEnded = (fadeN: number) => setPictures(endPictures(picsRef.current, fadeN))
+  const fadeLive = (fadeN: number) => picsRef.current.top !== null && picsRef.current.fadeN === fadeN
+  const switchTo = (to: GreenMode) => {
+    const c = picsRef.current
+    // Only a top already on screen is read and turned; one not drawn yet is at full.
+    const top = c.top && topRef.current?.id === c.top.id ? topRef.current : null
+    const { pics: next, turn } = switchPictures(c, to, top ? top.o.value : 1, reduce)
+    // A dropped top is turned out too: it is drawn until the commit that removes it.
+    if (turn && top) fadeTop(top, turn.to, turn.fadeN, fadeEnded)
+    setPictures(next)
+  }
+  // Anything else that changes the mode shown (Reduce Motion, a mode loaded
+  // from storage) switches after the render; the tap and the flag switch at once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => switchTo(shown), [shown, reduce])
+  // Built after switchTo and shownFor: the gesture callbacks are worklets, which
+  // capture what they use when built, so a later const is undefined in them.
   const pan = Gesture.Pan()
     .runOnJS(true)
     .minDistance(0)
     .onBegin(() => {
       start.current = frame.to(flagPin)
       moved.current = null
+      switchTo(shownFor(p.mode, true))
       setDragging(true)
     })
     .onUpdate((e) => {
@@ -603,6 +647,7 @@ function Detail(
     .onFinalize(() => {
       cancelAnimationFrame(frameReq.current)
       frameReq.current = 0
+      switchTo(shownFor(p.mode, false))
       setDragging(false)
       if (moved.current) {
         setPin(moved.current)
@@ -610,11 +655,20 @@ function Detail(
         void p.onSetPin(moved.current)
       }
     })
-
-  const depth = Math.round((frame.box.y1 - frame.box.y0) / PACE_M)
-  // The flag is held while dragging: the picture drops to Plain and the rails show (#1385).
-  const layers = greenLayersVisible({ held: dragging, view: p.mode, lidar: lidar != null, paceLines: false })
-  const shown: GreenMode = layers.colour ? p.mode : 'plain'
+  const picture = {
+    green,
+    frame: drawn,
+    layout,
+    width: G0,
+    height: G0,
+    pin: flagPin,
+    sheet,
+    holeNumber: p.holeNumber,
+    flagHeight: 30,
+    dashed: green.lidar === 'pending',
+    rails: layers.rails,
+    pinToSand: p.sandPacesOn,
+  }
   const tilt = lidar?.tilt ?? null
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null
   // The shape first; a false front gets its own line rather than hiding it (#1402).
@@ -637,25 +691,33 @@ function Detail(
             { value: 'slope', label: 'Slope', disabled: !lidar },
           ]}
           value={lidar ? p.mode : 'plain'}
-          onChange={(m) => m && p.onMode(m)}
+          onChange={(m) => {
+            if (!m) return
+            switchTo(shownFor(m, dragging))
+            p.onMode(m)
+          }}
         />
       </Animated.View>
       <Animated.View style={[{ position: 'absolute', left: gsq.x, top: gsq.y, width: G0, height: G0 }, p.greenStyle]}>
-        <GreenDrawing
-          green={green}
-          frame={drawn}
-          layout={layout}
-          width={G0}
-          height={G0}
-          mode={shown}
-          pin={flagPin}
-          sheet={sheet}
-          holeNumber={p.holeNumber}
-          flagHeight={30}
-          dashed={green.lidar === 'pending'}
-          rails={layers.rails}
-          pinToSand={p.sandPacesOn}
-        />
+        {/* LIV-18: a mode switch crossfades the old picture away over the new
+            (180 ms); outline, rulers and flag are the same in both, so only
+            the data changes. */}
+        {[pics.bottom, pics.top].map(
+          (pic, i) =>
+            pic && (
+              <PictureSlot
+                key={pic.id}
+                id={pic.id}
+                fade={i === 0 ? null : pics.topIn ? 'in' : 'out'}
+                fadeN={pics.fadeN}
+                topRef={topRef}
+                live={fadeLive}
+                onEnd={fadeEnded}
+              >
+                <GreenDrawing {...picture} mode={pic.mode} />
+              </PictureSlot>
+            ),
+        )}
         <GestureDetector gesture={pan}>
           <View
             accessibilityLabel="Pin: drag to move"
@@ -682,7 +744,9 @@ function Detail(
                 <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
               </View>
               {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
-              {p.mode !== 'plain' && <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} />}
+              <RollSwap swapKey={p.mode} outMs={180} inMs={180}>
+                {p.mode !== 'plain' ? <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} /> : null}
+              </RollSwap>
             </>
           ) : (
             <>

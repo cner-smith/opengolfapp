@@ -27,7 +27,7 @@ import { FONT } from '../../../lib/typography'
 export function GuideToFittingsArticle() {
   return (
     <View>
-      <ArticleHeader kicker="Your equipment · Golf fittings" title="Golf fittings." />
+      <ArticleHeader title="Golf fittings." />
 
       <H3>There is no such thing as "getting fit"</H3>
       <P>

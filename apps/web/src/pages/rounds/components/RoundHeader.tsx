@@ -1,5 +1,5 @@
 import type { Database } from '@oga/supabase'
-import { formatToPar, isFinishedRound, resolveCourseTee } from '@oga/core'
+import { formatPlayedDate, formatToPar, isFinishedRound, resolveCourseTee } from '@oga/core'
 
 type RoundRow = Database['public']['Tables']['rounds']['Row']
 type CourseTeeRow = Database['public']['Tables']['course_tees']['Row']
@@ -14,7 +14,8 @@ interface RoundHeaderProps {
   tees: CourseTeeRow[]
   holesPlayed: number
   holeCount: number
-  /** The running total and its to-par, for the subtitle. */
+  /** The running total and its to-par, for the subtitle; left out on the
+   *  Scorecard tab, whose summary carries it (#1733). */
   score?: number
   toPar?: number | null
   completePending: boolean
@@ -67,17 +68,20 @@ export function RoundHeader({
           </div>
         )}
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.4 }}>
-          {playedOn(round.played_at)}
+          {formatPlayedDate(round.played_at, 'header')}
           {round.tee_color ? ` · ${round.tee_color[0]!.toUpperCase()}${round.tee_color.slice(1)} tees` : ''}
           {' · '}
           {holesPlayed === holeCount ? `${holeCount} holes` : `${holesPlayed} of ${holeCount} holes`}
           {score != null && score > 0 && (
             <>
               {' · '}
-              <span className="font-serif italic tabular" style={{ fontSize: 16, fontWeight: 500 }}>
-                {score}
+              {/* One unit, so '(+16)' never wraps alone (#1733). */}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                <span className="font-serif italic tabular" style={{ fontSize: 16, fontWeight: 500 }}>
+                  {score}
+                </span>
+                {toPar != null && ` (${formatToPar(toPar)})`}
               </span>
-              {toPar != null && ` (${formatToPar(toPar)})`}
             </>
           )}
         </div>
@@ -112,13 +116,6 @@ export function RoundHeader({
       </div>
     </header>
   )
-}
-
-// "Sun 18 Oct", from the round's local yyyy-mm-dd date.
-function playedOn(date: string) {
-  const [y, m, d] = date.split('-').map(Number)
-  if (!y || !m || !d) return date
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 function RoundRatingLine({
