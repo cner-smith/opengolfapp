@@ -79,7 +79,6 @@ export function useDeleteRound() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rounds', user?.id] })
-      qc.invalidateQueries({ queryKey: ['sg', user?.id] })
       qc.invalidateQueries({ queryKey: ['detailed-stats', user?.id] })
     },
   })
