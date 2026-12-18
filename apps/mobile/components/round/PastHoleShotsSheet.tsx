@@ -151,7 +151,8 @@ export function PastHoleShotsSheet({
   ) {
     setSaving(true)
     // This green goes with the shot's Save (Cancel drops it). First, so a
-    // failure leaves the shot's edits unwritten too.
+    // failure leaves the shot's edits unwritten too; a shot failure after it
+    // leaves the stimp written. One outside 5–16 isn't saved, as at setup.
     if (greenStimp !== undefined && green) {
       const { error } = await saveHoleGreenStimp(green.holeScore, greenStimp)
       if (error) {

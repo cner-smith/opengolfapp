@@ -212,8 +212,10 @@ export function ShotEntryModal({
       ...draftToShotUpdate(draft),
     }
     try {
-      // First, so a failed stimp leaves nothing half-written (a retried add
-      // can't insert the shot twice).
+      // First, so a failed stimp writes nothing (a retried add can't insert
+      // the shot twice). If the shot then fails, the stimp stays written; a
+      // retry writes the shot alone. A typed stimp outside 5–16 isn't saved,
+      // as at round setup.
       if (greenDraft !== undefined && holeScore) {
         const { error } = await saveHoleGreenStimp(qc, holeScore, greenDraft)
         if (error) throw error
