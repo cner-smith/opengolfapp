@@ -488,6 +488,13 @@ grant execute on function public.update_hole_tee(uuid, uuid, double precision, d
 -- ---------------------------------------------------------------------------
 -- Shared: pipeline tees (no created_by) and tees from the course's own
 -- submitter. Any other player's tee is theirs alone.
+-- A player's tee that someone else already played stays shared: it becomes
+-- course data, as a service-role update would make it (prod had 3 on
+-- 2026-12-18, real rated tees on pipeline courses). Runs before the guard.
+update public.course_tees t set created_by = null
+where t.created_by is not null
+  and exists (select 1 from public.rounds r
+              where r.course_tee_id = t.id and r.user_id <> t.created_by);
 drop policy if exists "Anyone can read course tees" on public.course_tees;
 create policy "Read shared course tees and your own"
   on public.course_tees for select
