@@ -14,6 +14,13 @@ export function scoreBelowShots(score: number, shotRows: number): boolean {
   return score < shotRows
 }
 
+/** The score the review sheet may name (headline, "In one.", pencil mark):
+ *  none (0) while it is below the shot rows, since that score can't be saved
+ *  (#1897). */
+export function nameableScore(score: number, shotRows: number): number {
+  return scoreBelowShots(score, shotRows) ? 0 : score
+}
+
 export function readScoreEntry(typed: number, stored: number, shots: number): ScoreEntry {
   if (!(typed > 0) || typed === stored) return { kind: 'keep' }
   if (scoreBelowShots(typed, shots)) return { kind: 'belowShots', shots }

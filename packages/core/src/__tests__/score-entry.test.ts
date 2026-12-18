@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { belowShotsMessage, readScoreEntry, scoreBelowShots } from '../score-entry'
+import { belowShotsMessage, nameableScore, readScoreEntry, scoreBelowShots } from '../score-entry'
 
 describe('readScoreEntry', () => {
   it('a cleared cell keeps the stored score instead of saving 0 (#1828)', () => {
@@ -30,6 +30,15 @@ describe('scoreBelowShots', () => {
     expect(scoreBelowShots(7, 6)).toBe(false)
     expect(scoreBelowShots(0, 1)).toBe(true)
     expect(scoreBelowShots(0, 0)).toBe(false)
+  })
+})
+
+describe('nameableScore', () => {
+  it('names no result for a score below the shot rows (#1897)', () => {
+    expect(nameableScore(2, 3)).toBe(0)
+    expect(nameableScore(3, 3)).toBe(3)
+    expect(nameableScore(5, 3)).toBe(5)
+    expect(nameableScore(0, 0)).toBe(0)
   })
 })
 
