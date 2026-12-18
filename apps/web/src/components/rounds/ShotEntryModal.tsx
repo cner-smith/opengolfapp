@@ -100,8 +100,10 @@ export function ShotEntryModal({
   const holeScore = useHoleScores(roundId).data?.find((h) => h.id === holeScoreId)
   const qc = useQueryClient()
   // This green as typed, written with the shot on Save (Cancel drops it, as
-  // it drops the shot's edits). undefined = untouched or not a stimp.
-  const [greenDraft, setGreenDraft] = useState<number | null | undefined>(undefined)
+  // it drops the shot's edits). undefined = untouched; 'bad' = outside 5–16,
+  // which refuses Save (and ‹ ›) until fixed. Each refusal bumps the count.
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined | 'bad'>(undefined)
+  const [greenRefusals, setGreenRefusals] = useState(0)
   const { bag } = useUserBag()
 
   // Source club options from the user's bag (in_bag rows, in sort_order).
@@ -193,6 +195,11 @@ export function ShotEntryModal({
   async function save(): Promise<boolean> {
     if (!user) return false
     setSaveError(null)
+    // A This green outside 5–16 refuses the save while the field shows.
+    if (greenDraft === 'bad' && isPuttShot(draft.lieType) && holeScore) {
+      setGreenRefusals((n) => n + 1)
+      return false
+    }
     // Derive the shot_number from the freshest shot list at save time, not
     // from draft.shotNumber. cancelEdit() recomputed the draft number from a
     // stale render closure, so a second consecutive add reused the previous
@@ -214,9 +221,8 @@ export function ShotEntryModal({
     try {
       // First, so a failed stimp writes nothing (a retried add can't insert
       // the shot twice). If the shot then fails, the stimp stays written; a
-      // retry writes the shot alone. A typed stimp outside 5–16 isn't saved,
-      // as at round setup.
-      if (greenDraft !== undefined && holeScore) {
+      // retry writes the shot alone.
+      if (greenDraft !== undefined && greenDraft !== 'bad' && holeScore) {
         const { error } = await saveHoleGreenStimp(qc, holeScore, greenDraft)
         if (error) throw error
         setGreenDraft(undefined)
@@ -530,9 +536,11 @@ export function ShotEntryModal({
                   stored={holeScore.green_stimp}
                   prefill={round.data?.green_stimp ?? STIMP_DEFAULT}
                   onChange={(v) => {
-                    setGreenDraft(v)
+                    // After a touch, undefined means "not a stimp".
+                    setGreenDraft(v === undefined ? 'bad' : v)
                     setDirty(true)
                   }}
+                  refusals={greenRefusals}
                 />
               </PickerField>
             )}

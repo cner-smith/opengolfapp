@@ -23,6 +23,8 @@ import { toUserMessage } from '../../lib/errors'
 // `onChange` until the player edits it, so an untouched prefill stores
 // nothing. Then: a number or null (cleared) when it reads, undefined while it
 // doesn't (out of 5–16: the inline message shows and nothing is saved).
+// Each new `refusals` count (a Save the caller refused over it) shakes the
+// box (reduced motion: still), focuses it and reads the message out.
 export function StimpInput({
   label,
   caption,
@@ -30,6 +32,7 @@ export function StimpInput({
   prefill,
   onChange,
   disabled = false,
+  refusals = 0,
 }: {
   label: string
   caption: string
@@ -37,6 +40,7 @@ export function StimpInput({
   prefill: number
   onChange: (v: number | null | undefined) => void
   disabled?: boolean
+  refusals?: number
 }) {
   const id = useId()
   const [text, setText] = useState(() => formatStimp(stored ?? prefill))
@@ -46,6 +50,20 @@ export function StimpInput({
   useEffect(() => {
     if (!touched) setText(formatStimp(stored ?? prefill))
   }, [stored, prefill, touched])
+
+  const rowRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (refusals === 0) return
+    // A head-shake: 6 px each way, settling, 300 ms.
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      rowRef.current?.animate(
+        [0, -6, 6, -5, 5, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+        { duration: 300, easing: 'ease-out' },
+      )
+    }
+    inputRef.current?.focus()
+  }, [refusals])
 
   // The caption (or the 5–16 message) above the box, as on mobile, where a
   // line under it sat behind the keyboard.
@@ -59,8 +77,13 @@ export function StimpInput({
       >
         {bad ? STIMP_RANGE_MESSAGE : caption}
       </span>
-      <div className="flex items-center" style={{ gap: 8 }}>
+      {/* Re-keyed per refusal so a screen reader announces it each time. */}
+      <span key={refusals} role="alert" className="sr-only">
+        {refusals > 0 ? STIMP_RANGE_MESSAGE : ''}
+      </span>
+      <div ref={rowRef} className="flex items-center" style={{ gap: 8 }}>
         <input
+          ref={inputRef}
           type="text"
           inputMode="decimal"
           value={text}

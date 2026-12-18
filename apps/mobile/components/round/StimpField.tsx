@@ -3,7 +3,8 @@
 // Never in the live round. Its own file for round/[id]'s 1,000-line cap.
 // Same control as web's StimpField: a typed number in feet.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Text, TextInput, View } from 'react-native'
+import { AccessibilityInfo, Alert, Text, TextInput, View } from 'react-native'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
 import { useFocusEffect } from 'expo-router'
 import {
   COURSE_STIMP_CAPTION,
@@ -27,6 +28,8 @@ import { FONT_CAP, P, R } from '../paper/tokens'
 // `onChange` until the player edits it, so an untouched prefill stores
 // nothing. Then: a number or null (cleared) when it reads, undefined while it
 // doesn't (out of 5–16: the inline message shows and nothing is saved).
+// Each new `refusals` count (a Save the caller refused over it) shakes the
+// box (Reduce Motion: still), focuses it and reads the message out.
 export function StimpInput({
   accessibilityLabel,
   caption,
@@ -34,6 +37,7 @@ export function StimpInput({
   prefill,
   onChange,
   editable = true,
+  refusals = 0,
 }: {
   accessibilityLabel: string
   caption: string
@@ -41,6 +45,7 @@ export function StimpInput({
   prefill: number
   onChange: (v: number | null | undefined) => void
   editable?: boolean
+  refusals?: number
 }) {
   const [text, setText] = useState(() => formatStimp(stored ?? prefill))
   const [touched, setTouched] = useState(false)
@@ -49,6 +54,21 @@ export function StimpInput({
   useEffect(() => {
     if (!touched) setText(formatStimp(stored ?? prefill))
   }, [stored, prefill, touched])
+
+  const inputRef = useRef<TextInput>(null)
+  const reduce = useReducedMotion()
+  const shakeX = useSharedValue(0)
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }))
+  useEffect(() => {
+    if (refusals === 0) return
+    // A head-shake: 6 dp each way, settling, ~300 ms.
+    if (!reduce) {
+      const t = (to: number) => withTiming(to, { duration: 50 })
+      shakeX.value = withSequence(t(-6), t(6), t(-5), t(5), t(-2), t(0))
+    }
+    inputRef.current?.focus()
+    AccessibilityInfo.announceForAccessibility(STIMP_RANGE_MESSAGE)
+  }, [refusals, reduce, shakeX])
 
   // The caption (or the 5–16 message) sits above the box: Android pans the
   // window only far enough to show the box (#1698), and iOS scrolls the
@@ -64,8 +84,9 @@ export function StimpInput({
           {caption}
         </Text>
       )}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, shakeStyle]}>
         <TextInput
+          ref={inputRef}
           value={text}
           onChangeText={(t) => {
             setText(t)
@@ -100,7 +121,7 @@ export function StimpInput({
           ]}
         />
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, color: P.ink }]}>ft</Text>
-      </View>
+      </Animated.View>
     </View>
   )
 }

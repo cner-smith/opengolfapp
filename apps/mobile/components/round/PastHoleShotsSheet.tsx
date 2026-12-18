@@ -152,7 +152,7 @@ export function PastHoleShotsSheet({
     setSaving(true)
     // This green goes with the shot's Save (Cancel drops it). First, so a
     // failure leaves the shot's edits unwritten too; a shot failure after it
-    // leaves the stimp written. One outside 5–16 isn't saved, as at setup.
+    // leaves the stimp written.
     if (greenStimp !== undefined && green) {
       const { error } = await saveHoleGreenStimp(green.holeScore, greenStimp)
       if (error) {
@@ -394,8 +394,10 @@ function EditShotSheet({
 }: EditShotSheetProps) {
   const insets = useSafeAreaInsets()
   const stacked = useStackedLabels()
-  // This green as typed; undefined = untouched or not a stimp.
-  const [greenDraft, setGreenDraft] = useState<number | null | undefined>(undefined)
+  // This green as typed: undefined = untouched; 'bad' = outside 5–16, which
+  // refuses Save (and ‹ ›) until fixed. Each refusal bumps `greenRefusals`.
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined | 'bad'>(undefined)
+  const [greenRefusals, setGreenRefusals] = useState(0)
   const [draft, setDraft] = useState<DraftShot>(() => shotRowToDraft(shot))
   const edit = (patch: Partial<DraftShot>) => setDraft((d) => ({ ...d, ...patch }))
   const result: ResultValue = {
@@ -438,6 +440,12 @@ function EditShotSheet({
   const subtitle = [holeNumber != null ? `Hole ${holeNumber}` : null, toPin].filter(Boolean).join(' · ')
 
   const buildUpdates = () => draftToShotUpdate(draft)
+  const save = (next?: ShotRow | null) => {
+    if (greenDraft !== 'bad') return onSave(buildUpdates(), next, greenDraft)
+    // Only while the field shows (a putt); otherwise the bad entry is dropped.
+    if (isPutt) setGreenRefusals((n) => n + 1)
+    else onSave(buildUpdates(), next)
+  }
 
   const { pan, cardStyle } = useSwipeToDismiss(onClose)
   const scrollRef = useRef<ScrollView>(null)
@@ -453,7 +461,7 @@ function EditShotSheet({
     <Key
       accessibilityLabel={dir === 'prev' ? 'Previous shot' : 'Next shot'}
       disabled={!target || saving}
-      onPress={() => onSave(buildUpdates(), target, greenDraft)}
+      onPress={() => save(target)}
       faceStyle={{ width: 44, height: 44 }}
     >
       {dir === 'prev' ? (
@@ -563,7 +571,9 @@ function EditShotSheet({
                     caption={THIS_GREEN_CAPTION}
                     stored={green.holeScore.green_stimp}
                     prefill={green.courseStimp ?? STIMP_DEFAULT}
-                    onChange={setGreenDraft}
+                    // After a touch, undefined means "not a stimp".
+                    onChange={(v) => setGreenDraft(v === undefined ? 'bad' : v)}
+                    refusals={greenRefusals}
                   />
                 </PickerField>
               )}
@@ -628,7 +638,7 @@ function EditShotSheet({
             accessibilityLabel="Save shot edits"
             tone="primary"
             disabled={saving}
-            onPress={() => onSave(buildUpdates(), undefined, greenDraft)}
+            onPress={() => save()}
             style={{ flex: 1 }}
             faceStyle={{ minHeight: 49 }}
           >
