@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { haptic } from '../../lib/haptics'
 import { playCup } from '../../lib/sounds'
-import { ActivityIndicator, BackHandler, Dimensions, View } from 'react-native'
+import { ActivityIndicator, BackHandler, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { HoleMap, type LatLng } from './HoleMap'
 import type { KeyColumn, OffscreenArrow } from './HoleMap.types'
 import { HoleReviewSheet } from './HoleReviewSheet'
 import { ShotStepper } from './ShotStepper'
 import {
+  firstShotOrReplay,
   insertedShotStart,
   isTeeLineShot,
   liveStrokeNumber,
@@ -54,8 +55,8 @@ import {
 import { LiveRoundHeader, RoundOptionsMenu } from './LiveRoundHeader'
 import { APPR_RULER_FEET, TEE_RULER_YARDS, rulerValueAt } from './HoleMapOverlays'
 import { LiveRoundError } from './LiveRoundError'
-import { PuttDrop, PUTT_DROP_SHEET_DELAY_MS, ROLL_MS } from './markers/PuttDrop'
-import Animated, { useReducedMotion } from 'react-native-reanimated'
+import { PuttDrop, ROLL_MS, usePuttDrop } from './markers/PuttDrop'
+import Animated from 'react-native-reanimated'
 import { P } from '../paper/tokens'
 
 // Aim framing (#611 §13): the ball sits this far above the dock top, so its
@@ -306,6 +307,37 @@ export default function LiveRoundSession({
     else setApprRailIdx(i)
   }
 
+  const actions = useShotActions({
+    id: roundId,
+    user,
+    holeNumber,
+    captureMode,
+    data,
+    state: finalState,
+    setPinPlacementOpen,
+    setActiveDialog,
+    // URL sync fires here — only on user-driven navigation (Next /
+    // Prev / Finish), not on every render. A reactive useEffect that
+    // depended on the parent's onHoleChange prop looped because the
+    // prop was a new arrow on every parent render → effect re-fired →
+    // setParams → parent re-render → ...
+    onHoleChange: (next) => {
+      setHoleNumber(next)
+      syncHoleToUrl?.(next)
+    },
+    // Fires ONLY from advanceAfterHole (a genuine finish) — see the prop's
+    // own doc comment in useShotActions.ts. This is the one place
+    // `furthestHoleReached` is allowed to move off a `holeNumber` change;
+    // navigateHole's peeks go through `onHoleChange` above instead, which
+    // never touches it (fix round 2, C1 residual).
+    onAdvanceHole: (next, rewind) => {
+      setFurthestHoleReached((f) => (rewind ? next : Math.max(f, next)))
+      setHoleNumber(next)
+      syncHoleToUrl?.(next)
+    },
+    onRoundCompleted,
+  })
+
   // Each new shot opens on the ruler its shot calls for (#964): the Tee arc
   // only for a par 4/5 drive, the Appr circle for everything else — a par-3
   // tee shot included, which strokes gained counts as an approach. A manual
@@ -316,8 +348,9 @@ export default function LiveRoundSession({
   // is still on its start (marked on the tee = still the tee shot), else the next.
   const atLastStart = finalState.roundState === 'PLACE_BALL' &&
     standsAtLastStart(finalState.ballSource, finalState.ball, data.shots[data.shots.length - 1]?.start ?? null, data.lastShotPutt)
-  // Penalties left out: the shot (row) number, as SG's off-the-tee rule reads it.
-  const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) === 1)
+  // That shot by row, not stroke; the first or its replay after an OB is a tee shot, as SG reads it (#1910).
+  const shotIdx = editMode ? activeShotIdx : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) - 1
+  const teeShot = isTeeLineShot(holePar, shotIdx != null && firstShotOrReplay(shotStarts, actions.shotObs, shotIdx, finalState.ball))
   useEffect(() => {
     if (holePar == null) return
     setOverlayMode(teeShot ? 'tee' : 'appr')
@@ -331,27 +364,9 @@ export default function LiveRoundSession({
     editMode, selected: activeShot?.captured, puttingLive: onGreenLive,
   })
 
-  // "Made it" (#611 §15): the ball rolls into the cup over the committed
-  // state; the review sheet waits until 100 ms after the drop. Skipped under
-  // reduce motion or when the ball / cup can't be put on screen.
-  const projectRef = useRef<((pts: LatLng[]) => Promise<[number, number][] | null>) | null>(null)
-  const [puttDrop, setPuttDrop] = useState<{ from: [number, number]; to: [number, number] } | null>(null)
-  const [sheetHeld, setSheetHeld] = useState(false)
-  const holeOver = finalState.roundState === 'SUMMARY'
-  const reviewOpen = holeOver && !sheetHeld
-  const reduceMotion = useReducedMotion()
-  const endPuttDrop = useCallback(() => setPuttDrop(null), [])
-  const playPuttDrop = async () => {
-    const cup = data.roundPin ?? data.storedPin
-    if (reduceMotion || !finalState.ball || !cup) return
-    setSheetHeld(true)
-    setTimeout(() => setSheetHeld(false), PUTT_DROP_SHEET_DELAY_MS)
-    const pts = await projectRef.current?.([finalState.ball, cup]).catch(() => null)
-    const { width, height } = Dimensions.get('window')
-    const onScreen = (p?: [number, number]) => !!p && p[0] >= 0 && p[0] <= width && p[1] >= 0 && p[1] <= height
-    if (onScreen(pts?.[0]) && onScreen(pts?.[1])) setPuttDrop({ from: pts![0]!, to: pts![1]! })
-    else setSheetHeld(false)
-  }
+  // "Made it" (#611 §15): the ball rolls into the cup; the review sheet waits for the drop.
+  const { projectRef, puttDrop, sheetHeld, holeOver, reviewOpen, reduceMotion, endPuttDrop, playPuttDrop } =
+    usePuttDrop(finalState.roundState, finalState.ball, data.roundPin ?? data.storedPin)
 
   const totalShotsThisHole = data.shotCount
 
@@ -389,37 +404,6 @@ export default function LiveRoundSession({
   // Manual ball placement: the player's spot holds until the shot is saved
   // (liveBall). The map drag/tap goes through here.
   const placeBallManually = (loc: LatLng, by: 'tap' | 'drag') => finalState.dispatchBall({ type: 'placed', at: loc, by })
-
-  const actions = useShotActions({
-    id: roundId,
-    user,
-    holeNumber,
-    captureMode,
-    data,
-    state: finalState,
-    setPinPlacementOpen,
-    setActiveDialog,
-    // URL sync fires here — only on user-driven navigation (Next /
-    // Prev / Finish), not on every render. A reactive useEffect that
-    // depended on the parent's onHoleChange prop looped because the
-    // prop was a new arrow on every parent render → effect re-fired →
-    // setParams → parent re-render → ...
-    onHoleChange: (next) => {
-      setHoleNumber(next)
-      syncHoleToUrl?.(next)
-    },
-    // Fires ONLY from advanceAfterHole (a genuine finish) — see the prop's
-    // own doc comment in useShotActions.ts. This is the one place
-    // `furthestHoleReached` is allowed to move off a `holeNumber` change;
-    // navigateHole's peeks go through `onHoleChange` above instead, which
-    // never touches it (fix round 2, C1 residual).
-    onAdvanceHole: (next, rewind) => {
-      setFurthestHoleReached((f) => (rewind ? next : Math.max(f, next)))
-      setHoleNumber(next)
-      syncHoleToUrl?.(next)
-    },
-    onRoundCompleted,
-  })
 
   // The green view (#1381): the mini green key, the view, and its map layers.
   const green = useGreenView({
@@ -753,6 +737,7 @@ export default function LiveRoundSession({
           tapToMark={tapToMark}
           isRevisitingPlayedHole={finalState.isRevisitingPlayedHole}
           totalShotsThisHole={totalShotsThisHole}
+          obShot={actions.lastShotStroke}
           finishesRound={actions.finishesRound}
           lefty={lefty}
           // Played-hole edit surface (Step 3) — in the footer in place of the
@@ -763,6 +748,7 @@ export default function LiveRoundSession({
                 <ShotStepper
                   index={activeShotIdx}
                   count={data.shots.length}
+                  obs={actions.shotObs}
                   onPrev={() => setPickedShotIdx(Math.max(0, (activeShotIdx ?? 0) - 1))}
                   onNext={() => setPickedShotIdx(activeShotIdx == null ? 0 : Math.min(data.shots.length - 1, activeShotIdx + 1))}
                   onDelete={handleDeleteActiveShot}

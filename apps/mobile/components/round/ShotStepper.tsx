@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native'
+import { playedHoleStroke } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { Key, KeyText } from '../paper/Paper'
 import { Icon } from '../paper/icons'
@@ -10,6 +11,9 @@ export interface ShotStepperProps {
   index: number | null
   /** Total number of played shots on this hole. */
   count: number
+  /** Each played shot's OB flag: the label numbers strokes, as the header
+   *  does, so an OB's penalty stroke counts (#1910). */
+  obs: readonly boolean[]
   onPrev: () => void
   onNext: () => void
   onDelete: () => void
@@ -29,6 +33,7 @@ export interface ShotStepperProps {
 export function ShotStepper({
   index,
   count,
+  obs,
   onPrev,
   onNext,
   onDelete,
@@ -43,6 +48,7 @@ export function ShotStepper({
   const displayIndex = count > 0 ? Math.min(Math.max(index ?? 0, 0), count - 1) : 0
   const atStart = index == null || displayIndex <= 0
   const atEnd = index != null && displayIndex >= count - 1
+  const strokes = count + obs.slice(0, count).filter(Boolean).length
   return (
     <View style={{ gap: GAP }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: GAP, paddingTop: 2 }}>
@@ -58,7 +64,7 @@ export function ShotStepper({
           maxFontSizeMultiplier={FONT_CAP}
           style={[TYPE.serif, { flex: 1, textAlign: 'center', fontSize: 18, color: P.ink }]}
         >
-          {index == null ? `${count} ${count === 1 ? 'shot' : 'shots'}` : `Shot ${displayIndex + 1} of ${count}`}
+          {index == null ? `${strokes} ${strokes === 1 ? 'shot' : 'shots'}` : `Shot ${playedHoleStroke(displayIndex, obs)} of ${strokes}`}
         </Text>
         <Key
           accessibilityLabel="Next shot"

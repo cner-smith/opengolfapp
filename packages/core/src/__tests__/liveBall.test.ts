@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, markStartSource, startSourceAfterMove, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, markStartSource, startSourceAfterMove, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, reviewedShotStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -355,5 +355,20 @@ describe('startSourceAfterMove: a moved start was placed again (owner 2026-12-18
 
   it('a start with nothing stored before counts as moved', () => {
     expect(startSourceAfterMove(null, DRAGGED)).toBe('hand')
+  })
+})
+
+describe('reviewedShotStroke: the review row label (#1910)', () => {
+  const rows = [
+    { shotResult: 'ob' as const, penalty: false },
+    { penalty: true },
+    { penalty: false },
+  ]
+  it('counts each OB and Penalty stroke before the row, not its own', () => {
+    expect(rows.map((_, i) => reviewedShotStroke(rows, i))).toEqual([1, 3, 5])
+  })
+  it('rows with no penalties are numbered 1, 2, 3', () => {
+    const clean = rows.map(() => ({ penalty: false }))
+    expect(clean.map((_, i) => reviewedShotStroke(clean, i))).toEqual([1, 2, 3])
   })
 })

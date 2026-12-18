@@ -11,6 +11,7 @@ import {
   markSpot as markSpotOf,
   markStartSource,
   playedAsReplay,
+  playedHoleStroke,
   PUTTING_RADIUS_YARDS,
   stepsSayStill,
   type CaptureMode,
@@ -81,8 +82,11 @@ export interface UseShotActionsResult extends UseShotEditsResult, UseRoundEndRes
   clearRoundPin: () => Promise<void>
   markBallHere: (opts?: { toGreen?: boolean }) => Promise<void>
   /** The shot the last Mark measured (its start → the marked spot, #1087), while the
-   *  next shot still starts at that spot; null after a delete, re-place, drag or hole change. */
+   *  next shot still starts at that spot; null after a delete, re-place, drag or hole change.
+   *  `shot` is its stroke, as the header counts them: an earlier OB adds one (#1910). */
   lastHit: { shot: number; yards: number } | null
+  /** The hole's last saved shot, by stroke: the OB question names it (#1910). */
+  lastShotStroke: number
   /** Every Mark, counted (n; 0 = none yet): the spot, the last saved start it
    *  measured from, and the hole. Drives the ink stamp and the hero roll (LIV-07/08). */
   stamp: { n: number; hole: number; at: LatLng; from: LatLng | null }
@@ -815,7 +819,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     mark.hole === holeNumber &&
     !playedAsReplay(shotObs[mark.shot - 1] === true, mark.yards) &&
     (at(shots[mark.shot]?.start, mark) || (shots.length === mark.shot && at(ball, mark)))
-      ? { shot: mark.shot, yards: mark.yards }
+      ? { shot: playedHoleStroke(mark.shot - 1, shotObs) ?? mark.shot, yards: mark.yards }
       : null
 
   return {
@@ -828,6 +832,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     clearRoundPin,
     markBallHere,
     lastHit,
+    lastShotStroke: playedHoleStroke(shots.length - 1, shotObs) ?? 0,
     stamp,
     notOnGreen,
     confirmAim,

@@ -1,13 +1,16 @@
-import { useEffect } from 'react'
-import { View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Dimensions, View } from 'react-native'
 import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated'
+import type { LatLng } from '../HoleMap'
+import type { RoundState } from '../hole/types'
 import { P } from '../../paper/tokens'
 
 /** Release → the drop frame (the ball reaches the cup). */
@@ -17,6 +20,32 @@ const RIPPLE_MS = 300
 const BALL = 12
 /** From release to the drop landing — the review sheet rises 100 ms after. */
 export const PUTT_DROP_SHEET_DELAY_MS = ROLL_MS + DROP_MS + 100
+
+type Screen = [number, number]
+
+// Plays the drop over the committed state: the review sheet waits until 100 ms
+// after it. Skipped under reduce motion or when the ball / cup can't be put on
+// screen. `projectRef` is filled by the map (screen points for map points).
+export function usePuttDrop(roundState: RoundState, ball: LatLng | null, cup: LatLng | null) {
+  const projectRef = useRef<((pts: LatLng[]) => Promise<Screen[] | null>) | null>(null)
+  const [puttDrop, setPuttDrop] = useState<{ from: Screen; to: Screen } | null>(null)
+  const [sheetHeld, setSheetHeld] = useState(false)
+  const holeOver = roundState === 'SUMMARY'
+  const reviewOpen = holeOver && !sheetHeld
+  const reduceMotion = useReducedMotion()
+  const endPuttDrop = useCallback(() => setPuttDrop(null), [])
+  const playPuttDrop = async () => {
+    if (reduceMotion || !ball || !cup) return
+    setSheetHeld(true)
+    setTimeout(() => setSheetHeld(false), PUTT_DROP_SHEET_DELAY_MS)
+    const pts = await projectRef.current?.([ball, cup]).catch(() => null)
+    const { width, height } = Dimensions.get('window')
+    const onScreen = (p?: Screen) => !!p && p[0] >= 0 && p[0] <= width && p[1] >= 0 && p[1] <= height
+    if (onScreen(pts?.[0]) && onScreen(pts?.[1])) setPuttDrop({ from: pts![0]!, to: pts![1]! })
+    else setSheetHeld(false)
+  }
+  return { projectRef, puttDrop, sheetHeld, holeOver, reviewOpen, reduceMotion, endPuttDrop, playPuttDrop }
+}
 
 // "Made it" (#611 §15, "roll & drop"): the ball rolls home along a slight
 // break curve (240 ms, 1−(1−s)^1.7 — dying at the hole), then drops into the

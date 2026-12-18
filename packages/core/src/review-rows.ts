@@ -5,6 +5,7 @@
 import { isPuttShot, obCount, type ReviewedShotRow } from './round'
 import { nameableScore } from './score-entry'
 import { REPLAY_YARDS } from './sg-calculator'
+import type { GeoPoint as LatLng } from './shot-dispersion-geo'
 import { haversineYards } from './units'
 
 // A shot played from within REPLAY_YARDS of where an OB or a penalty shot was
@@ -12,6 +13,25 @@ import { haversineYards } from './units'
 // live dock reads it on a Mark's yardage from the last start.
 export function playedAsReplay(penalized: boolean, yardsFromThatStart: number): boolean {
   return penalized && yardsFromThatStart <= REPLAY_YARDS
+}
+
+// Whether shot `index` is the hole's first, or a replay of it through any run
+// of re-tees: the shot it replaces keeps its category, as SG reads it
+// (perShotSG, #1094), so the live ruler opens a re-tee on the Tee ruler
+// (#1910). `starts` = the hole's shot starts in order; the shot after the
+// last one starts at `ball`. `obs[i]` = shot i went OB or took a penalty.
+export function firstShotOrReplay(
+  starts: readonly LatLng[],
+  obs: readonly boolean[],
+  index: number,
+  ball: LatLng | null,
+): boolean {
+  for (let i = index; i > 0; i--) {
+    const from = starts[i - 1]
+    const at = i < starts.length ? starts[i] : ball
+    if (!from || !at || !playedAsReplay(obs[i - 1] === true, haversineYards(from.lat, from.lng, at.lat, at.lng))) return false
+  }
+  return true
 }
 
 type ReplayRowFields = Pick<ReviewedShotRow, 'shotResult' | 'penalty' | 'startLat' | 'startLng'>

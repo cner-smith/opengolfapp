@@ -14,6 +14,7 @@ import {
   reviewNamedScore,
   reviewRowsAfterEdit,
   reviewScoreUnchecked,
+  reviewedShotStroke,
   reviewedShotYards,
   reviewedPuttLengthFt,
   scoreBelowShots,
@@ -311,6 +312,7 @@ export function HoleReviewSheet({
             <ShotRow
               key={row.shotNumber}
               row={row}
+              stroke={reviewedShotStroke(rows, idx)}
               shotYards={reviewedShotYards(rows, idx)}
               onOpenAimer={() => setAimingShot(row.shotNumber)}
               onChange={(next) => {
@@ -401,6 +403,7 @@ export function HoleReviewSheet({
           return (
             <AimerOverlay
               row={rows[idx]!}
+              stroke={reviewedShotStroke(rows, idx)}
               onChange={(next) =>
                 setRows((prev) => {
                   const copy = prev.slice()
@@ -545,10 +548,12 @@ function DrawnGolfMark({ toPar, seed }: { toPar: number; seed: number }) {
 // pin = the read), mirroring the old putting sheet. #791
 function AimerOverlay({
   row,
+  stroke,
   onChange,
   onClose,
 }: {
   row: ReviewedShotRow
+  stroke: number
   onChange: (next: ReviewedShotRow) => void
   onClose: () => void
 }) {
@@ -562,7 +567,7 @@ function AimerOverlay({
   return (
     <div
       role="dialog"
-      aria-label={`Read the green, shot ${row.shotNumber}`}
+      aria-label={`Read the green, shot ${stroke}`}
       style={{
         position: 'absolute',
         top: 0,
@@ -588,7 +593,7 @@ function AimerOverlay({
           Aim &amp; break
         </div>
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 2 }}>
-          Shot {row.shotNumber} · read the green
+          Shot {stroke} · read the green
         </div>
       </div>
       <div
