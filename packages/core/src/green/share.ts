@@ -7,7 +7,8 @@
 // player's drawings (supabase/functions/share-green-outlines).
 import type { GeoPoint } from '../shot-dispersion-geo'
 import { outlineCrossesItself, pointInRing, ringAreaM2 } from '../green-outline'
-import { HIDE_TILT_PCT } from './layers'
+// From slope, not layers: layers → shape → words → share would close a require cycle.
+import { HIDE_TILT_PCT } from './slope'
 
 export const MATCH_IOU = 0.85
 export const MATCH_GAP_M = 1

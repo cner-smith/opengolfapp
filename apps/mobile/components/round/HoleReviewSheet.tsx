@@ -27,6 +27,7 @@ import {
   LIE_TYPE_LABELS,
   legacyShotResult,
   combinedBreakDirection,
+  clubChipLabel,
   formatClubLabel,
   horizontalBreakFromAim,
   isPuttEntry,
@@ -649,7 +650,7 @@ function ShotRow({
   const lengthFt = reviewedPuttLengthFt(row)
   const toggle = (f: NonNullable<typeof open>) => setOpen((o) => (o === f ? null : f))
   const rawClubLabel = clubOptions.find((c) => c.value === row.club)?.label ?? String(row.club)
-  const clubLabel = rawClubLabel.charAt(0).toUpperCase() + rawClubLabel.slice(1)
+  const clubLabel = clubChipLabel(rawClubLabel)
   const slopeSet = row.lieSlopeForward != null || row.lieSlopeSide != null
   const result: ResultValue = {
     contact: row.contact ?? null,

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ScrollView, Text, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { PressableTouch } from '../../ui/PressableTouch'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
@@ -65,6 +65,21 @@ export function RoundSetupStep({
   const [greenStimp, setGreenStimp] = useState<number | null>(null)
   // The day played (#1912); a live round is today.
   const [playedAt, setPlayedAt] = useState(todayLocalDate)
+  // Android pans the whole window to show a focused box the keyboard would
+  // cover, which pushed this header under the status bar (#1915). So the
+  // stimp box is scrolled up clear of the keyboard as it's touched: the touch
+  // comes before the focus, so the window has nothing left to pan. The bottom
+  // room lets the scroll go that far; it goes when the box lets go of focus.
+  const scrollRef = useRef<ScrollView>(null)
+  const stimpY = useRef(0)
+  const [lifts, setLifts] = useState(0)
+  const [lifted, setLifted] = useState(false)
+  const { height: windowHeight } = useWindowDimensions()
+  useEffect(() => {
+    if (lifts === 0) return
+    const f = requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: stimpY.current, animated: false }))
+    return () => cancelAnimationFrame(f)
+  }, [lifts])
   // #1054: a player's first live round opens on "Just track my round" (live
   // shot tracking was what made new players quit early), and the round after
   // their first finished one nudges toward shot patterns. Read from Home's
@@ -134,7 +149,7 @@ export function RoundSetupStep({
       </Text>
 
       <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 18 }}>
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: lifted ? windowHeight / 2 : 18 }}>
         {mode === 'live' && (
           <View style={{ marginBottom: 22 }}>
             <SectionHead title="How do you want to track it?" />
@@ -218,10 +233,24 @@ export function RoundSetupStep({
           </Text>
         )}
 
-        <SectionHead title="Course stimp" />
+        <View onLayout={(e) => (stimpY.current = e.nativeEvent.layout.y)}>
+          <SectionHead title="Course stimp" />
+        </View>
         <View style={{ marginBottom: 22 }}>
           {/* Untouched or out of range, the round starts without one. */}
-          <StimpInput accessibilityLabel={COURSE_STIMP_LABEL} caption={COURSE_STIMP_CAPTION} stored={null} prefill={STIMP_DEFAULT} onChange={(v) => setGreenStimp(v ?? null)} editable={!busy} />
+          <StimpInput
+            accessibilityLabel={COURSE_STIMP_LABEL}
+            caption={COURSE_STIMP_CAPTION}
+            stored={null}
+            prefill={STIMP_DEFAULT}
+            onChange={(v) => setGreenStimp(v ?? null)}
+            editable={!busy}
+            onFocusStart={Platform.OS === 'android' ? () => {
+              setLifted(true)
+              setLifts((n) => n + 1)
+            } : undefined}
+            onFocusEnd={() => setLifted(false)}
+          />
         </View>
 
         <SectionHead title="Tee played" style={{ marginBottom: 4 }} />

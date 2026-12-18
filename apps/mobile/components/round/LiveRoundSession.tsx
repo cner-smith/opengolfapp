@@ -337,7 +337,8 @@ export default function LiveRoundSession({
   const projectRef = useRef<((pts: LatLng[]) => Promise<[number, number][] | null>) | null>(null)
   const [puttDrop, setPuttDrop] = useState<{ from: [number, number]; to: [number, number] } | null>(null)
   const [sheetHeld, setSheetHeld] = useState(false)
-  const reviewOpen = finalState.roundState === 'SUMMARY' && !sheetHeld
+  const holeOver = finalState.roundState === 'SUMMARY'
+  const reviewOpen = holeOver && !sheetHeld
   const reduceMotion = useReducedMotion()
   const endPuttDrop = useCallback(() => setPuttDrop(null), [])
   const playPuttDrop = async () => {
@@ -592,11 +593,14 @@ export default function LiveRoundSession({
         // played-hole mode, the selected shot's stroke. Live, the shot the
         // player stands at; none while a scored hole's shots haven't loaded,
         // which an offline relaunch stretches to ~20 s (#1812).
-        shotNumber={editMode
+        // Behind the hole's review there's no next shot: no "fifth shot", no
+        // distance or strokes to hole out for a ball that is in.
+        holeOver={holeOver}
+        shotNumber={holeOver ? null : editMode
           ? playedHoleStroke(activeShotIdx, actions.shotObs)
           : data.shotsOutOfReach ? null
           : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
-        distance={heroDistance}
+        distance={holeOver ? null : heroDistance}
         // LIV-08: the hero rolls over only when a Mark moves the ball (either
         // capture mode), the hole changes or a played shot is picked; never on
         // GPS jitter or the aim's Confirm, which keeps the number. A hole's
@@ -611,7 +615,7 @@ export default function LiveRoundSession({
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         // A finished hole opened with no shot picked (#1875): its score, no distance.
         score={editMode && activeShotIdx == null ? data.currentHoleScore?.score ?? null : null}
-        expected={hero?.expected ?? null}
+        expected={holeOver ? null : hero?.expected ?? null}
         handicap={handicap}
         onLeave={() => setActiveDialog('leave')}
         onPrev={() => actions.navigateHole(-1)}

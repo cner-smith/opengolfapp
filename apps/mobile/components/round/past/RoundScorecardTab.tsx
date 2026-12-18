@@ -494,6 +494,9 @@ function HoleTable({
   // the save is out, so it starts at the commit, not after the round trip; a
   // failed save goes back to the stored score.
   const [lastEdit, setLastEdit] = useState<{ holeId: string; prevToPar: number; score: number; saving: boolean } | null>(null)
+  // The card's cells in reading order (score, putts, next hole's score…): the
+  // keyboard's Next moves on to the next one, not out to the header.
+  const cells = useRef(new Map<string, TextInput | null>())
   const commit = (h: HoleRow, par: number, patch: { score?: number; putts?: number | null }) => {
     haptic('tick')
     const score = patch.score
@@ -570,7 +573,7 @@ function HoleTable({
         {head('Green', COL.green, 'center', tally('gir'))}
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1, textAlign: 'right', fontSize: 12, color: P.ink }]}>Shots</Text>
       </View>
-      {holes.map((h) => {
+      {holes.map((h, hi) => {
         const hs = scoresByHoleId.get(h.id)
         const edit = lastEdit?.holeId === h.id ? lastEdit : null
         const score = edit?.saving ? edit.score : hs?.score ?? 0
@@ -599,6 +602,8 @@ function HoleTable({
                 width={COL.score}
                 serif
                 label={`Hole ${h.number} score`}
+                inputRef={(r) => cells.current.set(`${hi}:score`, r)}
+                onNext={() => cells.current.get(`${hi}:putts`)?.focus()}
                 onCommit={(n) => {
                   const entry = readScoreEntry(n, score, shotCount)
                   if (entry.kind === 'belowShots') Alert.alert('Score not saved', belowShotsMessage(entry.shots))
@@ -612,6 +617,8 @@ function HoleTable({
               value={hs?.putts ?? null}
               width={COL.putts}
               label={`Hole ${h.number} putts`}
+              inputRef={(r) => cells.current.set(`${hi}:putts`, r)}
+              onNext={hi < holes.length - 1 ? () => cells.current.get(`${hi + 1}:score`)?.focus() : undefined}
               onCommit={(n) => {
                 commit(h, par, { putts: n > 0 ? n : null })
                 return true
@@ -827,6 +834,8 @@ function ScoreCell({
   label,
   width,
   serif = false,
+  inputRef,
+  onNext,
 }: {
   value: number | null
   /** False: nothing was saved, so the cell shows the stored value again. */
@@ -834,6 +843,9 @@ function ScoreCell({
   label: string
   width: number
   serif?: boolean
+  inputRef: (r: TextInput | null) => void
+  /** The card's next cell: the key reads Next and goes there (saving this one on the way). */
+  onNext?: () => void
 }) {
   const [text, setText] = useState(value && value > 0 ? String(value) : '')
   // Re-sync when the persisted value changes from elsewhere (e.g. a
@@ -843,6 +855,7 @@ function ScoreCell({
   }, [value])
   return (
     <TextInput
+      ref={inputRef}
       value={text}
       onChangeText={(t) => setText(t.replace(/[^0-9]/g, '').slice(0, 2))}
       // The native text, not `text`: Enter can end editing before the last
@@ -853,7 +866,11 @@ function ScoreCell({
         if (n !== (value ?? 0) && !onCommit(n)) setText(value && value > 0 ? String(value) : '')
       }}
       keyboardType="number-pad"
-      returnKeyType="done"
+      returnKeyType={onNext ? 'next' : 'done'}
+      // Next keeps the keyboard up while focus moves on; the move ends this
+      // cell's editing, which saves it.
+      submitBehavior={onNext ? 'submit' : 'blurAndSubmit'}
+      onSubmitEditing={onNext}
       placeholder="—"
       placeholderTextColor={P.ink35}
       selectTextOnFocus

@@ -851,6 +851,13 @@ export function PastRoundMap({
 
   return (
     <View style={{ flex: 1, backgroundColor: P.chrome }}>
+      {/* The green view covers the hole block, the map and its controls:
+          screen readers can't reach behind it either (#1904, as #1899 live). */}
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={green.open}
+        importantForAccessibility={green.open ? 'no-hide-descendants' : 'auto'}
+      >
       <CoachTarget id="past.hole">
       <PastHoleBlock
         holeNumber={holeNumber}
@@ -961,6 +968,7 @@ export function PastRoundMap({
           if (id) void removal.flush().then(() => onEditShot(id))
         }}
       />
+      </View>
 
       {/* "On the green?" — mirrors the live round prompt. Yes → it's a putt
           (no aim, details on the scorecard); No → aim as a chip/bunker shot

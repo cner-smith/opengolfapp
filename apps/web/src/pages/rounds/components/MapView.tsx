@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   DEFAULT_HANDICAP,
   ballReadout,
@@ -41,6 +41,7 @@ import '../../insights/insights.css'
 import { useWind } from '../../../hooks/useWind'
 import { GreenView } from '../../../components/round/green/GreenView'
 import { GreenRedraw } from '../../../components/round/green/GreenRedraw'
+import { GreenSheet } from '../../../components/round/green/GreenSheet'
 import { useGreenMap, type GreenViewMode } from '../../../components/round/green/useGreenMap'
 import type { UseClubDispersionResult } from '../hooks/useClubDispersion'
 
@@ -252,12 +253,7 @@ export function MapView({
   // Fix this green (#1504): the redraw covers the round view while open.
   const [redrawing, setRedrawing] = useState(false)
   const wide = useWide()
-  useEffect(() => {
-    if (!sheetOpen) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSheetOpen(false)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [sheetOpen])
+  const closeSheet = useCallback(() => setSheetOpen(false), [])
   useEffect(() => {
     setSelectedId(null)
     setAdding(false)
@@ -469,6 +465,7 @@ export function MapView({
   const overlayValues = overlayMode === 'tee' ? TEE_RAIL_YARDS : APPR_RAIL_FEET
   const overlayUnit = overlayMode === 'tee' ? 'yd' : 'ft'
 
+  const greenSheetUp = !wide && sheetOpen && courseHasGreens
   return (
     <div>
       {missingHoleLayout && !noticeDismissed && (
@@ -498,6 +495,8 @@ export function MapView({
           'h-[calc(100dvh-112px)] min-h-[560px] lg:h-[calc(100vh-48px)] lg:min-h-[640px] lg:max-h-[980px]',
         ].join(' ')}
         style={{ overflow: 'hidden', background: P.chrome, position: 'relative' }}
+        // The phone's green sheet is modal: the round under it is inert (#1904). React 18: inert as a string attr.
+        {...(greenSheetUp ? { inert: '' } : {})}
       >
         {redrawing && green && (
           <GreenRedraw
@@ -720,35 +719,10 @@ export function MapView({
           )}
         </div>
       </div>
-      {!wide && sheetOpen && courseHasGreens && (
-        <div
-          role="dialog"
-          aria-label={`Green ${activeHoleNumber}`}
-          style={{
-            position: 'fixed',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 40,
-            maxHeight: '78dvh',
-            overflowY: 'auto',
-            background: P.raised,
-            borderTop: `1px solid ${P.ink}`,
-            borderRadius: '12px 12px 0 0',
-            padding: '8px 16px 18px',
-          }}
-        >
-          <div style={{ width: 32, height: 4, borderRadius: 2, background: P.line, margin: '0 auto 12px' }} />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span className="font-serif" style={{ fontStyle: 'italic', fontWeight: 500, fontSize: 22 }}>
-              Green {activeHoleNumber}
-            </span>
-            <button type="button" className="key key-primary" onClick={() => setSheetOpen(false)}>
-              Done
-            </button>
-          </div>
+      {greenSheetUp && (
+        <GreenSheet holeNumber={activeHoleNumber} onClose={closeSheet}>
           {greenPanel(Math.min(340, window.innerWidth - 32))}
-        </div>
+        </GreenSheet>
       )}
       {saveError && (
         <div

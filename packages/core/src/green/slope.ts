@@ -9,6 +9,10 @@
 // passes along rows, then columns.
 import { checkGreenGrid, GREEN_CELL_M, type GreenGrid } from './codec'
 
+/** Overall tilt past this is almost never a real green (#1503: 11 of 12 graded steep greens were bad outlines;
+ *  #1507's random 100: every green over 6% was wrong or unclear, and 5% starts hiding real ones). */
+export const HIDE_TILT_PCT = 6
+
 const SIGMA_CELLS = 1.5 / GREEN_CELL_M
 const RADIUS = Math.ceil(3 * SIGMA_CELLS)
 /** Below this % a slope is within the lidar's systematic noise: no marks. */

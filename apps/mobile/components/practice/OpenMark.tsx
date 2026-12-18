@@ -20,7 +20,7 @@ export function OpenMark({ open, color = P.inkDim }: { open: boolean; color?: st
   }, [open, reduce, turn])
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }))
   return (
-    <Animated.View style={style} importantForAccessibility="no" accessibilityElementsHidden>
+    <Animated.View style={style} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color, fontSize: 13, lineHeight: 16 }]}>
         ▸
       </Text>
