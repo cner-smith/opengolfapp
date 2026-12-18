@@ -78,7 +78,7 @@ export function holedOutByScore(rows: readonly ReviewTallyRow[], score: number):
 // and Penalties beside its shot's row (#839, #1039); Putts counts green-lie
 // rows (isPuttShot). The player can set any ticker by hand, so edits move
 // them by transitions (a re-picked value is a no-op), never by recount.
-// Score 0 is no score yet: the sheet asks for one before Save (#1909).
+// Score 0 (stepped down to it) is no score: the sheet asks for one before Save.
 export interface ReviewTally {
   score: number
   putts: number
