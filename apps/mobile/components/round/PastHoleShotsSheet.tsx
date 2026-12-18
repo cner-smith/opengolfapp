@@ -60,7 +60,7 @@ import {
 } from '../paper/Pickers'
 import { Icon } from '../paper/icons'
 import { GreenDiagram } from './GreenDiagram'
-import { HoleGreenStimp, StimpInput, saveHoleGreenStimp } from './StimpField'
+import { HoleGreenStimp, StimpInput, writeHoleGreenStimp } from './StimpField'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 
 type ShotRow = Database['public']['Tables']['shots']['Row']
@@ -154,7 +154,7 @@ export function PastHoleShotsSheet({
     // failure leaves the shot's edits unwritten too; a shot failure after it
     // leaves the stimp written.
     if (greenStimp !== undefined && green) {
-      const { error } = await saveHoleGreenStimp(green.holeScore, greenStimp)
+      const { error } = await writeHoleGreenStimp(green.holeScore, greenStimp)
       if (error) {
         setSaving(false)
         Alert.alert("Could not save this green's stimp", userMessage(error))
