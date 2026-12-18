@@ -7,6 +7,7 @@ import {
   deleteHoleScorePatches,
   deleteShotEnd,
   deleteShotInsert,
+  enqueueHoleScorePatch,
   listHoleScorePatches,
   listPendingShots,
   listShotEnds,
@@ -510,8 +511,11 @@ async function drainHoleScorePatches(userId: string): Promise<void> {
       if (Object.keys(rest).length > 0) {
         const retry = await supabase.from('hole_scores').update(rest).eq('id', holeScoreId)
         if (isNetworkTimeout(retry.error)) throw retry.error
-        // Transient: keep the queue; the next pass refuses the score again.
-        if (retry.error && !isPermanentError(retry.error)) continue
+        // Transient: queue the rest without the score (a new row, past
+        // `through`), so the next pass sends it without a second alert.
+        if (retry.error && !isPermanentError(retry.error)) {
+          await enqueueHoleScorePatch({ id: holeScoreId, round_id: roundId }, rest)
+        }
       }
       await deleteHoleScorePatches(holeScoreId, through)
       continue
