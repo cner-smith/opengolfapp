@@ -3,6 +3,7 @@ import { buildInitialRows } from '../round'
 import {
   applyReviewRowDelete,
   applyReviewRowEdit,
+  firstShotOrReplay,
   holedOutByScore,
   lastRowHoled,
   playedAsReplay,
@@ -123,6 +124,41 @@ describe('playedAsReplay', () => {
     [false, 0, false],
   ])('penalized %s, %s yd: %s', (penalized, yards, expected) => {
     expect(playedAsReplay(penalized, yards)).toBe(expected)
+  })
+})
+
+// #1910: the live ruler and the hero read this to open a re-tee as a tee shot.
+describe('firstShotOrReplay', () => {
+  const at = (yards: number) => ({ lat: offsetLatYards(yards), lng: TEE.lng })
+
+  it('the first shot, with or without a ball', () => {
+    expect(firstShotOrReplay([], [], 0, null)).toBe(true)
+    expect(firstShotOrReplay([TEE], [false], 0, at(240))).toBe(true)
+  })
+
+  it('the next shot from the tee after an OB tee shot is its replay', () => {
+    expect(firstShotOrReplay([TEE], [true], 1, at(3))).toBe(true)
+  })
+
+  it('the next shot after a tee shot that stayed in is not', () => {
+    expect(firstShotOrReplay([TEE], [false], 1, at(3))).toBe(false)
+  })
+
+  it('a drop up the hole after an OB is not', () => {
+    expect(firstShotOrReplay([TEE], [true], 1, at(11))).toBe(false)
+  })
+
+  it('a saved replay, and a replay of a replay (two OBs off the tee)', () => {
+    expect(firstShotOrReplay([TEE, at(2)], [true, false], 1, at(240))).toBe(true)
+    expect(firstShotOrReplay([TEE, at(2)], [true, true], 2, at(1))).toBe(true)
+  })
+
+  it('a replay of the second shot is not a first shot', () => {
+    expect(firstShotOrReplay([TEE, at(240)], [false, true], 2, at(241))).toBe(false)
+  })
+
+  it('no ball yet for the next shot: not the first', () => {
+    expect(firstShotOrReplay([TEE], [true], 1, null)).toBe(false)
   })
 })
 

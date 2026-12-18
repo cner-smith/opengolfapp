@@ -48,6 +48,8 @@ export interface LiveRoundDockProps {
   tapToMark: boolean
   isRevisitingPlayedHole: boolean
   totalShotsThisHole: number
+  /** The stroke the OB question asks about: the last saved shot's, earlier OBs counted (#1910). */
+  obShot: number
   /** Saving this hole ends the round rather than moving on (#940). */
   finishesRound: boolean
   lefty: boolean
@@ -361,7 +363,7 @@ function voiceLine(p: LiveRoundDockProps): ReactNode {
   if (p.obPromptActive && p.obArrow) {
     return (
       <Voice trailing={<SmallKey label={p.obBusy ? 'Saving…' : 'OB'} a11y="OB" disabled={p.obBusy} color={p.obBusy ? undefined : P.neg} onPress={p.onMarkLastShotOb} pressHaptic={false} />}>
-        {p.obArrow} Did shot {p.totalShotsThisHole} go out of bounds?
+        {p.obArrow} Did shot {p.obShot} go out of bounds?
       </Voice>
     )
   }
