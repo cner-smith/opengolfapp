@@ -560,6 +560,8 @@ export function MapView({
           )}
         </div>
         <div data-map-area style={{ gridArea: 'map', position: 'relative', minHeight: 0 }}>
+          {/* The review sheet covers the map and its keys: inert under it, so Tab and screen readers stay in the sheet (#1899). */}
+          <div style={{ display: 'contents' }} {...(reviewOpen ? { inert: '' } : {})}>
           <Suspense fallback={<MapLoading />}>
             <RoundMap
               hole={activeHoleGeo}
@@ -595,15 +597,10 @@ export function MapView({
               ball={heroStart}
             />
           </Suspense>
-          {reviewSheet}
           {wide ? (
             <>
-              {placementMode == null && courseHasGreens && (
-                <GreenKey active={greenOn} onToggle={toggleGreen} bottom={mapKeysBottom + 64} />
-              )}
-              {placementMode == null && (
-                <PatternKey active={dotsVisible} onToggle={() => setDotsVisible((v) => !v)} bottom={mapKeysBottom} />
-              )}
+              {placementMode == null && courseHasGreens && <GreenKey active={greenOn} onToggle={toggleGreen} bottom={mapKeysBottom + 64} />}
+              {placementMode == null && <PatternKey active={dotsVisible} onToggle={() => setDotsVisible((v) => !v)} bottom={mapKeysBottom} />}
               {overlayControlsVisible && (
                 <OverlayRail
                   mode={overlayMode}
@@ -651,6 +648,8 @@ export function MapView({
               )}
             </>
           )}
+          </div>
+          {reviewSheet}
         </div>
         <div
           className="lg:border-r border-caddie-ink"

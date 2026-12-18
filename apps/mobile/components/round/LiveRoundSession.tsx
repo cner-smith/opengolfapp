@@ -455,6 +455,8 @@ export default function LiveRoundSession({
     coachSteps === LIVE_PLACE_STEPS ? (nearGreen ? LIVE_PLACE_TOUR_NEAR_GREEN : LIVE_PLACE_TOUR) : coachSteps,
   )
 
+  const roundCovered = reviewOpen || menuOpen || coach.steps != null
+
   const idle = useIdleBlackout({
     paused: activeDialog != null || scorecardOpen || deleteShotId != null,
     reading: rs === 'SET_AIM' || coach.steps != null || green.open,
@@ -573,11 +575,12 @@ export default function LiveRoundSession({
   return (
     <CoachProvider>
     <View style={{ flex: 1, backgroundColor: P.chrome }} {...bothTouchProps(idle.touchProps, keysIdle.touchProps)}>
-      {/* The review sheet covers the round: screen readers can't reach behind it either (#1881). */}
+      {/* The review sheet, the options menu and the tips cover the round:
+          screen readers can't reach behind them either (#1881, #1899). */}
       <View
         style={{ flex: 1 }}
-        accessibilityElementsHidden={reviewOpen}
-        importantForAccessibility={reviewOpen ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={roundCovered}
+        importantForAccessibility={roundCovered ? 'no-hide-descendants' : 'auto'}
       >
       <LiveRoundHeader
         onHelp={coach.openHelp}
@@ -618,6 +621,12 @@ export default function LiveRoundSession({
       />
 
       <View style={{ flex: 1 }}>
+        {/* The green view covers the map and the dock, not the header (#1899). */}
+        <View
+          style={{ flex: 1 }}
+          accessibilityElementsHidden={green.open}
+          importantForAccessibility={green.open ? 'no-hide-descendants' : 'auto'}
+        >
         <HoleMap
           projectRef={projectRef}
           hideBall={puttDrop != null}
@@ -856,6 +865,7 @@ export default function LiveRoundSession({
           onKeyColumns={setKeyColumns}
           onRulerDrawer={setRulerDrawer}
         />
+        </View>
         {green.view}
         {backTag && (
           <BackOnlineTag
