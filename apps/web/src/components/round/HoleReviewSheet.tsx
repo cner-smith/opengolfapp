@@ -2,16 +2,19 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { marksDuration, marksFor, marksPath } from '@oga/core'
 import {
   applyReviewRowEdit,
+  belowShotsMessage,
   buildInitialRows,
   clubTypicalDistance,
   combinedBreakDirection,
   formatToPar,
   haversineYards,
   holeReviewHeadline,
+  nameableScore,
   horizontalBreakFromAim,
   reviewRowsAfterEdit,
   reviewedShotYards,
   reviewedPuttLengthFt,
+  scoreBelowShots,
   seedReviewTally,
   withReplayLies,
   type Club,
@@ -81,6 +84,9 @@ export function HoleReviewSheet({
   // authoritative hole_scores values on save. #791
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
+  const belowShots = scoreBelowShots(score, rows.length)
+  // A score that can't be saved is never named (#1897).
+  const named = nameableScore(score, rows.length)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any.
   // The read tool is a full-sheet overlay — never auto-opens. #791
   const [aimingShot, setAimingShot] = useState<number | null>(null)
@@ -196,7 +202,7 @@ export function HoleReviewSheet({
 
   if (!open) return null
 
-  const vsPar = score > 0 ? score - par : null
+  const vsPar = named > 0 ? named - par : null
 
   return (
     <div
@@ -225,19 +231,19 @@ export function HoleReviewSheet({
       <div style={{ padding: '16px 22px 14px' }}>
         {/* LIV-02: a measurement of the score, never praise. */}
         <h2
-          key={holeReviewHeadline(holeNumber, par, score)}
+          key={holeReviewHeadline(holeNumber, par, named)}
           className="review-headline serif-italic text-caddie-ink"
           style={{ fontSize: 26, fontWeight: 500, lineHeight: 1.15 }}
         >
-          {holeReviewHeadline(holeNumber, par, score)}
+          {holeReviewHeadline(holeNumber, par, named)}
         </h2>
-        {score === 1 && (
+        {named === 1 && (
           <div className="serif-italic text-caddie-ink" style={{ fontSize: 17, marginTop: 2 }}>
             In one.
           </div>
         )}
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 2, marginBottom: 12 }}>
-          {score > 0 ? `Hole ${holeNumber} · par ${par}` : '\u00a0'}
+          {named > 0 ? `Hole ${holeNumber} · par ${par}` : '\u00a0'}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Ticker
@@ -308,6 +314,12 @@ export function HoleReviewSheet({
         )}
       </div>
 
+      {/* The server refuses a score below the hole's shot rows (0065, #1894). */}
+      {belowShots && (
+        <p role="status" className="text-caddie-neg" style={{ fontSize: 13, padding: '8px 16px 0', flexShrink: 0 }}>
+          {belowShotsMessage(rows.length)}
+        </p>
+      )}
       <div
         style={{
           display: 'flex',
@@ -324,7 +336,7 @@ export function HoleReviewSheet({
         <button
           type="button"
           onClick={() => onSave(rows, tally)}
-          disabled={saving || rows.length === 0}
+          disabled={saving || rows.length === 0 || belowShots}
           className="key key-primary flex-1 sm:flex-none"
           style={{ fontSize: 16, fontWeight: 700 }}
         >
@@ -381,13 +393,14 @@ function Ticker({
       onClick={() => onChange(Math.max(0, value + delta))}
       disabled={disabled}
       className="key"
-      style={{ width: 40, padding: 0, flexShrink: 0, fontSize: 22, fontWeight: 400 }}
+      style={{ padding: 0, fontSize: 22, fontWeight: 400 }}
     >
       {delta < 0 ? '−' : '+'}
     </button>
   )
   return (
     <div
+      className="review-ticker"
       style={{
         flex: 1,
         minWidth: 0,
@@ -407,10 +420,10 @@ function Ticker({
           <span style={{ color: vsParColor }}> · {vsParText}</span>
         )}
       </span>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+      <div className="review-ticker-row">
         {step(-1, value === 0)}
         <span
-          className="serif-italic tabular"
+          className="review-ticker-value serif-italic tabular"
           style={{
             position: 'relative',
             fontSize: 32,

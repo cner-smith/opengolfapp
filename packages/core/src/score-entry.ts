@@ -7,9 +7,23 @@ export type ScoreEntry =
   | { kind: 'save'; score: number }
   | { kind: 'belowShots'; shots: number }
 
+/** The DB rule (0065 hole_score_not_below_shots): a hole's score may not be
+ *  lower than its count of shot rows. Every row counts, penalty and OB rows
+ *  included (an OB row is one row however many strokes it costs). */
+export function scoreBelowShots(score: number, shotRows: number): boolean {
+  return score < shotRows
+}
+
+/** The score the review sheet may name (headline, "In one.", pencil mark):
+ *  none (0) while it is below the shot rows, since that score can't be saved
+ *  (#1897). */
+export function nameableScore(score: number, shotRows: number): number {
+  return scoreBelowShots(score, shotRows) ? 0 : score
+}
+
 export function readScoreEntry(typed: number, stored: number, shots: number): ScoreEntry {
   if (!(typed > 0) || typed === stored) return { kind: 'keep' }
-  if (typed < shots) return { kind: 'belowShots', shots }
+  if (scoreBelowShots(typed, shots)) return { kind: 'belowShots', shots }
   return { kind: 'save', score: typed }
 }
 

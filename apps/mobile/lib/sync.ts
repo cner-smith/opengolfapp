@@ -1,12 +1,13 @@
-import { AppState, DeviceEventEmitter } from 'react-native'
+import { Alert, AppState, DeviceEventEmitter } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import NetInfo from '@react-native-community/netinfo'
-import { planInsertReplay } from '@oga/core'
+import { BELOW_SHOTS_ERROR_CODE, planInsertReplay } from '@oga/core'
 import {
   allShotsForHoleScore,
   deleteHoleScorePatches,
   deleteShotEnd,
   deleteShotInsert,
+  enqueueHoleScorePatch,
   listHoleScorePatches,
   listPendingShots,
   listShotEnds,
@@ -493,6 +494,32 @@ async function drainHoleScorePatches(userId: string): Promise<void> {
       .select('id')
     if (isNetworkTimeout(error)) throw error // stalled: stop, don't wait 15 s per hole
     if (error && !isPermanentError(error)) continue // transient: next trigger retries
+    // Code AND text: 23514 is every check violation (green_stimp's range too).
+    const belowShots =
+      error?.code === BELOW_SHOTS_ERROR_CODE && /logged shots/.test(error.message ?? '') && patch.score !== undefined
+    if (belowShots) {
+      // The server has more shot rows than this score (0065; a shot list
+      // that was stale when the score was set). The patch was "saved" on the
+      // phone, so tell the player rather than drop it unseen (#1894), and
+      // still send the rest: finished_at is the resume point.
+      logDiag('hole_score_refused', { holeScoreId, score: patch.score ?? null, msg: error?.message ?? null })
+      Alert.alert(
+        'Score not saved',
+        "A hole's score was lower than the shots logged on it, so it wasn't saved. Check the round's scorecard.",
+      )
+      const { score: _refused, ...rest } = patch
+      if (Object.keys(rest).length > 0) {
+        const retry = await supabase.from('hole_scores').update(rest).eq('id', holeScoreId)
+        if (isNetworkTimeout(retry.error)) throw retry.error
+        // Transient: queue the rest without the score (a new row, past
+        // `through`), so the next pass sends it without a second alert.
+        if (retry.error && !isPermanentError(retry.error)) {
+          await enqueueHoleScorePatch({ id: holeScoreId, round_id: roundId }, rest)
+        }
+      }
+      await deleteHoleScorePatches(holeScoreId, through)
+      continue
+    }
     if (error || !data || data.length === 0) {
       // Deterministic rejection, or 0 rows = the row is gone (#710) — the
       // round is this user's, so it isn't RLS. Retrying can't succeed, so

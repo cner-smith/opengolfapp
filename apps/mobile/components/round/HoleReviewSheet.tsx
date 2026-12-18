@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
@@ -32,12 +33,15 @@ import {
   lieSlopeLabel,
   applyReviewRowDelete,
   applyReviewRowEdit,
+  belowShotsMessage,
   holeReviewHeadline,
+  nameableScore,
   reviewRowsAfterEdit,
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
   reviewedShotYards,
+  scoreBelowShots,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
@@ -135,6 +139,11 @@ export function HoleReviewSheet({
   // OB-marked shots. All three become the hole_scores values on save.
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
+  const belowShots = scoreBelowShots(score, rows.length)
+  // A score that can't be saved is never named (#1897).
+  const named = nameableScore(score, rows.length)
+  const win = useWindowDimensions()
+  const stackTickers = tickersStack(win.width, win.fontScale)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any. The
   // read tool is a full-screen overlay — never auto-opens.
   const [aimingShot, setAimingShot] = useState<number | null>(null)
@@ -295,7 +304,7 @@ export function HoleReviewSheet({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingTop: 16, paddingRight: 8, paddingBottom: 10, paddingLeft: 22 }}>
           <View style={{ flex: 1 }}>
             {/* LIV-02: a measurement of the score, never praise. */}
-            <Swap value={holeReviewHeadline(holeNumber, par, score)} dist={0} duration={160}>
+            <Swap value={holeReviewHeadline(holeNumber, par, named)} dist={0} duration={160}>
               {(v) => (
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>
                   {v}
@@ -306,17 +315,17 @@ export function HoleReviewSheet({
                 score stepping to or from 1 or 0 never moves the steppers. */}
             <Text
               maxFontSizeMultiplier={FONT_CAP}
-              accessibilityElementsHidden={score !== 1}
-              importantForAccessibility={score === 1 ? 'auto' : 'no-hide-descendants'}
-              style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2, opacity: score === 1 ? 1 : 0 }]}
+              accessibilityElementsHidden={named !== 1}
+              importantForAccessibility={named === 1 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2, opacity: named === 1 ? 1 : 0 }]}
             >
               In one.
             </Text>
             <Text
               maxFontSizeMultiplier={FONT_CAP}
-              accessibilityElementsHidden={score <= 0}
-              importantForAccessibility={score > 0 ? 'auto' : 'no-hide-descendants'}
-              style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2, opacity: score > 0 ? 1 : 0 }]}
+              accessibilityElementsHidden={named <= 0}
+              importantForAccessibility={named > 0 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2, opacity: named > 0 ? 1 : 0 }]}
             >
               Hole {holeNumber} · par {par}
             </Text>
@@ -342,14 +351,16 @@ export function HoleReviewSheet({
             label="Score"
             value={score}
             onChange={(n) => setTally((t) => ({ ...t, score: n }))}
-            mark={score > 0 ? (w) => <GolfMark toPar={score - par} seed={holeNumber} animate scale={markFit(score - par, w)} /> : null}
+            mark={named > 0 ? (w) => <GolfMark toPar={named - par} seed={holeNumber} animate scale={markFit(named - par, w)} /> : null}
+            stacked={stackTickers}
           />
-          <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} />
+          <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} stacked={stackTickers} />
           <Ticker
             label="Penalties"
             value={penalties}
             onChange={(n) => setTally((t) => ({ ...t, penalties: n }))}
             warn
+            stacked={stackTickers}
           />
         </View>
 
@@ -392,10 +403,21 @@ export function HoleReviewSheet({
         </ScrollView>
 
         <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderColor: P.ink }}>
+          {/* The server refuses a score below the hole's shot rows (0065), and
+              the queued save would drop it unseen (#1894): say so here. */}
+          {belowShots && (
+            <Text
+              accessibilityLiveRegion="polite"
+              maxFontSizeMultiplier={FONT_CAP}
+              style={[TYPE.body, { color: P.neg, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }]}
+            >
+              {belowShotsMessage(rows.length)}
+            </Text>
+          )}
           <Key
             accessibilityLabel={isLastHole ? 'Save hole and finish round' : 'Save hole and continue to next hole'}
             tone="primary"
-            disabled={saving || rows.length === 0}
+            disabled={saving || rows.length === 0 || belowShots}
             pressHaptic={false}
             onPress={() => {
               haptic('confirm')
@@ -403,7 +425,7 @@ export function HoleReviewSheet({
             }}
             faceStyle={{ minHeight: 50 }}
           >
-            <KeyText tone="primary" bold size={16} disabled={saving || rows.length === 0}>
+            <KeyText tone="primary" bold size={16} disabled={saving || rows.length === 0 || belowShots}>
               {saving ? 'Saving…' : isLastHole ? 'Save & finish round' : 'Save & next hole'}
             </KeyText>
           </Key>
@@ -438,14 +460,26 @@ export function HoleReviewSheet({
   )
 }
 
+// Whether the three plates are too narrow for [− value +] on one line (#1898):
+// the sheet is full width with 22 dp sides and GAP between plates; each plate
+// loses 10 dp to border + padding. The value gets room for two digits
+// (Fraunces 30, ~0.55 em each) at the capped font scale, so a 10 never spills.
+function tickersStack(windowWidth: number, fontScale: number): boolean {
+  const inner = (windowWidth - 44 - 2 * GAP) / 3 - 10
+  return inner < 2 * 36 + 2 * 0.55 * 30 * Math.min(fontScale, FONT_CAP)
+}
+
 // Score / putts / penalties plate (§11): [− value +], paper key steppers
 // (ledge, sink, tick). The value rolls 8 dp the way it changed (140 ms).
+// Stacked (narrow or large text): the value on its own line, the − and + keys
+// sharing the plate's width under it.
 function Ticker({
   label,
   value,
   onChange,
   warn,
   mark,
+  stacked,
 }: {
   label: string
   value: number
@@ -454,6 +488,7 @@ function Ticker({
   /** The scorecard's pencil mark drawn round the number (Score only), given
    *  the room between the keys. */
   mark?: ((width: number) => React.ReactNode) | null
+  stacked: boolean
 }) {
   const lastDir = useRef(1)
   const [midW, setMidW] = useState(0)
@@ -467,12 +502,27 @@ function Ticker({
         lastDir.current = delta
         onChange(Math.max(0, value + delta))
       }}
-      style={{ width: 36, opacity: disabled ? 0.3 : 1 }}
+      style={stacked ? { flex: 1, opacity: disabled ? 0.3 : 1 } : { width: 36, opacity: disabled ? 0.3 : 1 }}
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       faceStyle={{ height: 38, paddingHorizontal: 0 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22, lineHeight: 26 }]}>{delta < 0 ? '−' : '+'}</Text>
     </Key>
+  )
+  const number = (
+    <View
+      onLayout={(e) => setMidW(e.nativeEvent.layout.width)}
+      style={{ flex: stacked ? undefined : 1, alignItems: 'center', justifyContent: 'center', minWidth: 30 }}
+    >
+      {/* Stacked, the line is wide but short: the mark gets a square's room
+          so it stays off the label and the keys. */}
+      {mark && midW > 0 ? mark(stacked ? Math.min(midW, 44) : midW) : null}
+      <Swap value={value} dist={lastDir.current * 8} duration={140}>
+        {(v) => (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
+        )}
+      </Swap>
+    </View>
   )
   return (
     <PaperSurface
@@ -480,21 +530,21 @@ function Ticker({
       style={{ flex: 1, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 4 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 12, textAlign: 'center', paddingHorizontal: 8 }]}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {step(-1, value === 0)}
-        <View
-          onLayout={(e) => setMidW(e.nativeEvent.layout.width)}
-          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 30 }}
-        >
-          {mark && midW > 0 ? mark(midW) : null}
-          <Swap value={value} dist={lastDir.current * 8} duration={140}>
-            {(v) => (
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
-            )}
-          </Swap>
+      {stacked ? (
+        <>
+          {number}
+          <View style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
+            {step(-1, value === 0)}
+            {step(1, false)}
+          </View>
+        </>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {step(-1, value === 0)}
+          {number}
+          {step(1, false)}
         </View>
-        {step(1, false)}
-      </View>
+      )}
     </PaperSurface>
   )
 }
