@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { clubDistanceStats, isPartialRound } from '@oga/core'
+import { clubDistanceStats, isWholeRound } from '@oga/core'
 import { useDetailedStats } from '../../hooks/useDetailedStats'
 import { Skeleton } from './components/Section'
 import { StatsPreview } from './components/StatsPreview'
@@ -17,7 +17,7 @@ import './stats.css'
 export function StatsPanel({ n }: { n: number }) {
   const stats = useDetailedStats(n)
   // No rounds, or only partial ones (#1078): the sample page instead (#1076).
-  const wholeCount = stats.rounds.filter((r) => !isPartialRound(r.hole_scores, r.hole_count)).length
+  const wholeCount = stats.rounds.filter(isWholeRound).length
   const preview = !stats.data || wholeCount === 0
   // Per-club total distance, from every tracked shot's start→end across the
   // loaded rounds (same flatten the mobile Stats screen feeds clubDistanceStats).

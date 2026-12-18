@@ -1,4 +1,4 @@
-import { isPartialRound } from './round'
+import { isWholeRound, type WholeRoundInput } from './whole-round'
 import { sgFinding } from './sg-finding'
 import { sgBreakdown, type SGBreakdownKey, type SGRoundLike } from './stats'
 import type { PlanCategory } from './practice-plan/types'
@@ -7,12 +7,10 @@ import type { PlanCategory } from './practice-plan/types'
 // lead with: the newest 20 whole rounds, each category's average per round,
 // the finding, total SG, average score and the round-by-round total SG trend.
 
-export interface HomeSummaryRound extends SGRoundLike {
+export interface HomeSummaryRound extends SGRoundLike, WholeRoundInput {
   played_at: string
   sg_total: number | null
   total_score: number | null
-  hole_count?: number | null
-  hole_scores?: Parameters<typeof isPartialRound>[0]
 }
 
 export interface HomeSummaryArea {
@@ -49,8 +47,8 @@ export const SG_AREAS: readonly { key: SGBreakdownKey; label: string }[] = [
 ]
 
 export function homeSummary<T extends HomeSummaryRound>(rounds: readonly T[]): HomeSummary<T> {
-  // Rounds ended early stay out: their totals don't compare with whole rounds (#911).
-  const whole = rounds.filter((r) => !isPartialRound(r.hole_scores, r.hole_count)).slice(0, WINDOW)
+  // Rounds short of the course stay out: their totals don't compare (#911, #1907).
+  const whole = rounds.filter(isWholeRound).slice(0, WINDOW)
   const { breakdown } = sgBreakdown(whole)
   // A category no round has is a gap, not counted (owner ruling, 2026-11-09).
   const areas = SG_AREAS.map(({ key, label }) => ({

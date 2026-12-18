@@ -377,19 +377,6 @@ describe('unplayed holes and unscored rounds', () => {
     expect(computeDetailedStats([full, withSg], 12).holesPlayed).toBe(24)
   })
 
-  it('a 6-hole round played through is whole: it feeds SG per round (#727)', () => {
-    const six = makeRound({
-      id: 'six',
-      hole_count: 6,
-      total_score: 30,
-      sg_putting: 2,
-      hole_scores: Array.from({ length: 6 }, (_, i) =>
-        makeHoleScore({ id: `s${i}`, score: 5, holes: makeHole({ id: `s${i}`, number: i + 1, par: 4 }), shots: [] }),
-      ),
-    })
-    expect(sgAverages([six]).putting).toBe(2)
-  })
-
   it('shortGameStats 3-putt rate counts played holes only', () => {
     const round = makeRound({
       hole_scores: [
@@ -893,14 +880,18 @@ describe('ballStrikingStats — proximityAvg (#575)', () => {
 })
 
 describe('statSparklines (#1354)', () => {
-  // Two-hole rounds with hole_count 2, so each one counts as whole.
+  // Nine-hole rounds (a 9 played through is whole); holes 3-9 carry no GIR,
+  // so every line reads holes 1-2 only.
   const hole = (n: number, gir: boolean, score: number) =>
     makeHoleScore({ id: `hs${n}`, score, gir, holes: makeHole({ id: `h${n}`, number: n, par: 4 }), shots: [] })
+  const filler = Array.from({ length: 7 }, (_, i) =>
+    makeHoleScore({ id: `f${i}`, score: 4, holes: makeHole({ id: `f${i}`, number: i + 3, par: 4 }), shots: [] }),
+  )
   const whole = (id: string, played_at: string, o: Partial<DetailedRound>) =>
-    makeRound({ id, played_at, hole_count: 2, ...o })
+    makeRound({ id, played_at, hole_count: 9, ...o, hole_scores: o.hole_scores?.length ? [...o.hole_scores, ...filler] : o.hole_scores })
   // Newest first, as the rounds query returns them.
   const rounds = [
-    // Ended early (1 of 2 holes): stays out of every line.
+    // Ended early (hole 2 unplayed): stays out of every line.
     whole('d', '2026-04-01', { fairways_hit: 1, fairways_total: 1, total_putts: 12, hole_scores: [hole(1, true, 4), hole(2, true, 0)] }),
     // 14/14 fairways, both greens hit (no up and down chance), 28 putts.
     whole('c', '2026-03-01', { fairways_hit: 14, fairways_total: 14, total_putts: 28, hole_scores: [hole(1, true, 4), hole(2, true, 4)] }),

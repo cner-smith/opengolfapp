@@ -20,7 +20,9 @@ export interface RoundRowData {
   completed_at?: string | null
   // Optional: rows cached before #727 have none.
   hole_count?: number | null
-  courses?: { name: string | null } | null
+  // back_nine: whether the course has holes past 9, for isWholeRound (#1907);
+  // rows cached before it have none.
+  courses?: { name: string | null; back_nine?: { number: number }[] | null } | null
   hole_scores?: { score: number; holes: { number: number } | null }[] | null
 }
 
