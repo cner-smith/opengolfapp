@@ -144,6 +144,22 @@ export function timeoutError(): Error {
   return err
 }
 
+/** A supabase-js call bounded by the same 15 s, start to finish (#1420).
+ *  timeoutFetch's clock only starts at the fetch: supabase-js first awaits
+ *  auth.getSession() (fetchWithAuth), which waits on auth-js's lock and, with
+ *  an expired token, retries the refresh for up to 30 s. Settles as the call's
+ *  own `{ error }` on a timeout or a throw, so callers keep one error path. The
+ *  call itself keeps running; use it for reads only. */
+export function withinTimeout<T>(call: PromiseLike<T>): Promise<T | { data: null; error: Error }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(timeoutError()), REQUEST_TIMEOUT_MS)
+  })
+  return Promise.race([call, deadline])
+    .catch((e: unknown) => ({ data: null, error: e instanceof Error ? e : new Error(String(e)) }))
+    .finally(() => clearTimeout(timer))
+}
+
 /** True for a request that hit the 15 s timeout: a thrown error or a
  *  supabase-js `{ error }`, whose message carries ours. */
 export function isNetworkTimeout(e: unknown): boolean {
