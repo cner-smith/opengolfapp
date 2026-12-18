@@ -6,8 +6,9 @@
 // ⚠️ AUTH (§4): this function runs AS THE CALLER — anon key + the user's JWT —
 // so every read is RLS-scoped to that user. It must NEVER read
 // SUPABASE_SERVICE_ROLE_KEY (a reference to that var in this file is a
-// review-reject). The only elevated read is the global-count RPC
-// (plan_generations_this_month, a SECURITY DEFINER fn returning a bare int).
+// review-reject). The only elevated step is claim_plan_generation (0077), a
+// SECURITY DEFINER fn that checks the caps on the plan_generations ledger and
+// records the paid call; players can read that ledger but never write it.
 //
 // No vitest — Edge I/O; correct-by-inspection, exercised at the Task 9 manual-invoke.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -212,7 +213,7 @@ Deno.serve(async (req) => {
   }
 
   // dryRun is a service-role-only dev affordance: it runs the full PAID Claude
-  // call but skips the INSERT the per-user cap counts, so an end-user-reachable
+  // call but skips the spend ledger and the INSERT, so an end-user-reachable
   // dryRun is an uncapped cost-abuse hole. A normal user sending dryRun:true is
   // IGNORED (runs the normal, cost-capped flow). When service-role + dryRun, the
   // JWT has no user `sub`, so the caller must name the targetUserId to digest.
@@ -234,29 +235,6 @@ Deno.serve(async (req) => {
   // ----- Step 2a: manual kill-switch --------------------------------------
   if (Deno.env.get('PLAN_ENGINE_ENABLED') === 'false') {
     return await serveLatestOrBaseline(supabase, targetUserId, 'engine_disabled', dryRun)
-  }
-
-  // ----- Step 2b: global spend ceiling (D15) ------------------------------
-  // RLS hides other users' rows from this client, so a global count needs the
-  // SECURITY DEFINER RPC (0032). On RPC failure, fail OPEN (don't block all
-  // users on a transient DB hiccup) but log it.
-  {
-    const { data: globalCount, error: rpcErr } = await supabase.rpc('plan_generations_this_month')
-    if (rpcErr) {
-      console.error('[generate-practice-plan] global-count rpc failed', rpcErr.message)
-    } else if (typeof globalCount === 'number') {
-      if (globalCount >= GLOBAL_MONTHLY_CAP) {
-        console.warn(
-          `[generate-practice-plan] global cap hit (${globalCount}/${GLOBAL_MONTHLY_CAP}) → baseline`,
-        )
-        return await serveLatestOrBaseline(supabase, targetUserId, 'global_cap', dryRun)
-      }
-      if (globalCount >= GLOBAL_MONTHLY_CAP * 0.8) {
-        console.warn(
-          `[generate-practice-plan] global generations at ${globalCount}/${GLOBAL_MONTHLY_CAP} (>=80%)`,
-        )
-      }
-    }
   }
 
   // Rounds with ANY SG column populated — read by the cadence guard (#1056) and
@@ -297,22 +275,6 @@ Deno.serve(async (req) => {
       !shouldPromptPlanRefresh({ planRounds: live.based_on_rounds, roundsNow: sgRoundCount })
     ) {
       return json(toClientPlan(live))
-    }
-  }
-
-  // ----- Step 4: per-user monthly cap (§11/D15) ---------------------------
-  // RLS-scoped client sees only this user's rows — a plain count is correct.
-  if (!dryRun) {
-    const monthStart = new Date()
-    monthStart.setUTCDate(1)
-    monthStart.setUTCHours(0, 0, 0, 0)
-    const { count: userCount } = await supabase
-      .from('practice_plans')
-      .select('id', { count: 'exact', head: true })
-      .gte('generated_at', monthStart.toISOString())
-    if ((userCount ?? 0) >= MAX_GENERATIONS_PER_USER_PER_MONTH) {
-      console.warn(`[generate-practice-plan] per-user cap hit (${userCount}) → baseline`)
-      return await serveLatestOrBaseline(supabase, targetUserId, 'user_cap', dryRun)
     }
   }
 
@@ -406,6 +368,24 @@ Deno.serve(async (req) => {
   if (candidates.length === 0) {
     console.warn('[generate-practice-plan] empty candidate pool → baseline')
   } else {
+    // ----- Spend caps (§11/D15, 0077) -------------------------------------
+    // Per-user (2 a day, MAX_GENERATIONS_PER_USER_PER_MONTH a month) and global
+    // (GLOBAL_MONTHLY_CAP) caps, checked and recorded in one step on a ledger the
+    // player can't write, right before the paid call. The env knobs only tighten
+    // the caps built into the RPC. Fails closed. A claimed slot stays spent even
+    // if Claude then errors. Skipped under the service-role dryRun.
+    if (!dryRun) {
+      const { data: claim, error: claimErr } = await supabase.rpc('claim_plan_generation', {
+        p_user_cap: MAX_GENERATIONS_PER_USER_PER_MONTH,
+        p_global_cap: GLOBAL_MONTHLY_CAP,
+      })
+      if (claimErr || claim !== 'ok') {
+        const reason = claimErr ? 'claim_failed' : String(claim)
+        if (claimErr) console.error('[generate-practice-plan] claim rpc failed', claimErr.message)
+        else console.warn(`[generate-practice-plan] spend cap: ${reason} → baseline`)
+        return await serveLatestOrBaseline(supabase, targetUserId, reason, dryRun)
+      }
+    }
     try {
       const delimiterId = crypto.randomUUID()
       const { system, user } = buildPlanPrompt(
@@ -487,8 +467,8 @@ Deno.serve(async (req) => {
   // Baseline fallback path (insufficient already returned above; this is the
   // generated-path-failed path). Persist a baseline-tagged raw_model_output —
   // EXCEPT for transient Claude errors (rate-limit / overload / 5xx), which are
-  // served ephemerally (no INSERT) so the per-user cap isn't burned and the
-  // cadence guard doesn't lock the user out of an immediate retry.
+  // served ephemerally (no INSERT) so the cadence guard doesn't lock the user
+  // out of an immediate retry (the ledger allows 2 paid calls a day).
   if (storedDraft === null) {
     const transient = raw?.status === 'error' && raw.error_type.startsWith('transient:')
     return await serveBaseline(
@@ -616,11 +596,9 @@ function classifyClaudeError(err: unknown, model: string): RawModelOutput {
     // connection-level failures (incl. APIConnectionTimeoutError — the SDK
     // never reaches Anthropic, so there's no HTTP response to classify; the
     // call timed out at the socket). All four are retryable conditions, so
-    // baseline ephemerally (no INSERT) — by NOT inserting a row here, the
-    // count query naturally excludes this attempt (we serve a baseline that
-    // is also stored, but the cap counts plans; transient retries shouldn't
-    // penalize the user) AND the cadence guard isn't tripped (a persisted
-    // baseline with valid_until 7d out would lock the user out of retrying).
+    // baseline ephemerally (no INSERT) — so the cadence guard isn't tripped (a
+    // persisted baseline with valid_until 7d out would lock the user out of
+    // retrying). The claimed ledger slot stays spent (0077).
     // We tag the reason so the caller can choose not to persist.
     const transient =
       err instanceof Anthropic.RateLimitError ||
@@ -631,7 +609,7 @@ function classifyClaudeError(err: unknown, model: string): RawModelOutput {
       (typeof err.status === 'number' && err.status >= 500)
     if (transient) {
       console.warn(
-        `[generate-practice-plan] transient Claude error (${errType}/${type ?? err.status}) → baseline, cap not burned. ` +
+        `[generate-practice-plan] transient Claude error (${errType}/${type ?? err.status}) → baseline, not stored. ` +
           `${err.message} (request ${requestID})`,
       )
       return {
@@ -677,8 +655,8 @@ async function serveBaseline(
   raw?: RawModelOutput | null,
   digest?: PlayerDigest,
   validityDays?: number,
-  // false ⇒ serve the baseline ephemerally (no INSERT) so the per-user cap isn't
-  // burned. Used only for transient Claude errors. Defaults to persisting.
+  // false ⇒ serve the baseline ephemerally (no INSERT) so the cadence guard
+  // allows a retry. Used only for transient Claude errors. Defaults to persisting.
   persist = true,
 ): Promise<Response> {
   // Pull the bare profile bits the baseline keys off (skill/goal) if we don't
@@ -759,8 +737,7 @@ async function serveBaseline(
   }
 
   // Transient-error path: serve the baseline ephemerally — no INSERT (so the
-  // per-user cap isn't burned and the cadence guard doesn't lock the user out of
-  // an immediate retry). 503 so the client can surface "try again shortly".
+  // cadence guard doesn't lock the user out of an immediate retry). 503 so the client can surface "try again shortly".
   if (!persist) {
     return json(
       {
