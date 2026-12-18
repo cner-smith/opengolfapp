@@ -920,7 +920,8 @@ function RoundScreen() {
         destructive={!allScored}
         busy={savingSG}
         alt={allScored ? { label: 'Leave', onPress: leaveRound } : undefined}
-        onConfirm={allScored ? async () => ((await handleSaveSG()) ? leaveRound() : setDialog(null)) : leaveRound}
+        // A failed finish keeps the dialog up (after its alert) to retry or Leave.
+        onConfirm={allScored ? async () => void ((await handleSaveSG()) && leaveRound()) : leaveRound}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
