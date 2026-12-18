@@ -29,12 +29,13 @@ const row = (shotNumber: number, overrides: Partial<ReviewedRowWithId> = {}): Re
 const local = (id: string, shotNumber: number, aim: number, extra: object = {}) =>
   JSON.stringify({ id, hole_score_id: 'hs1', user_id: 'u1', shot_number: shotNumber, aim_lat: aim, aim_lng: -aim, ...extra })
 
-const remote = (id: string, shotNumber: number, aim: number, penalty = false): RemoteShotForPairing => ({
+const remote = (id: string, shotNumber: number, aim: number, penalty = false, startSource: string | null = null): RemoteShotForPairing => ({
   id,
   shot_number: shotNumber,
   aim_lat: aim,
   aim_lng: -aim,
   penalty,
+  start_source: startSource,
 })
 
 function pair(over: Partial<Parameters<typeof pairReviewedRows>[0]>) {
@@ -102,6 +103,7 @@ describe('pairReviewedRows', () => {
         user_id: 'u1',
         aim_lat: 5,
         aim_lng: -5,
+        start_source: null,
         ...reviewedRowToShotFields(r, true),
       },
     ])
@@ -156,6 +158,25 @@ describe('pairReviewedRows', () => {
       expect(result).toBeInstanceOf(Error)
       expect(minted).toEqual([])
     }
+  })
+
+  it('keeps how each start was marked, so the re-queued payload does not wipe it', () => {
+    // The sync upserts payloads in chunks, and a multi-row upsert writes null
+    // to a column one payload leaves out: start_source must ride along.
+    const { result } = pair({
+      rows: [row(1, { _shotId: 'a' }), row(2, { _shotId: 'b' })],
+      local: [local('a', 1, 1, { start_source: 'gps' })],
+      remote: [remote('b', 2, 2, false, 'still_avg')],
+    })
+    expect(result instanceof Error ? result : result.map((p) => p.start_source)).toEqual(['gps', 'still_avg'])
+  })
+
+  it('a re-created lost shot has no start_source to keep', () => {
+    const { result } = pair({
+      rows: [row(1, { _shotId: 'a' }), row(2, { _shotId: 'gone' })],
+      local: [local('a', 1, 1, { start_source: 'tap' })],
+    })
+    expect(result instanceof Error ? result : result.map((p) => p.start_source)).toEqual(['tap', null])
   })
 
   it('skips a malformed or id-less local payload', () => {

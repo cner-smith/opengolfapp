@@ -19,6 +19,7 @@ import {
   holeScoreAfterDelete,
   withoutShot,
   PUTTING_RADIUS_YARDS,
+  startSourceAfterMove,
   type DistanceUnit,
   FEET_PER_YARD,
 } from '@oga/core'
@@ -392,12 +393,16 @@ export function PastRoundMap({
       pin: effectivePin ?? null,
       isPutt: isPuttShot(existingRow?.lie_type ?? null),
     })
+    // A recorded shot's start moved after the round was placed by hand; an
+    // aim-only save leaves how it was marked alone.
+    const startSource = shot.id ? startSourceAfterMove(shot.start, next.start) : undefined
     const row: Database['public']['Tables']['shots']['Insert'] = {
       hole_score_id: currentHoleScore.id,
       user_id: userId,
       shot_number: shot.shotNumber,
       start_lat: proj.startLat,
       start_lng: proj.startLng,
+      ...(startSource && { start_source: startSource }),
       aim_lat: aim?.lat ?? null,
       aim_lng: aim?.lng ?? null,
       // #662 guard: undefined (pin-less non-putt) leaves distance_to_target

@@ -14,6 +14,7 @@ import {
   obCount,
   projectShotMove,
   reviewedRowToShotFields,
+  startSourceAfterMove,
   type CaptureMode,
 } from '@oga/core'
 import type { PlacedPoint } from '../../../components/round/RoundMap'
@@ -339,6 +340,9 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
       // undefined leaves the column alone (no pin, #662).
       const proj = projectShotMove({ newStart: point, pin: effectivePin ?? null, isPutt })
       const newDistance = isPutt ? undefined : proj.distanceToTarget
+      // A start moved after it was recorded was placed by hand.
+      const prevStart = shot.startLat != null && shot.startLng != null ? { lat: shot.startLat, lng: shot.startLng } : null
+      const startSource = startSourceAfterMove(prevStart, point)
       // Stash prev for undo BEFORE the mutation — if the user immediately
       // drags again the second drag's prev should reflect the first
       // drag's end position, not what was on screen before either edit.
@@ -361,6 +365,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           updates: {
             start_lat: point.lat,
             start_lng: point.lng,
+            ...(startSource ? { start_source: startSource } : {}),
             ...(newDistance !== undefined ? { distance_to_target: newDistance } : {}),
             ...(proj.puttDistanceFt !== undefined
               ? { putt_distance_ft: proj.puttDistanceFt }
