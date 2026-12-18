@@ -509,7 +509,9 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
         // Holed out when the score is exactly the placed shots' strokes (+ OB
         // and penalty strokes): lets aces / holed approaches count as GIR
         // (#669). A higher score has strokes the placed shots lack, so the
-        // last one didn't go in (#1909).
+        // last one didn't go in (#1909). The sheet's onSave always passes a
+        // summary (RoundDetailPage), so the fallback, which skips Penalty
+        // strokes, is never what holedOutByScore reads.
         const score = summary?.score ?? rows.length + obCount(rows)
         const inferred = inferHoleStats(
           rows.map((r) => ({
