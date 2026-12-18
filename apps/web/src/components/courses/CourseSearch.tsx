@@ -208,6 +208,8 @@ export function CourseSearch({
         <NearYou
           near={near}
           locating={locating}
+          // Asking for GPS = a live round: only then is the nearest course the one being played.
+          playHereKey={requestGps}
           onPick={(c) => onSelect(c.id, c.name)}
           row={(c, i) => {
             const line = courseResultLine(c, near, unit)
@@ -411,7 +413,8 @@ function SearchGroup({
 }
 
 // The empty search box (#1665): up to 3 courses near the player, the closest
-// under a mile with 'Play here →'. Without a position, one line saying how,
+// under a mile with 'Play here →' (a live round only: a past round is logged
+// from anywhere). Without a position, one line saying how,
 // or, with location allowed, that the first fix is on its way (#1807).
 const PLAY_HERE_YARDS = 1760
 function NearYou({
@@ -419,9 +422,11 @@ function NearYou({
   locating,
   onPick,
   row,
+  playHereKey,
 }: {
   near: { lat: number; lng: number } | null
   locating: boolean
+  playHereKey: boolean
   onPick: (c: CourseRow) => void
   row: (c: CourseRow, i: number) => React.ReactNode
 }) {
@@ -472,7 +477,7 @@ function NearYou({
   }
   if (rows.length === 0) return null
   const closest = rows[0]!
-  const playHere = (courseDistanceYards(closest, near) ?? Infinity) < PLAY_HERE_YARDS
+  const playHere = playHereKey && (courseDistanceYards(closest, near) ?? Infinity) < PLAY_HERE_YARDS
   return (
     <div>
       <h2 className="font-serif text-caddie-ink" style={{ fontSize: 22, fontWeight: 500, marginBottom: 6 }}>

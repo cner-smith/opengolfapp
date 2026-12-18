@@ -13,6 +13,7 @@ import {
   SHOT_CONTACT_LABELS,
   SHOT_SHAPE_LABELS,
   SHOT_START_LINE_LABELS,
+  clubChipLabel,
   formatClubLabel,
   isPuttEntry,
   lieSlopeLabel,
@@ -104,11 +105,11 @@ export function ShotRow({
     f: 'club' | 'lie' | 'slope' | 'result' | 'break',
   ) => setOpen((o) => (o === f ? null : f))
   // Chip labels are Sentence case across lie/slope/result; formatClubLabel
-  // returns lowercase golf shorthand ("driver", "8i", "pw"), so capitalize
-  // the club chip to match. Digit-led codes ("8i", "3w") are unchanged.
+  // returns lowercase golf shorthand ("driver", "8i", "pw"), so the club chip
+  // reads "Driver", "8i", "PW".
   const rawClubLabel =
     clubOptions.find((c) => c.value === row.club)?.label ?? String(row.club)
-  const clubLabel = rawClubLabel.charAt(0).toUpperCase() + rawClubLabel.slice(1)
+  const clubLabel = clubChipLabel(rawClubLabel)
   const slopeSet = row.lieSlopeForward != null || row.lieSlopeSide != null
   const result = {
     contact: row.contact ?? null,

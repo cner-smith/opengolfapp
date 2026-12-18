@@ -663,7 +663,7 @@ function NewRoundScreen() {
 
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {!facility && query.trim() === '' && (
-          <NearYou near={near} locating={locating} disabled={busy} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
+          <NearYou near={near} locating={locating} disabled={busy} live={mode === 'live'} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
         )}
         {facility ? (
           <View style={{ marginBottom: 14 }}>

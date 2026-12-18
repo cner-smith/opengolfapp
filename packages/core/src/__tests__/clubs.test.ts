@@ -9,6 +9,7 @@ import {
   clubNoun,
   formatClubLabel,
   shortClubLabel,
+  clubChipLabel,
 } from '../constants'
 
 describe('clubCategoryFor', () => {
@@ -213,12 +214,12 @@ describe('formatClubLabel', () => {
 })
 
 describe('shortClubLabel', () => {
-  it('reads like the phone gap chart: Dr, 3W, 5H, 7I, PW', () => {
+  it('reads like the phone gap chart: Dr, 3w, 5h, 7i, PW', () => {
     expect(['driver', '3w', '5h', '7i', 'pw', 'lw'].map((t) => shortClubLabel({ club_type: t }))).toEqual([
       'Dr',
-      '3W',
-      '5H',
-      '7I',
+      '3w',
+      '5h',
+      '7i',
       'PW',
       'LW',
     ])
@@ -233,6 +234,23 @@ describe('shortClubLabel', () => {
     expect(shortClubLabel({ club_type: 'cw', loft: 58 })).toBe('58°')
     expect(shortClubLabel({ club_type: 'custom_wedge', loft: 64 })).toBe('64°')
     expect(shortClubLabel({ club_type: 'custom_wedge' })).toBe('CW')
+  })
+})
+
+describe('clubChipLabel', () => {
+  it('capitalises words, upper-cases wedge codes, leaves numbered clubs and lofts', () => {
+    expect(['driver', 'mini driver', 'putter', 'pw', 'lw', 'lw (58°)', '5i', '3w', '58°', 'my wedge'].map(clubChipLabel)).toEqual([
+      'Driver',
+      'Mini driver',
+      'Putter',
+      'PW',
+      'LW',
+      'LW (58°)',
+      '5i',
+      '3w',
+      '58°',
+      'My wedge',
+    ])
   })
 })
 

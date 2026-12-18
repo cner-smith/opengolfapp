@@ -188,7 +188,8 @@ export function formatClubLabel(
 }
 
 // The gap chart's row label where a full name won't fit (both apps' phone
-// widths): "Dr", "3W", "7I", "PW"; a custom wedge reads as its loft.
+// widths), and the past-round map's shot tags: "Dr", "3w", "7i", "PW"; a
+// custom wedge reads as its loft.
 export function shortClubLabel(c: { club_type: string; loft?: number | null }): string {
   if (c.club_type === 'driver') return 'Dr'
   if (c.club_type === 'mini_driver') return 'Mini'
@@ -196,7 +197,17 @@ export function shortClubLabel(c: { club_type: string; loft?: number | null }): 
   if (c.club_type === 'cw' || c.club_type === 'custom_wedge') {
     return c.loft != null && Number.isFinite(c.loft) ? `${c.loft}°` : 'CW'
   }
+  // "7i", not "7I" (reads as 71): the number's letter stays small.
+  if (/^\d/.test(c.club_type)) return c.club_type
   return c.club_type.toUpperCase()
+}
+
+// A formatClubLabel label on a Sentence-case chip: a word gets its capital
+// ("Driver", "Mini driver"), a wedge code reads as one ("PW", "LW (58°)"),
+// a numbered club or a loft stays as it is ("5i", "58°").
+export function clubChipLabel(label: string): string {
+  if (/^[pgaslc]w(?![a-z])/.test(label)) return label.slice(0, 2).toUpperCase() + label.slice(2)
+  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 const WEDGE_NOUNS: Record<string, string> = {

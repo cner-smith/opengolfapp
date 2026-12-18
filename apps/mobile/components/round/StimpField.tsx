@@ -38,6 +38,8 @@ export function StimpInput({
   onChange,
   editable = true,
   refusals = 0,
+  onFocusStart,
+  onFocusEnd,
 }: {
   accessibilityLabel: string
   caption: string
@@ -46,6 +48,9 @@ export function StimpInput({
   onChange: (v: number | null | undefined) => void
   editable?: boolean
   refusals?: number
+  /** A touch on the box (before it takes focus) or its focus: the caller can move it clear of the keyboard first. */
+  onFocusStart?: () => void
+  onFocusEnd?: () => void
 }) {
   const [text, setText] = useState(() => formatStimp(stored ?? prefill))
   const [touched, setTouched] = useState(false)
@@ -96,6 +101,9 @@ export function StimpInput({
             onChange(r.ok ? r.value : undefined)
           }}
           editable={editable}
+          onPressIn={onFocusStart}
+          onFocus={onFocusStart}
+          onBlur={onFocusEnd}
           keyboardType="decimal-pad"
           accessibilityLabel={accessibilityLabel}
           accessibilityHint={bad ? STIMP_RANGE_MESSAGE : undefined}

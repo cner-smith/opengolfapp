@@ -14,7 +14,8 @@ import { Entrance } from '../../ui/Entrance'
 type CourseRow = Database['public']['Tables']['courses']['Row']
 type Pos = { lat: number; lng: number }
 
-// The closest course under a mile gets the one-tap 'Play here'.
+// Live, the closest course under a mile gets the one-tap 'Play here'. A past
+// round is logged from anywhere, so it doesn't.
 const PLAY_HERE_YARDS = 1760
 
 // A course search result (#1656): the name, then a second line that always
@@ -78,11 +79,13 @@ export function NearYou({
   locating,
   disabled,
   onPick,
+  live,
 }: {
   near: Pos | null
   locating: boolean
   disabled: boolean
   onPick: (c: CourseRow) => void
+  live: boolean
 }) {
   const [rows, setRows] = useState<CourseRow[]>([])
   const [noFix, setNoFix] = useState(false)
@@ -132,7 +135,7 @@ export function NearYou({
   }
   if (rows.length === 0) return null
   const closest = rows[0]!
-  const playHere = (courseDistanceYards(closest, near) ?? Infinity) < PLAY_HERE_YARDS
+  const playHere = live && (courseDistanceYards(closest, near) ?? Infinity) < PLAY_HERE_YARDS
   return (
     <View style={{ marginBottom: 14 }}>
       <SectionHead title="Near you" />

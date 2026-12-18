@@ -369,7 +369,8 @@ export function RoundDetailPage() {
         onCancel={() => setAimPromptOpen(false)}
       />
 
-      {aimHintVisible && (
+      {/* Not over the hole review: it drew on the sheet's footer (#1904). */}
+      {aimHintVisible && !reviewOpen && (
         <button
           type="button"
           onClick={() => setAimHintVisible(false)}
