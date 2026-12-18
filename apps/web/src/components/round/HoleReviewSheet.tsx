@@ -9,9 +9,11 @@ import {
   formatToPar,
   haversineYards,
   holeReviewHeadline,
-  nameableScore,
+  REVIEW_SCORE_CHECK_MESSAGE,
   horizontalBreakFromAim,
+  reviewNamedScore,
   reviewRowsAfterEdit,
+  reviewScoreUnchecked,
   reviewedShotYards,
   reviewedPuttLengthFt,
   scoreBelowShots,
@@ -88,13 +90,23 @@ export function HoleReviewSheet({
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
   const belowShots = scoreBelowShots(score, rows.length)
-  // A score that can't be saved is never named (#1897).
-  const named = nameableScore(score, rows.length)
+  // The Score ticker set by hand: the player has checked a seeded score the
+  // last row doesn't hole (#1909).
+  const [scoreSetByHand, setScoreSetByHand] = useState(false)
+  const unchecked = reviewScoreUnchecked(rows, scoreSetByHand)
+  // A score that is unchecked or can't be saved is never named (#1897).
+  const named = reviewNamedScore(score, rows, scoreSetByHand)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any.
   // The read tool is a full-sheet overlay — never auto-opens. #791
   const [aimingShot, setAimingShot] = useState<number | null>(null)
-  // This green typed while the hole has no row yet; undefined = untouched or not a stimp.
-  const [greenDraft, setGreenDraft] = useState<number | null | undefined>(undefined)
+  // This green typed while the hole has no row yet: undefined = untouched;
+  // 'bad' = not a stimp (outside 5–16).
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined | 'bad'>(undefined)
+  // This green saved as it's typed (the hole has a row) holds a value that isn't a stimp.
+  const [greenBad, setGreenBad] = useState(false)
+  // Each Save refused over This green bumps it: the box shakes, takes focus
+  // and is read out (StimpInput, as the shot editor, #1896).
+  const [greenRefusals, setGreenRefusals] = useState(0)
 
   // Read the latest placedPoints inside the effect via ref so the effect
   // doesn't re-fire (and clobber user edits) just because the parent
@@ -133,6 +145,9 @@ export function HoleReviewSheet({
     if (hydratedHoleRef.current === holeNumber) return
     hydratedHoleRef.current = holeNumber
     setGreenDraft(undefined)
+    setGreenBad(false)
+    setGreenRefusals(0)
+    setScoreSetByHand(false)
     // When pin coords are unavailable (course has no OSM hole layout and
     // the user hasn't manually placed a pin), build rows directly from
     // placed points: end of shot N is the next placed point, last shot
@@ -244,11 +259,6 @@ export function HoleReviewSheet({
         >
           {holeReviewHeadline(holeNumber, par, named)}
         </h2>
-        {named === 1 && (
-          <div className="serif-italic text-caddie-ink" style={{ fontSize: 17, marginTop: 2 }}>
-            In one.
-          </div>
-        )}
         <div className="text-caddie-ink" style={{ fontSize: 13, marginTop: 2, marginBottom: 12 }}>
           {named > 0 ? `Hole ${holeNumber} · par ${par}` : '\u00a0'}
         </div>
@@ -256,7 +266,10 @@ export function HoleReviewSheet({
           <Ticker
             label="Score"
             value={score}
-            onChange={(n) => setTally((t) => ({ ...t, score: n }))}
+            onChange={(n) => {
+              setScoreSetByHand(true)
+              setTally((t) => ({ ...t, score: n }))
+            }}
             vsPar={vsPar}
             mark={vsPar != null ? <DrawnGolfMark toPar={vsPar} seed={holeNumber} /> : null}
           />
@@ -316,7 +329,13 @@ export function HoleReviewSheet({
             This green
           </h3>
           {green.holeScore ? (
-            <HoleGreenStimp key={green.holeScore.id} holeScore={green.holeScore} courseStimp={green.courseStimp} />
+            <HoleGreenStimp
+              key={green.holeScore.id}
+              holeScore={green.holeScore}
+              courseStimp={green.courseStimp}
+              refusals={greenRefusals}
+              onBad={setGreenBad}
+            />
           ) : (
             <StimpInput
               key={`draft-${holeNumber}`}
@@ -324,17 +343,25 @@ export function HoleReviewSheet({
               caption={THIS_GREEN_CAPTION}
               stored={null}
               prefill={green.courseStimp ?? STIMP_DEFAULT}
-              onChange={setGreenDraft}
+              onChange={(v) => setGreenDraft(v === undefined ? 'bad' : v)}
+              refusals={greenRefusals}
             />
           )}
         </section>
       </div>
 
       {/* The server refuses a score below the hole's shot rows (0065, #1894). */}
-      {belowShots && (
+      {belowShots ? (
         <p role="status" className="text-caddie-neg" style={{ fontSize: 13, padding: '8px 16px 0', flexShrink: 0 }}>
           {reviewScoreMessage(score, rows.length)}
         </p>
+      ) : (
+        unchecked && (
+          // Soft: Save stays on (owner: prefill and warn).
+          <p role="status" className="text-caddie-warn" style={{ fontSize: 13, padding: '8px 16px 0', flexShrink: 0 }}>
+            {REVIEW_SCORE_CHECK_MESSAGE}
+          </p>
+        )
       )}
       <div
         style={{
@@ -351,7 +378,14 @@ export function HoleReviewSheet({
         </button>
         <button
           type="button"
-          onClick={() => onSave(rows, tally, green.holeScore ? undefined : greenDraft)}
+          onClick={() => {
+            // This green outside 5–16 refuses the save, as the shot editor does.
+            if (green.holeScore ? greenBad : greenDraft === 'bad') {
+              setGreenRefusals((n) => n + 1)
+              return
+            }
+            void onSave(rows, tally, green.holeScore || greenDraft === 'bad' ? undefined : greenDraft)
+          }}
           disabled={saving || rows.length === 0 || belowShots}
           className="key key-primary flex-1 sm:flex-none"
           style={{ fontSize: 16, fontWeight: 700 }}

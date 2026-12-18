@@ -128,7 +128,9 @@ export function StimpInput({
 
 // A stimp that saves itself once typing stops, so a run of keystrokes is one
 // write and can't land out of order. A failed save says why. Leaving (the
-// sheet, the screen or the tab) sends a pending value at once.
+// sheet, the screen or the tab) sends a pending value at once. `onBad` hears
+// whether the box holds a value that isn't a stimp, so a caller's Save can
+// refuse it (`refusals`, as StimpInput).
 function SavedStimp({
   accessibilityLabel,
   caption,
@@ -137,6 +139,8 @@ function SavedStimp({
   save,
   onSaved,
   failTitle,
+  refusals,
+  onBad,
 }: {
   accessibilityLabel: string
   caption: string
@@ -145,12 +149,14 @@ function SavedStimp({
   save: (v: number | null) => Promise<{ error: unknown }>
   onSaved: (v: number | null) => void
   failTitle: string
+  refusals?: number
+  onBad?: (bad: boolean) => void
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pending = useRef<{ v: number | null } | null>(null)
   // Unmounted with the screen still up (a tab, a closed sheet): it still hears of the save.
-  const latest = useRef({ save, onSaved })
-  latest.current = { save, onSaved }
+  const latest = useRef({ save, onSaved, onBad })
+  latest.current = { save, onSaved, onBad }
   // Leaving the screen drops a typed value that isn't a stimp (it was never
   // saved): back on the screen, the box shows the stored one again.
   const invalid = useRef(false)
@@ -160,6 +166,7 @@ function SavedStimp({
       () => () => {
         if (!invalid.current) return
         invalid.current = false
+        latest.current.onBad?.(false)
         setResets((n) => n + 1)
       },
       [],
@@ -178,6 +185,7 @@ function SavedStimp({
   function change(next: number | null | undefined) {
     if (timer.current) clearTimeout(timer.current)
     invalid.current = next === undefined
+    latest.current.onBad?.(next === undefined)
     // Not a stimp yet: nothing is saved.
     if (next === undefined) {
       pending.current = null
@@ -196,7 +204,7 @@ function SavedStimp({
   }
 
   return (
-    <StimpInput key={resets} accessibilityLabel={accessibilityLabel} caption={caption} stored={stored} prefill={prefill} onChange={change} />
+    <StimpInput key={resets} accessibilityLabel={accessibilityLabel} caption={caption} stored={stored} prefill={prefill} onChange={change} refusals={refusals} />
   )
 }
 
@@ -253,15 +261,20 @@ export async function writeHoleGreenStimp(holeScore: HoleScoreStimp, v: number |
 
 // This green, saved as it's typed (the live hole review; the past-round shot
 // editor saves it with the shot instead). Prefilled with the course stimp,
-// else 10. The caller heads it "This green".
+// else 10. The caller heads it "This green"; its Save refuses a value that
+// isn't a stimp (`onBad`, `refusals`), as the shot editor's does (#1896).
 export function HoleGreenStimp({
   holeScore,
   courseStimp,
   onSaved,
+  refusals,
+  onBad,
 }: {
   holeScore: HoleScoreStimp
   courseStimp: number | null
   onSaved?: (v: number | null) => void
+  refusals?: number
+  onBad?: (bad: boolean) => void
 }) {
   return (
     <SavedStimp
@@ -272,6 +285,8 @@ export function HoleGreenStimp({
         save={(v) => saveHoleGreenStimp(holeScore, v)}
         onSaved={(v) => onSaved?.(v)}
         failTitle="Could not save this green's stimp"
+        refusals={refusals}
+        onBad={onBad}
       />
   )
 }

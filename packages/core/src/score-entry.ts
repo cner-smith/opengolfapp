@@ -14,7 +14,7 @@ export function scoreBelowShots(score: number, shotRows: number): boolean {
   return score < shotRows
 }
 
-/** The score the review sheet may name (headline, "In one.", pencil mark):
+/** The score the review sheet may name (headline, pencil mark):
  *  none (0) while it is below the shot rows, since that score can't be saved
  *  (#1897). */
 export function nameableScore(score: number, shotRows: number): number {
@@ -36,8 +36,12 @@ export function belowShotsMessage(shots?: number): string {
   return `This hole has ${shots} ${shots === 1 ? 'shot' : 'shots'} logged, so its score can't be lower than ${shots}.`
 }
 
-/** The review sheet's line under a score it can't save: none yet (Finish hole
- *  before the ball was holed seeds none, #1909), or one below the shot rows. */
+/** The review sheet's line under a score it can't save: none (stepped down
+ *  to 0), or one below the shot rows. */
 export function reviewScoreMessage(score: number, shotRows: number): string {
   return score <= 0 ? 'Enter your score for this hole.' : belowShotsMessage(shotRows)
 }
+
+/** The review sheet's soft line over a seeded score the last row doesn't
+ *  hole (reviewScoreUnchecked): Save stays on. */
+export const REVIEW_SCORE_CHECK_MESSAGE = "This hole didn't end on a putt, so check your score."

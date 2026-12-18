@@ -266,7 +266,8 @@ function highlights(holes: readonly ShareCardHole[]): ShareCardModel['highlights
 }
 
 function underParName(h: ShareCardHole): string {
-  if (h.score === 1) return 'hole in one'
+  // "ace", as the review headline and the round summary say it (#1905).
+  if (h.score === 1) return 'ace'
   return h.toPar === -1 ? 'birdie' : h.toPar === -2 ? 'eagle' : 'albatross'
 }
 

@@ -35,8 +35,10 @@ import {
   applyReviewRowEdit,
   reviewScoreMessage,
   holeReviewHeadline,
-  nameableScore,
+  REVIEW_SCORE_CHECK_MESSAGE,
+  reviewNamedScore,
   reviewRowsAfterEdit,
+  reviewScoreUnchecked,
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
@@ -135,14 +137,22 @@ export function HoleReviewSheet({
   const insets = useSafeAreaInsets()
   const [rows, setRows] = useState<EditableRow[]>([])
   // Score / putts / penalties are editable tickers. Score and putts pre-fill
-  // from the placed shots (shot count when the last is a putt, else none,
-  // #1909; green-lie shots); penalties from the OB-marked shots. All three
-  // become the hole_scores values on save.
+  // from the placed shots (shot count, to be checked when the last isn't a
+  // putt, #1909; green-lie shots); penalties from the OB-marked shots. All
+  // three become the hole_scores values on save.
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
   const belowShots = scoreBelowShots(score, rows.length)
-  // A score that can't be saved is never named (#1897).
-  const named = nameableScore(score, rows.length)
+  // The Score ticker set by hand: the player has checked a seeded score the
+  // last row doesn't hole.
+  const [scoreSetByHand, setScoreSetByHand] = useState(false)
+  const unchecked = reviewScoreUnchecked(rows, scoreSetByHand)
+  // A score that is unchecked or can't be saved is never named (#1897).
+  const named = reviewNamedScore(score, rows, scoreSetByHand)
+  // This green holds a value that isn't a stimp; each Save refused over it
+  // bumps `greenRefusals` (shake, focus, read out: StimpInput, #1896).
+  const [greenBad, setGreenBad] = useState(false)
+  const [greenRefusals, setGreenRefusals] = useState(0)
   const win = useWindowDimensions()
   const stackTickers = tickersStack(win.width, win.fontScale)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any. The
@@ -187,6 +197,9 @@ export function HoleReviewSheet({
     // counts its stroke; without it Save would persist the struck count back
     // over the live chip's bump (#839).
     setTally(seedReviewTally(next))
+    setScoreSetByHand(false)
+    setGreenBad(false)
+    setGreenRefusals(0)
   }
   // A holed birdie or better is marked once, as the sheet opens; a par is not.
   // Only on a made putt: a last putt that missed still seeds the shot count.
@@ -311,16 +324,8 @@ export function HoleReviewSheet({
                 </Text>
               )}
             </Swap>
-            {/* Both lines always take their room (hidden, not dropped), so a
-                score stepping to or from 1 or 0 never moves the steppers. */}
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              accessibilityElementsHidden={named !== 1}
-              importantForAccessibility={named === 1 ? 'auto' : 'no-hide-descendants'}
-              style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2, opacity: named === 1 ? 1 : 0 }]}
-            >
-              In one.
-            </Text>
+            {/* Always takes its room (hidden, not dropped), so a score
+                stepping to or from 0 never moves the steppers. */}
             <Text
               maxFontSizeMultiplier={FONT_CAP}
               accessibilityElementsHidden={named <= 0}
@@ -350,7 +355,10 @@ export function HoleReviewSheet({
           <Ticker
             label="Score"
             value={score}
-            onChange={(n) => setTally((t) => ({ ...t, score: n }))}
+            onChange={(n) => {
+              setScoreSetByHand(true)
+              setTally((t) => ({ ...t, score: n }))
+            }}
             mark={named > 0 ? (w) => <GolfMark toPar={named - par} seed={holeNumber} animate scale={markFit(named - par, w)} /> : null}
             stacked={stackTickers}
           />
@@ -399,7 +407,7 @@ export function HoleReviewSheet({
           {green && (
             <View style={{ paddingTop: 18, gap: 8 }}>
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 16 }]}>This green</Text>
-              <HoleGreenStimp key={green.holeScore.id} {...green} />
+              <HoleGreenStimp key={green.holeScore.id} {...green} refusals={greenRefusals} onBad={setGreenBad} />
             </View>
           )}
         </ScrollView>
@@ -407,13 +415,14 @@ export function HoleReviewSheet({
         <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderColor: P.ink }}>
           {/* The server refuses a score below the hole's shot rows (0065), and
               the queued save would drop it unseen (#1894): say so here. */}
-          {belowShots && (
+          {(belowShots || unchecked) && (
             <Text
               accessibilityLiveRegion="polite"
               maxFontSizeMultiplier={FONT_CAP}
-              style={[TYPE.body, { color: P.neg, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }]}
+              // The unchecked line is soft: Save stays on (owner: prefill and warn).
+              style={[TYPE.body, { color: belowShots ? P.neg : P.warn, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }]}
             >
-              {reviewScoreMessage(score, rows.length)}
+              {belowShots ? reviewScoreMessage(score, rows.length) : REVIEW_SCORE_CHECK_MESSAGE}
             </Text>
           )}
           <Key
@@ -422,6 +431,11 @@ export function HoleReviewSheet({
             disabled={saving || rows.length === 0 || belowShots}
             pressHaptic={false}
             onPress={() => {
+              // This green outside 5–16 refuses the save, as the shot editor does.
+              if (green && greenBad) {
+                setGreenRefusals((n) => n + 1)
+                return
+              }
               haptic('confirm')
               onSave(rows, tally)
             }}
