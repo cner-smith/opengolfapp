@@ -1,5 +1,4 @@
-import { roundHolesPlayed } from './round'
-import { isWholeRound, type WholeRoundInput } from './whole-round'
+import { wholeRoundLength, type WholeRoundInput, type WholeRoundLength } from './whole-round'
 import { parseLocalDate } from './units'
 
 // What the round lists (Home, All rounds, the web Dashboard and Rounds page)
@@ -11,36 +10,33 @@ type ListRound = WholeRoundInput & {
   total_score: number | null
 }
 
-// A whole round's length: its rows' count, else its stored hole_count, else 18
-// (a bare imported total).
-const holesOf = (r: ListRound) => roundHolesPlayed(r.hole_scores, r.hole_count)?.of ?? r.hole_count ?? 18
+// A whole round of `length` holes with a real score (0 = "no score yet").
+// Score numbers never mix lengths (#1926): a 42 over nine holes is no best
+// against an 85 over eighteen, nor part of its average.
+const isWholeScored = (r: ListRound, length: WholeRoundLength = 18) =>
+  (r.total_score ?? 0) > 0 && wholeRoundLength(r) === length
 
-const isWholeScored = (r: ListRound) => (r.total_score ?? 0) > 0 && isWholeRound(r)
-
-// The best (lowest) whole-round score among the newest `window` whole, scored
-// rounds (passed newest first, as the lists hold them), for the "your best of
-// the last N" beat (#1620, #1723, #1647). A tie goes to the newer round. Null
-// under two such rounds: a best of one says nothing.
+// The best (lowest) score among the newest `window` whole, scored rounds of
+// `length` holes (passed newest first, as the lists hold them), for the "your
+// best of the last N" beat (#1620, #1723, #1647). A tie goes to the newer
+// round. Null under two such rounds: a best of one says nothing.
 export interface BestRound {
   id: string
   playedAt: string
   score: number
   course: string | null
-  /** How many whole rounds it is the best of. */
+  /** How many whole rounds of its length it is the best of. */
   of: number
-  /** It is the newest whole round in the window. */
+  /** It is the newest whole round of its length in the window. */
   isNewest: boolean
 }
 
 export function bestRound(
   rounds: readonly (ListRound & { courses?: { name: string | null } | null })[],
   window = 20,
+  length: WholeRoundLength = 18,
 ): BestRound | null {
-  // Only rounds as long as the newest compete: a 42 over nine holes is no
-  // best against an 85 over eighteen.
-  const scored = rounds.filter(isWholeScored)
-  const length = scored[0] ? holesOf(scored[0]) : 0
-  const whole = scored.filter((r) => holesOf(r) === length).slice(0, window)
+  const whole = rounds.filter((r) => isWholeScored(r, length)).slice(0, window)
   if (whole.length < 2) return null
   const best = whole.reduce((b, r) => (r.total_score! < b.total_score! ? r : b))
   return {
@@ -62,7 +58,7 @@ export function personalBest(
   rounds: readonly (ListRound & { course_id?: string | null })[],
   round: { id: string; courseId: string | null; score: number; length: number },
 ): 'ever' | 'course' | null {
-  const others = rounds.filter((r) => r.id !== round.id && isWholeScored(r) && holesOf(r) === round.length)
+  const others = rounds.filter((r) => r.id !== round.id && (r.total_score ?? 0) > 0 && wholeRoundLength(r) === round.length)
   const beats = (rs: typeof others) => rs.length > 0 && rs.every((r) => round.score < r.total_score!)
   if (beats(others)) return 'ever'
   if (round.courseId && beats(others.filter((r) => r.course_id === round.courseId))) return 'course'
@@ -70,9 +66,9 @@ export function personalBest(
 }
 
 // The score-by-round chart over the lists (#1624): the newest `window` whole,
-// scored rounds, oldest first, each with the three-round rolling average (null
-// for the first two), their mean, and a y axis on round 5s (10s past a
-// 20-stroke spread) with a stroke of room. Null under two rounds.
+// scored 18-hole rounds (#1926), oldest first, each with the three-round
+// rolling average (null for the first two), their mean, and a y axis on round
+// 5s (10s past a 20-stroke spread) with a stroke of room. Null under two rounds.
 export interface ScoreTrend {
   points: { id: string; date: string; score: number; avg3: number | null }[]
   average: number
@@ -80,7 +76,7 @@ export interface ScoreTrend {
 }
 
 export function scoreTrend(rounds: readonly ListRound[], window = 20): ScoreTrend | null {
-  const whole = rounds.filter(isWholeScored).slice(0, window).reverse()
+  const whole = rounds.filter((r) => isWholeScored(r)).slice(0, window).reverse()
   if (whole.length < 2) return null
   const scores = whole.map((r) => r.total_score!)
   const min = Math.min(...scores)
@@ -104,12 +100,14 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 // A long round list broken by month, as a scorebook would be (#1633): rounds
 // stay in the order given (newest first), each month titled "November 2026"
-// with its count and the average of its whole, scored rounds (null if none).
+// with its count and the average of its whole, scored 18-hole rounds, and of
+// its 9-hole rounds apart (#1926); null if none.
 export interface RoundMonth<T> {
   key: string
   title: string
   count: number
   average: number | null
+  nineAverage: number | null
   data: T[]
 }
 
@@ -120,15 +118,19 @@ export function roundsByMonth<T extends ListRound>(rounds: readonly T[]): RoundM
     const key = Number.isNaN(d.getTime()) ? 'undated' : `${d.getFullYear()}-${d.getMonth()}`
     let month = months[months.length - 1]
     if (month?.key !== key) {
-      month = { key, title: key === 'undated' ? 'Undated' : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, count: 0, average: null, data: [] }
+      month = { key, title: key === 'undated' ? 'Undated' : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, count: 0, average: null, nineAverage: null, data: [] }
       months.push(month)
     }
     month.data.push(r)
     month.count++
   }
+  const average = (rs: T[], length: WholeRoundLength) => {
+    const scores = rs.filter((r) => isWholeScored(r, length)).map((r) => r.total_score!)
+    return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null
+  }
   for (const m of months) {
-    const scores = m.data.filter(isWholeScored).map((r) => r.total_score!)
-    m.average = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null
+    m.average = average(m.data, 18)
+    m.nineAverage = average(m.data, 9)
   }
   return months
 }

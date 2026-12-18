@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, parseLocalDate } from '@oga/core'
+import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, nineHoleAverageLine, parseLocalDate, wholeRoundsPhrase } from '@oga/core'
 import { useRecentSG } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
@@ -38,6 +38,8 @@ export function DashboardPage() {
 
   const { areas, totalSG, finding } = summary
   const wholeCount = summary.whole.length
+  // "14 rounds and 2 nines": 9-hole rounds count, apart from 18s (#1926).
+  const covers = wholeRoundsPhrase(summary.whole)
   const maxAbs = barScale(summary.maxAbs)
   const avgScore = summary.avgScore ?? 0
   const trendData = summary.trend.map((t) => ({
@@ -46,7 +48,7 @@ export function DashboardPage() {
   }))
   // Masthead and SG caption both count whole rounds, as mobile does (SHL-18).
   const subtitle = [
-    wholeCount === 0 ? 'No full rounds yet' : `Last ${wholeCount} round${wholeCount === 1 ? '' : 's'}`,
+    wholeCount === 0 ? 'No full rounds yet' : `Last ${covers}`,
     handicap != null ? `Handicap ${formatHandicapIndex(handicap)}` : null,
   ]
     .filter(Boolean)
@@ -80,7 +82,7 @@ export function DashboardPage() {
             <EmptyState hasRounds={rounds.length > 0} />
           ) : (
             <section style={{ marginBottom: 36 }}>
-              <SectionHead i={3} title="Strokes gained" caption={`Per round, last ${wholeCount} round${wholeCount === 1 ? '' : 's'}.`} />
+              <SectionHead i={3} title="Strokes gained" caption={`Per 18 holes, last ${covers}.`} />
               <div className="flex flex-col" style={{ gap: 16 }}>
                 {areas.map((a, d) => (
                   <SGBar key={a.key} label={a.label} value={a.value} max={maxAbs} d={d} />
@@ -98,7 +100,7 @@ export function DashboardPage() {
                 </Suspense>
               </div>
               <div className="text-caddie-ink-mute" style={{ fontSize: 12, marginTop: 6 }}>
-                Strokes gained each round, oldest to newest.
+                Strokes gained each round, per 18 holes, oldest to newest.
               </div>
             </section>
           )}
@@ -118,7 +120,7 @@ export function DashboardPage() {
         </Block>
         {wholeCount > 0 && (
           <Block order={4} i={2}>
-            <div className="grid grid-cols-2" style={{ gap: 12, marginBottom: 34 }}>
+            <div className="grid grid-cols-2" style={{ gap: 12, marginBottom: summary.nine ? 8 : 34 }}>
               <StatTile label="Average score" value={avgScore} format={(v) => (v > 0 ? v.toFixed(1) : '—')} />
               <StatTile
                 label="Strokes gained"
@@ -127,6 +129,12 @@ export function DashboardPage() {
                 color={totalSG == null ? '#1C211C' : totalSG > 0 ? POS : totalSG < 0 ? NEG : '#1C211C'}
               />
             </div>
+            {/* 18-hole rounds only in the tile; the 9s' own average beside it (#1926). */}
+            {summary.nine && (
+              <p className="text-caddie-ink-dim" style={{ fontSize: 13, marginBottom: 34 }}>
+                {nineHoleAverageLine(summary.nine)}
+              </p>
+            )}
           </Block>
         )}
         {recent.length > 0 && (

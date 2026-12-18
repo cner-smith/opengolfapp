@@ -25,9 +25,12 @@ describe('bestRound', () => {
     expect(bestRound([r('3', 90), r('2', 88), r('1', 70)], 2)).toMatchObject({ id: '2', of: 2 })
   })
 
-  it('compares only rounds as long as the newest (9 holes never beat 18)', () => {
+  it('compares 18-hole rounds only by default; 9-hole rounds on their own (#1926)', () => {
     expect(bestRound([r('3', 88), r('2', 42, { hole_count: 9 }), r('1', 86)])).toMatchObject({ id: '1', of: 2 })
-    expect(bestRound([r('3', 44, { hole_count: 9 }), r('2', 80), r('1', 42, { hole_count: 9 })])).toMatchObject({ id: '1', of: 2 })
+    // A 9 as the newest whole round no longer turns the best into a 9 (#1917 check).
+    const mixed = [r('3', 44, { hole_count: 9 }), r('2', 80), r('1', 42, { hole_count: 9 }), r('0', 84)]
+    expect(bestRound(mixed)).toMatchObject({ id: '2', score: 80, of: 2 })
+    expect(bestRound(mixed, 20, 9)).toMatchObject({ id: '1', score: 42, of: 2 })
   })
 
   it('is null under two whole rounds', () => {

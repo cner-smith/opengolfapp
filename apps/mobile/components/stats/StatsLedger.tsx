@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Svg, { Polyline } from 'react-native-svg'
-import { formatBandLabel, formatPlayedDate, formatSG, sparkPoints, type ApproachBandStat, type BestRound, type PuttSplit } from '@oga/core'
+import { formatBandLabel, formatPlayedDate, formatSG, sparkPoints, type ApproachBandStat, type BestRound, type PuttSplit, type ScoringStats } from '@oga/core'
 import { haptic } from '../../lib/haptics'
 import { PressableTouch } from '../ui/PressableTouch'
 import { StatTile } from '../paper/Section'
@@ -247,6 +247,25 @@ export function BestRoundTile({ score, best, style }: { score: string; best: Bes
     >
       {tile}
     </PressableTouch>
+  )
+}
+
+// The 9-hole rounds' own numbers under the 18-hole tiles (#1926), only when
+// there are any: their average, and their best with when and where once
+// there are two to compare.
+export function NineHoleRows({ nine, best }: { nine: ScoringStats['nine']; best: BestRound | null }) {
+  if (!nine) return null
+  return (
+    <>
+      <LedgerRow label="9-hole average" value={nine.avgScore.toFixed(1)} note={`${nine.rounds} round${nine.rounds === 1 ? '' : 's'}`} />
+      {best && (
+        <LedgerRow
+          label="Best 9 holes"
+          value={String(best.score)}
+          note={`${formatPlayedDate(best.playedAt)}${best.course ? `, ${best.course}` : ''}`}
+        />
+      )}
+    </>
   )
 }
 

@@ -17,37 +17,15 @@ type RoundUpdate = Database['public']['Tables']['rounds']['Update']
 // The list queries also select created_at for isStaleEmptyRound (#1055).
 const HOLE_COUNT_EMBED = 'hole_scores(score, holes(number))' as const
 
-// Whether the round's course has a back nine, for @oga/core's isWholeRound
-// (#1907): a Whole round plays every hole of the COURSE, so 9 holes of an 18
-// isn't one. `back_nine:holes(number)` in the courses embed, cut by
-// withBackNine to one hole past 9 that isn't a 9-hole course's replay of its
-// front nine (loop_of, #1326): one row per round, not the course's 18.
-const BACK_NINE = 'back_nine:holes(number)' as const
-
-type BackNineFilters<B> = {
-  gt(column: string, value: unknown): B
-  is(column: string, value: boolean | null): B
-  limit(count: number, options: { referencedTable: string }): B
-}
-
-function withBackNine<B extends BackNineFilters<B>>(builder: B): B {
-  return builder
-    .gt('courses.back_nine.number', 9)
-    .is('courses.back_nine.loop_of', null)
-    .limit(1, { referencedTable: 'courses.back_nine' })
-}
-
 const ROUND_COLUMNS = 'id, user_id, course_id, played_at, tee_color, total_score, total_putts, fairways_hit, fairways_total, gir, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, course_tee_id, score_differential, capture_mode, completed_at, hole_count' as const
 
 export function getRounds(client: OgaSupabaseClient, userId: string, limit = 20) {
-  return withBackNine(
-    client
-      .from('rounds')
-      .select(`${ROUND_COLUMNS}, created_at, courses(name, city, state, facilities(name), ${BACK_NINE}), ${HOLE_COUNT_EMBED}`)
-      .eq('user_id', userId)
-      .order('played_at', { ascending: false })
-      .limit(limit),
-  )
+  return client
+    .from('rounds')
+    .select(`${ROUND_COLUMNS}, created_at, courses(name, city, state, facilities(name)), ${HOLE_COUNT_EMBED}`)
+    .eq('user_id', userId)
+    .order('played_at', { ascending: false })
+    .limit(limit)
 }
 
 // Belt-and-suspenders: every read/mutation on user-owned tables takes a
@@ -96,17 +74,15 @@ export function deleteRound(
 }
 
 export function getRecentSGData(client: OgaSupabaseClient, userId: string, limit = 10) {
-  return withBackNine(
-    client
-      .from('rounds')
-      .select(
-        `id, played_at, completed_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, tee_color, courses(name, ${BACK_NINE}), hole_count, ${HOLE_COUNT_EMBED}`,
-      )
-      .eq('user_id', userId)
-      .not('sg_total', 'is', null)
-      .order('played_at', { ascending: false })
-      .limit(limit),
-  )
+  return client
+    .from('rounds')
+    .select(
+      `id, played_at, completed_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, tee_color, courses(name), hole_count, ${HOLE_COUNT_EMBED}`,
+    )
+    .eq('user_id', userId)
+    .not('sg_total', 'is', null)
+    .order('played_at', { ascending: false })
+    .limit(limit)
 }
 
 // Rounds the practice-plan engine can read: ANY SG column set. Same filter as
@@ -144,30 +120,26 @@ export async function getRoundCourseIds(client: OgaSupabaseClient, userId: strin
 // List views include in-progress rounds; the SG dashboard intentionally
 // keeps getRecentSGData (only rounds with computed SG).
 export function getRecentRounds(client: OgaSupabaseClient, userId: string, limit = 10) {
-  return withBackNine(
-    client
-      .from('rounds')
-      .select(
-        `id, played_at, completed_at, created_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, tee_color, courses(name, ${BACK_NINE}), hole_count, ${HOLE_COUNT_EMBED}`,
-      )
-      .eq('user_id', userId)
-      .order('played_at', { ascending: false })
-      .limit(limit),
-  )
+  return client
+    .from('rounds')
+    .select(
+      `id, played_at, completed_at, created_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, tee_color, courses(name), hole_count, ${HOLE_COUNT_EMBED}`,
+    )
+    .eq('user_id', userId)
+    .order('played_at', { ascending: false })
+    .limit(limit)
 }
 
 // Minimal projection for the all-rounds list screen (caps at 500). Drops the
 // per-category SG columns (off_tee/approach/around_green/putting) — only the
 // home SG breakdown reads those; the list shows total score + total SG only.
 export function getRoundsList(client: OgaSupabaseClient, userId: string, limit = 500) {
-  return withBackNine(
-    client
-      .from('rounds')
-      .select(`id, played_at, created_at, completed_at, total_score, sg_total, tee_color, courses(name, ${BACK_NINE}), hole_count, ${HOLE_COUNT_EMBED}`)
-      .eq('user_id', userId)
-      .order('played_at', { ascending: false })
-      .limit(limit),
-  )
+  return client
+    .from('rounds')
+    .select(`id, played_at, created_at, completed_at, total_score, sg_total, tee_color, courses(name), hole_count, ${HOLE_COUNT_EMBED}`)
+    .eq('user_id', userId)
+    .order('played_at', { ascending: false })
+    .limit(limit)
 }
 
 // Rounds with full hole-score and shot detail nested. Used by the stats
@@ -184,14 +156,12 @@ export function getRoundsWithDetails(
   userId: string,
   limit = 20,
 ) {
-  return withBackNine(
-    client
-      .from('rounds')
-      .select(
-        `${ROUND_COLUMNS}, courses(name, ${BACK_NINE}), hole_scores(*, holes(number, par, pin_lat, pin_lng), shots(${SHOT_COLUMNS}))`,
-      )
-      .eq('user_id', userId)
-      .order('played_at', { ascending: false })
-      .limit(limit),
-  )
+  return client
+    .from('rounds')
+    .select(
+      `${ROUND_COLUMNS}, courses(name), hole_scores(*, holes(number, par, pin_lat, pin_lng), shots(${SHOT_COLUMNS}))`,
+    )
+    .eq('user_id', userId)
+    .order('played_at', { ascending: false })
+    .limit(limit)
 }

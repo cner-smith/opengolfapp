@@ -97,7 +97,8 @@ function TrendTip({
   )
 }
 
-export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats; wholeCount: number }) {
+// covers: the whole rounds it reads, "14 rounds and 2 nines" (wholeRoundsPhrase).
+export function StrokesGainedSection({ data, covers }: { data: DetailedStats; covers: string }) {
   const { data: profile } = useProfile()
   const { unit, toDisplay } = useUnits()
   const handicap = formatWholeHandicap(profile?.handicap_index ?? DEFAULT_HANDICAP)
@@ -137,7 +138,7 @@ export function StrokesGainedSection({ data, wholeCount }: { data: DetailedStats
         </p>
       )}
       <div className="text-caddie-ink-dim" style={{ fontSize: 14, marginBottom: 20 }}>
-        Per round, last {wholeCount} round{wholeCount === 1 ? '' : 's'}, against a {handicap}-handicap.
+        Per 18 holes, last {covers}, against a {handicap}-handicap.
       </div>
 
       <div

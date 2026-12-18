@@ -3,7 +3,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Alert, DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
 import NetInfo from '@react-native-community/netinfo'
-import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick, pencilUnderline } from '@oga/core'
+import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, pencilTick, pencilUnderline, wholeRoundsPhrase } from '@oga/core'
 import Svg, { Path } from 'react-native-svg'
 import Animated, {
   cancelAnimation,
@@ -334,6 +334,8 @@ export default function Home() {
   // counted, and a round with no SG is not a trend point.
   const summary = useMemo(() => homeSummary(rounds), [rounds])
   const wholeRounds = summary.whole
+  // "14 rounds and 2 nines": 9-hole rounds count, apart from 18s (#1926).
+  const covers = useMemo(() => wholeRoundsPhrase(wholeRounds), [wholeRounds])
   const best = useMemo(() => bestRound(rounds, 20), [rounds])
   // x is an ordinal over the kept rounds, so the points sit evenly spaced.
   const trend = useMemo(() => summary.trend.map((t, i) => ({ x: i + 1, y: t.sg, date: t.date })), [summary])
@@ -393,7 +395,7 @@ export default function Home() {
               : ''
             : wholeRounds.length === 0
               ? 'No full rounds yet'
-              : `Last ${wholeRounds.length} round${wholeRounds.length === 1 ? '' : 's'}`}
+              : `Last ${covers}`}
           {profile?.handicap_index != null ? ` · Handicap ${formatHandicapIndex(profile.handicap_index)}` : ''}
         </Text>
         <Pressable onPress={scrollToLearn} hitSlop={6} style={{ marginBottom: 22 }}>
@@ -436,7 +438,7 @@ export default function Home() {
         <>
         {wholeRounds.length > 0 && (
           <Entrance index={3}>
-            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: summary.nine ? 8 : 28 }}>
               <StatTile style={{ flex: 1 }} label="Average score" value={avgShown != null ? avgShown.toFixed(1) : '—'} />
               <StatTile
                 style={{ flex: 1 }}
@@ -445,6 +447,12 @@ export default function Home() {
                 valueColor={summary.totalSG == null ? P.ink : summary.totalSG > 0 ? P.forest : summary.totalSG < 0 ? P.neg : P.ink}
               />
             </View>
+            {/* 18-hole rounds only in the tile; the 9s' own average beside it (#1926). */}
+            {summary.nine && (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginBottom: 28 }]}>
+                {nineHoleAverageLine(summary.nine)}
+              </Text>
+            )}
           </Entrance>
         )}
 
@@ -505,7 +513,7 @@ export default function Home() {
           </PaperTile>
         ) : (
           <View style={{ marginBottom: 28 }}>
-            <SGBreakdown areas={summary.areas} maxAbs={summary.maxAbs} count={wholeRounds.length} />
+            <SGBreakdown areas={summary.areas} maxAbs={summary.maxAbs} covers={covers} />
             <SGTrendChart data={trend} />
           </View>
         )}

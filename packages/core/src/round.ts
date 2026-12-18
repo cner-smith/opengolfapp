@@ -294,8 +294,8 @@ export function liveCardScore(
 }
 
 // Short of the round's own hole_count (ended early, or still going). A 9 or a
-// 3 played through is not partial here; whether it is a Whole round (every
-// hole of the course) is isWholeRound's call (#1907), which round-level stats use.
+// 3 played through is not partial here; whether it is a Whole round (a 9 or
+// an 18, played through) is isWholeRound's call (#1926), which round-level stats use.
 export function isPartialRound(
   holeScores: readonly HoleScoreForCount[] | null | undefined,
   holeCount?: number | null,

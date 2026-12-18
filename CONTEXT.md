@@ -114,8 +114,12 @@ One green's own stimp, in feet, entered for the hole when it rolled differently 
 _Avoid_: Green speed (for the round's reading)
 
 **Whole round**:
-A round in which every hole of the course is a finished hole.
+A 9-hole round or an 18-hole round in which every hole is a finished hole. Round-level numbers read only whole rounds; a round of 3, 6 or 12 holes, or an 18 ended after 9, is not one.
 _Avoid_: Full round, complete round
+
+**9-hole round**:
+A whole round of nine holes, on any course: a nine-hole course, or a planned nine on an eighteen. Its score has its own numbers (average, best), never averaged with 18-hole rounds; its strokes gained count toward the per-18-holes figures. In captions, "a nine".
+_Avoid_: Half round
 
 ## Strokes gained
 

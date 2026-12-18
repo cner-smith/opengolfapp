@@ -16,6 +16,7 @@ import {
   resultQualityWord,
   isWholeRound,
   wholeRoundWindow,
+  wholeRoundsPhrase,
   roundHolesPlayed,
   sgBreakdown,
   sgFinding,
@@ -37,7 +38,7 @@ import { TYPE } from '../../lib/typography'
 import { SectionHead, StatTile } from '../../components/paper/Section'
 import { FONT_CAP, P } from '../../components/paper/tokens'
 import { StatsEmpty, StatsPartialOnly } from '../../components/stats/StatsPreview'
-import { ApproachBandRow, BestRoundTile, LedgerRow, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
+import { ApproachBandRow, BestRoundTile, LedgerRow, NineHoleRows, PuttStrip, Sparkline } from '../../components/stats/StatsLedger'
 import { ClubHistory } from '../../components/stats/ClubHistory'
 import { StatsSkeleton } from './InsightsSkeleton'
 import { SERIES, SgTiles, TrendChart, type SeriesKey } from './SgTrend'
@@ -226,7 +227,7 @@ export function StatsBody() {
             <Section title="Strokes gained">
               {stats && <StandoutCallout sg={stats.sg} />}
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginBottom: 12 }]}>
-                Per round, last {wholeRounds.length} round{wholeRounds.length === 1 ? '' : 's'}, against a{' '}
+                Per 18 holes, last {wholeRoundsPhrase(wholeRounds)}, against a{' '}
                 {formatWholeHandicap(handicap ?? DEFAULT_HANDICAP)}-handicap.
               </Text>
               <SgTiles avgs={avgs} focus={focus} onFocus={setPicked} />
@@ -274,6 +275,7 @@ export function StatsBody() {
                   <BestRoundTile style={TILE} score={fmtInt(bestScore)} best={stats.best} />
                 </View>
                 <LedgerRow label="Worst round" value={fmtInt(stats.scoring.worstRound)} />
+                <NineHoleRows nine={stats.scoring.nine} best={stats.bestNine} />
                 <LedgerRow label="Par 3s" value={fmtNum(stats.scoring.avgPar3, 2)} />
                 <LedgerRow label="Par 4s" value={fmtNum(stats.scoring.avgPar4, 2)} />
                 <LedgerRow label="Par 5s" value={fmtNum(stats.scoring.avgPar5, 2)} />
