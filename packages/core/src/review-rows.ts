@@ -3,6 +3,7 @@
 // and mobile) and both saves share them.
 
 import { isPuttShot, obCount, type ReviewedShotRow } from './round'
+import { nameableScore } from './score-entry'
 import { REPLAY_YARDS } from './sg-calculator'
 import { haversineYards } from './units'
 
@@ -77,7 +78,7 @@ export function holedOutByScore(rows: readonly ReviewTallyRow[], score: number):
 // and Penalties beside its shot's row (#839, #1039); Putts counts green-lie
 // rows (isPuttShot). The player can set any ticker by hand, so edits move
 // them by transitions (a re-picked value is a no-op), never by recount.
-// Score 0 is no score yet: the sheet asks for one before Save (#1909).
+// Score 0 (stepped down to it) is no score: the sheet asks for one before Save.
 export interface ReviewTally {
   score: number
   putts: number
@@ -88,15 +89,37 @@ export type ReviewTallyRow = Pick<ReviewedShotRow, 'lieType' | 'shotResult' | 'p
 
 // Seeds from OB only, not the Penalty flag: no review opens on rows that
 // already carry a stored penalty today (a saved hole can't be re-reviewed,
-// #1042). Score seeds only for a holed-out hole: Finish hole mid-hole would
-// otherwise name an eagle from 329 yd out on one tap (#1909).
+// #1042). Score seeds with the rows' strokes even when the last row isn't a
+// putt (owner, #1909 follow-up): the sheet then asks the player to check it
+// (reviewScoreUnchecked) rather than to type one.
 export function seedReviewTally(rows: readonly ReviewTallyRow[]): ReviewTally {
   const obs = obCount(rows)
   return {
-    score: lastRowHoled(rows) ? rows.length + obs : 0,
+    score: rows.length + obs,
     putts: rows.filter((r) => isPuttShot(r.lieType)).length,
     penalties: obs,
   }
+}
+
+// Finish hole can come with the ball still out on the hole (#1909): with the
+// last row not a putt, the seeded score may lack strokes. Until the player
+// sets the Score by hand (or the last row becomes a putt), the sheet says
+// check the score and names none: no eagle from 329 yd out.
+export function reviewScoreUnchecked(
+  rows: readonly Pick<ReviewedShotRow, 'lieType'>[],
+  scoreSetByHand: boolean,
+): boolean {
+  return rows.length > 0 && !lastRowHoled(rows) && !scoreSetByHand
+}
+
+// The score the review sheet may name (headline, pencil mark): none (0)
+// while it is unchecked or can't be saved (nameableScore).
+export function reviewNamedScore(
+  score: number,
+  rows: readonly Pick<ReviewedShotRow, 'lieType'>[],
+  scoreSetByHand: boolean,
+): number {
+  return reviewScoreUnchecked(rows, scoreSetByHand) ? 0 : nameableScore(score, rows.length)
 }
 
 // Steps apply one at a time, each floored at 0, in the order the sheets

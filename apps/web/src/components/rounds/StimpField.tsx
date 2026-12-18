@@ -122,19 +122,25 @@ export function StimpInput({
 // A stimp that saves itself once typing stops, so a run of keystrokes is one
 // write and can't land out of order. A failed save says why. Leaving the page,
 // or closing or reloading the tab, sends a pending value at once (best effort
-// on pagehide; supabase-js has no keepalive).
+// on pagehide; supabase-js has no keepalive). `onBad` hears whether the box
+// holds a value that isn't a stimp, so a caller's Save can refuse it
+// (`refusals`, as StimpInput).
 function SavedStimp({
   label,
   caption,
   stored,
   prefill,
   save,
+  refusals,
+  onBad,
 }: {
   label: string
   caption: string
   stored: number | null
   prefill: number
   save: (v: number | null) => PromiseLike<{ error: unknown }>
+  refusals?: number
+  onBad?: (bad: boolean) => void
 }) {
   const [error, setError] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -159,6 +165,7 @@ function SavedStimp({
   function change(next: number | null | undefined) {
     if (timer.current) clearTimeout(timer.current)
     setError(null)
+    onBad?.(next === undefined)
     // Not a stimp yet: nothing is saved.
     if (next === undefined) {
       pending.current = null
@@ -174,7 +181,7 @@ function SavedStimp({
 
   return (
     <>
-      <StimpInput label={label} caption={caption} stored={stored} prefill={prefill} onChange={change} />
+      <StimpInput label={label} caption={caption} stored={stored} prefill={prefill} onChange={change} refusals={refusals} />
       {error && (
         <p role="alert" className="text-caddie-neg" style={{ fontSize: 13, marginTop: 8 }}>
           {error}
@@ -226,13 +233,18 @@ export async function saveHoleGreenStimp(qc: QueryClient, holeScore: HoleScoreSt
 
 // This green: hole_scores.green_stimp, saved as it's typed (the hole review
 // sheet; the shot editor saves it with the shot instead). Prefilled with the
-// course stimp, else 10. The caller heads it "This green".
+// course stimp, else 10. The caller heads it "This green"; its Save refuses a
+// value that isn't a stimp (`onBad`, `refusals`), as the shot editor's does (#1896).
 export function HoleGreenStimp({
   holeScore,
   courseStimp,
+  refusals,
+  onBad,
 }: {
   holeScore: HoleScoreStimp
   courseStimp: number | null
+  refusals?: number
+  onBad?: (bad: boolean) => void
 }) {
   const qc = useQueryClient()
   return (
@@ -242,6 +254,8 @@ export function HoleGreenStimp({
         stored={holeScore.green_stimp}
         prefill={courseStimp ?? STIMP_DEFAULT}
         save={(v) => saveHoleGreenStimp(qc, holeScore, v)}
+        refusals={refusals}
+        onBad={onBad}
       />
   )
 }

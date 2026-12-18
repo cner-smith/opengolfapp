@@ -6,7 +6,9 @@ import {
   holedOutByScore,
   lastRowHoled,
   playedAsReplay,
+  reviewNamedScore,
   reviewRowsAfterEdit,
+  reviewScoreUnchecked,
   seedReviewTally,
   withReplays,
   type ReviewTally,
@@ -158,12 +160,11 @@ describe('seedReviewTally', () => {
     ['penalty flag at open', [lie('fairway', { penalty: true }), lie('fairway'), lie('green')], tally(3, 1, 0)],
     // A non-OB result is just a struck row.
     ['shank', [lie('tee', { shotResult: 'shank' }), lie('rough'), lie('green')], tally(3, 1, 0)],
-    // #1909: Finish hole with the ball still out (last row no putt): no score
-    // yet, not a 2 that names an albatross on a par 5.
-    ['finished mid-hole', [lie('tee'), lie('fairway')], tally(0, 0, 0)],
-    ['finished mid-hole after an OB', [lie('tee', { shotResult: 'ob' }), lie('tee')], tally(0, 0, 1)],
-    // One Mark on a par 3, then Finish hole: no ace named.
-    ['one tee shot', [lie('tee')], tally(0, 0, 0)],
+    // Finish hole with the ball still out (last row no putt): the rows'
+    // strokes, for the player to check (owner, #1909 follow-up).
+    ['finished mid-hole', [lie('tee'), lie('fairway')], tally(2, 0, 0)],
+    ['finished mid-hole after an OB', [lie('tee', { shotResult: 'ob' }), lie('tee')], tally(3, 0, 1)],
+    ['one tee shot', [lie('tee')], tally(1, 0, 0)],
   ])('%s', (_name, rows, expected) => {
     expect(seedReviewTally(rows)).toEqual(expected)
   })
@@ -196,8 +197,39 @@ describe('holedOutByScore', () => {
   })
 })
 
+describe('reviewScoreUnchecked', () => {
+  it.each<[string, ReviewTallyRow[], boolean, boolean]>([
+    ['last row a putt', [lie('tee'), lie('green')], false, false],
+    ['finished mid-hole', [lie('tee'), lie('fairway')], false, true],
+    // One Mark on a par 3, then Finish hole: maybe an ace, maybe not.
+    ['one tee shot', [lie('tee')], false, true],
+    ['score set by hand', [lie('tee'), lie('fairway')], true, false],
+    ['no rows', [], false, false],
+  ])('%s', (_name, rows, byHand, expected) => {
+    expect(reviewScoreUnchecked(rows, byHand)).toBe(expected)
+  })
+})
+
+describe('reviewNamedScore', () => {
+  // #1909: 2 rows on a par 5, the last not a putt: the seeded 2 is no albatross.
+  it('names nothing while the score is unchecked', () => {
+    const rows = [lie('tee'), lie('fairway')]
+    expect(reviewNamedScore(seedReviewTally(rows).score, rows, false)).toBe(0)
+  })
+  it('one tee shot names no ace until the player sets the score', () => {
+    expect(reviewNamedScore(1, [lie('tee')], false)).toBe(0)
+    expect(reviewNamedScore(1, [lie('tee')], true)).toBe(1)
+  })
+  it('a holed hole names its score', () => {
+    expect(reviewNamedScore(3, [lie('tee'), lie('fairway'), lie('green')], false)).toBe(3)
+  })
+  it('a score below the rows is never named (#1897)', () => {
+    expect(reviewNamedScore(2, [lie('tee'), lie('fairway'), lie('green')], true)).toBe(0)
+  })
+})
+
 describe('reviewScoreMessage', () => {
-  it('asks for a score when there is none (#1909)', () => {
+  it('asks for a score when there is none', () => {
     expect(reviewScoreMessage(0, 2)).toBe('Enter your score for this hole.')
   })
   it('a score below the rows says so', () => {
