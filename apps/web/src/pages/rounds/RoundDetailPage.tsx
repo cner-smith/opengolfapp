@@ -523,7 +523,7 @@ export function RoundDetailPage() {
                     dispatchHoleView({ type: 'EDIT_ON_MAP', editing: true })
                   }}
                   onSave={saveReviewedHole}
-                  green={activeHoleScore ? { holeScore: activeHoleScore, courseStimp: round.data?.green_stimp ?? null } : null}
+                  green={{ holeScore: activeHoleScore ?? null, courseStimp: round.data?.green_stimp ?? null }}
                 />
               </>
             ) : null

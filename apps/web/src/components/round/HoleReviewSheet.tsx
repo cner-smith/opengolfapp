@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { marksDuration, marksFor, marksPath } from '@oga/core'
+import { STIMP_DEFAULT, THIS_GREEN_CAPTION, THIS_GREEN_LABEL, marksDuration, marksFor, marksPath } from '@oga/core'
 import {
   applyReviewRowEdit,
   belowShotsMessage,
@@ -28,7 +28,7 @@ import { GreenDiagram } from './GreenDiagram'
 import { chromeSurface } from './map/PaperChrome'
 import type { PlacedPoint } from './RoundMap'
 import { ShotRow } from './HoleReviewShotRow'
-import { HoleGreenStimp } from '../rounds/StimpField'
+import { HoleGreenStimp, StimpInput } from '../rounds/StimpField'
 export type { ReviewedShotRow }
 
 interface HoleReviewSheetProps {
@@ -58,9 +58,12 @@ interface HoleReviewSheetProps {
   onSave: (
     rows: ReviewedShotRow[],
     summary: { score: number; putts: number; penalties: number },
+    /** This green typed before the hole had a row: saved with the hole. */
+    greenStimp?: number | null,
   ) => void | Promise<void>
-  /** This green (#1873): the hole's own stimp, saved as it's typed. */
-  green: { holeScore: { id: string; round_id: string; green_stimp: number | null }; courseStimp: number | null } | null
+  /** This green (#1873): the hole's own stimp, saved as it's typed once the
+   *  hole has a row; before that (a first save), it goes with the save. */
+  green: { holeScore: { id: string; round_id: string; green_stimp: number | null } | null; courseStimp: number | null }
 }
 
 
@@ -90,6 +93,8 @@ export function HoleReviewSheet({
   // Which putt row (by shotNumber) has the on-demand aimer open, if any.
   // The read tool is a full-sheet overlay — never auto-opens. #791
   const [aimingShot, setAimingShot] = useState<number | null>(null)
+  // This green typed while the hole has no row yet; undefined = untouched or not a stimp.
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined>(undefined)
 
   // Read the latest placedPoints inside the effect via ref so the effect
   // doesn't re-fire (and clobber user edits) just because the parent
@@ -127,6 +132,7 @@ export function HoleReviewSheet({
     }
     if (hydratedHoleRef.current === holeNumber) return
     hydratedHoleRef.current = holeNumber
+    setGreenDraft(undefined)
     // When pin coords are unavailable (course has no OSM hole layout and
     // the user hasn't manually placed a pin), build rows directly from
     // placed points: end of shot N is the next placed point, last shot
@@ -304,14 +310,23 @@ export function HoleReviewSheet({
           ))}
           </>
         )}
-        {green && (
-          <section aria-label="This green" style={{ display: 'grid', gap: 8, paddingTop: 18, paddingBottom: 8 }}>
-            <h3 className="font-serif text-caddie-ink" style={{ fontSize: 16, fontWeight: 500 }}>
-              This green
-            </h3>
-            <HoleGreenStimp key={green.holeScore.id} {...green} />
-          </section>
-        )}
+        <section aria-label="This green" style={{ display: 'grid', gap: 8, paddingTop: 18, paddingBottom: 8 }}>
+          <h3 className="font-serif text-caddie-ink" style={{ fontSize: 16, fontWeight: 500 }}>
+            This green
+          </h3>
+          {green.holeScore ? (
+            <HoleGreenStimp key={green.holeScore.id} holeScore={green.holeScore} courseStimp={green.courseStimp} />
+          ) : (
+            <StimpInput
+              key={`draft-${holeNumber}`}
+              label={THIS_GREEN_LABEL}
+              caption={THIS_GREEN_CAPTION}
+              stored={null}
+              prefill={green.courseStimp ?? STIMP_DEFAULT}
+              onChange={setGreenDraft}
+            />
+          )}
+        </section>
       </div>
 
       {/* The server refuses a score below the hole's shot rows (0065, #1894). */}
@@ -335,7 +350,7 @@ export function HoleReviewSheet({
         </button>
         <button
           type="button"
-          onClick={() => onSave(rows, tally)}
+          onClick={() => onSave(rows, tally, green.holeScore ? undefined : greenDraft)}
           disabled={saving || rows.length === 0 || belowShots}
           className="key key-primary flex-1 sm:flex-none"
           style={{ fontSize: 16, fontWeight: 700 }}

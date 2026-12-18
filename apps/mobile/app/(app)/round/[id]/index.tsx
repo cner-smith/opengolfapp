@@ -736,9 +736,10 @@ function RoundScreen() {
                 block carry the date and score there. */}
             <CollapseLines open={view === 'scorecard'}>
             {/* Date on its own line: at 360 dp the text column beside Share and ?
-                is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran. */}
-            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
-              {dateLabel}{round.green_stimp != null ? ` · ${stimpMeta(round.green_stimp)}` : ''}
+                is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran.
+                "Stimp 11" wraps whole to a second line rather than truncating. */}
+            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
+              {dateLabel}{round.green_stimp != null ? ` · ${stimpMeta(round.green_stimp)!.replace(' ', '\u00a0')}` : ''}
             </Text>
             {sortedHoles.length > 0 && (
               <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>

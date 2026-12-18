@@ -102,6 +102,7 @@ export interface UseRoundActionsResult {
   saveReviewedHole: (
     rows: ReviewedShotRow[],
     summary?: { score: number; putts: number; penalties: number },
+    greenStimp?: number | null,
   ) => Promise<void>
   handleDelete: () => Promise<void>
   handleComplete: () => Promise<void>
@@ -472,6 +473,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
     async (
       rows: ReviewedShotRow[],
       summary?: { score: number; putts: number; penalties: number },
+      greenStimp?: number | null,
     ) => {
       if (!user || !activeHole || !round.data) return
       setSavingHole(true)
@@ -547,6 +549,8 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           ...(pinOverride
             ? { pin_lat: pinOverride.lat, pin_lng: pinOverride.lng }
             : {}),
+          // This green, typed in the sheet before the hole had a row (#1873).
+          ...(greenStimp !== undefined ? { green_stimp: greenStimp } : {}),
         })
         const hs = hsResult ?? existing
         if (!hs) throw new Error('hole_score upsert returned no row')

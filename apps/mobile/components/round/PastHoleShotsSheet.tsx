@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -38,9 +37,12 @@ import {
   type DistanceUnit,
   type DraftShot,
   type LieType,
+  STIMP_DEFAULT,
+  THIS_GREEN_CAPTION,
+  THIS_GREEN_LABEL,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
-import { supabase } from '../../lib/supabase'
+import { supabase, userMessage } from '../../lib/supabase'
 import { useUserBag } from '../../hooks/useUserBag'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../lib/typography'
@@ -58,7 +60,7 @@ import {
 } from '../paper/Pickers'
 import { Icon } from '../paper/icons'
 import { GreenDiagram } from './GreenDiagram'
-import { HoleGreenStimp } from './StimpField'
+import { HoleGreenStimp, StimpInput, saveHoleGreenStimp } from './StimpField'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 
 type ShotRow = Database['public']['Tables']['shots']['Row']
@@ -145,8 +147,21 @@ export function PastHoleShotsSheet({
     shotId: string,
     updates: ShotUpdate,
     next?: ShotRow | null,
+    greenStimp?: number | null,
   ) {
     setSaving(true)
+    // This green goes with the shot's Save (Cancel drops it). First, so a
+    // failure leaves the shot's edits unwritten too; a shot failure after it
+    // leaves the stimp written.
+    if (greenStimp !== undefined && green) {
+      const { error } = await saveHoleGreenStimp(green.holeScore, greenStimp)
+      if (error) {
+        setSaving(false)
+        Alert.alert("Could not save this green's stimp", userMessage(error))
+        return
+      }
+      green.onSaved?.(greenStimp)
+    }
     const { data, error } = await supabase
       .from('shots')
       .update(updates)
@@ -181,10 +196,15 @@ export function PastHoleShotsSheet({
       {/* GHRootView required for the swipe-to-dismiss pan: RN Modal is a
           separate native window on Android the app-root can't reach (#496). */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-      {/* iOS: padding lifts the whole bottom sheet (putt Length field + Save
-          footer) above the keyboard. Android pans the window itself. */}
+      {/* Padding lifts the whole bottom sheet (putt Length, This green, the
+          Save footer) above the keyboard. Android too: a Modal is its own
+          window, which the activity's pan never moves (the keyboard covered
+          This green). The modal fills the screen from y=0, so the KAV's frame
+          matches the keyboard's screen coords. The sheet's own bottom inset
+          goes under the keyboard rather than leaving a gap above it. */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={-insets.bottom}
         style={{ flex: 1, backgroundColor: P.scrim }}
       >
         <Pressable
@@ -207,7 +227,7 @@ export function PastHoleShotsSheet({
             unit={unit}
             clubs={clubs}
             saving={saving}
-            onSave={(updates, next) => handleSave(editingShot.id, updates, next)}
+            onSave={(updates, next, greenStimp) => handleSave(editingShot.id, updates, next, greenStimp)}
             onClose={closeEditor}
             green={green}
           />
@@ -352,7 +372,7 @@ interface EditShotSheetProps {
   unit: DistanceUnit
   clubs: readonly { club_type: string; name?: string | null; loft?: number | null }[]
   saving: boolean
-  onSave: (updates: ShotUpdate, next?: ShotRow | null) => void
+  onSave: (updates: ShotUpdate, next?: ShotRow | null, greenStimp?: number | null) => void
   onClose: () => void
   green: HoleGreen | null
 }
@@ -374,6 +394,10 @@ function EditShotSheet({
 }: EditShotSheetProps) {
   const insets = useSafeAreaInsets()
   const stacked = useStackedLabels()
+  // This green as typed: undefined = untouched; 'bad' = outside 5–16, which
+  // refuses Save (and ‹ ›) until fixed. Each refusal bumps `greenRefusals`.
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined | 'bad'>(undefined)
+  const [greenRefusals, setGreenRefusals] = useState(0)
   const [draft, setDraft] = useState<DraftShot>(() => shotRowToDraft(shot))
   const edit = (patch: Partial<DraftShot>) => setDraft((d) => ({ ...d, ...patch }))
   const result: ResultValue = {
@@ -416,8 +440,16 @@ function EditShotSheet({
   const subtitle = [holeNumber != null ? `Hole ${holeNumber}` : null, toPin].filter(Boolean).join(' · ')
 
   const buildUpdates = () => draftToShotUpdate(draft)
+  const save = (next?: ShotRow | null) => {
+    if (greenDraft !== 'bad') return onSave(buildUpdates(), next, greenDraft)
+    // Only while the field shows (a putt); otherwise the bad entry is dropped.
+    if (isPutt) setGreenRefusals((n) => n + 1)
+    else onSave(buildUpdates(), next)
+  }
 
   const { pan, cardStyle } = useSwipeToDismiss(onClose)
+  const scrollRef = useRef<ScrollView>(null)
+  const scrollY = useRef(0)
 
   const lieField = (
     <PickerField title="Lie">
@@ -429,7 +461,7 @@ function EditShotSheet({
     <Key
       accessibilityLabel={dir === 'prev' ? 'Previous shot' : 'Next shot'}
       disabled={!target || saving}
-      onPress={() => onSave(buildUpdates(), target)}
+      onPress={() => save(target)}
       faceStyle={{ width: 44, height: 44 }}
     >
       {dir === 'prev' ? (
@@ -466,9 +498,14 @@ function EditShotSheet({
         </GestureDetector>
 
         <ScrollView
+          ref={scrollRef}
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 8 }}
           showsVerticalScrollIndicator={false}
+          onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={32}
+          // The keyboard shrinks this scroller: bring the focused field back into view.
+          onLayout={() => keepFocusedInView(scrollRef.current, scrollY.current)}
         >
           {isPutt ? (
             <>
@@ -529,7 +566,15 @@ function EditShotSheet({
 
               {green && (
                 <PickerField title="This green">
-                  <HoleGreenStimp key={green.holeScore.id} {...green} />
+                  <StimpInput
+                    accessibilityLabel={THIS_GREEN_LABEL}
+                    caption={THIS_GREEN_CAPTION}
+                    stored={green.holeScore.green_stimp}
+                    prefill={green.courseStimp ?? STIMP_DEFAULT}
+                    // After a touch, undefined means "not a stimp".
+                    onChange={(v) => setGreenDraft(v === undefined ? 'bad' : v)}
+                    refusals={greenRefusals}
+                  />
                 </PickerField>
               )}
               <PickerField title="Break">
@@ -593,7 +638,7 @@ function EditShotSheet({
             accessibilityLabel="Save shot edits"
             tone="primary"
             disabled={saving}
-            onPress={() => onSave(buildUpdates())}
+            onPress={() => save()}
             style={{ flex: 1 }}
             faceStyle={{ minHeight: 49 }}
           >
@@ -605,4 +650,19 @@ function EditShotSheet({
       </PaperSurface>
     </Animated.View>
   )
+}
+
+// Scrolls so the focused text field's bottom (plus a margin) sits inside the
+// scroller, now at `offset`. Both are measured in the window, so the offset
+// only places the scroll. No focused field, or one in view: nothing moves.
+function keepFocusedInView(scroll: ScrollView | null, offset: number) {
+  const input = TextInput.State.currentlyFocusedInput()
+  const host = scroll?.getNativeScrollRef()
+  if (!scroll || !input || !host) return
+  host.measureInWindow((_sx, sy, _sw, sh) => {
+    input.measureInWindow((_x, y, _w, h) => {
+      const over = y + h + 16 - (sy + sh)
+      if (over > 0) scroll.scrollTo({ y: offset + over, animated: false })
+    })
+  })
 }

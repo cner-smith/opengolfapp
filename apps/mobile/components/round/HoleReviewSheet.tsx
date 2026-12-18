@@ -365,6 +365,8 @@ export function HoleReviewSheet({
         </View>
 
         <ScrollView
+          // iOS: scroll a focused This green above the keyboard (Android pans).
+          automaticallyAdjustKeyboardInsets
           style={{ flex: 1, borderTopWidth: 1, borderColor: P.line }}
           contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 14 }}
         >
