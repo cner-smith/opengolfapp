@@ -34,7 +34,7 @@ export function firstShotOrReplay(
   return true
 }
 
-type ReplayRowFields =Pick<ReviewedShotRow, 'shotResult' | 'penalty' | 'startLat' | 'startLng'>
+type ReplayRowFields = Pick<ReviewedShotRow, 'shotResult' | 'penalty' | 'startLat' | 'startLng'>
 
 function replays(prev: ReplayRowFields, row: Pick<ReviewedShotRow, 'startLat' | 'startLng'>): boolean {
   if (prev.startLat == null || prev.startLng == null || row.startLat == null || row.startLng == null) return false
