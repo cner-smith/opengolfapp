@@ -126,7 +126,7 @@ export function RoundSetupStep({
       </Text>
 
       <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 18 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 18 }}>
         {mode === 'live' && (
           <View style={{ marginBottom: 22 }}>
             <SectionHead title="How do you want to track it?" />

@@ -10,7 +10,7 @@ import {
   parseStimp,
 } from '@oga/core'
 import { updateHoleScore, updateRound } from '@oga/supabase'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { toUserMessage } from '../../lib/errors'
 
@@ -47,8 +47,18 @@ export function StimpInput({
     if (!touched) setText(formatStimp(stored ?? prefill))
   }, [stored, prefill, touched])
 
+  // The caption (or the 5–16 message) above the box, as on mobile, where a
+  // line under it sat behind the keyboard.
   return (
     <div style={{ display: 'grid', gap: 6 }}>
+      <span
+        id={id}
+        aria-live="polite"
+        className={bad ? 'text-caddie-neg' : 'text-caddie-ink-dim'}
+        style={{ fontSize: 12 }}
+      >
+        {bad ? STIMP_RANGE_MESSAGE : caption}
+      </span>
       <div className="flex items-center" style={{ gap: 8 }}>
         <input
           type="text"
@@ -82,14 +92,6 @@ export function StimpInput({
           ft
         </span>
       </div>
-      <span
-        id={id}
-        aria-live="polite"
-        className={bad ? 'text-caddie-neg' : 'text-caddie-ink-dim'}
-        style={{ fontSize: 12 }}
-      >
-        {bad ? STIMP_RANGE_MESSAGE : caption}
-      </span>
     </div>
   )
 }
@@ -190,13 +192,23 @@ export function RoundCourseStimp({
   )
 }
 
-// This green: hole_scores.green_stimp. Prefilled with the course stimp, else
-// 10. The caller heads it "This green".
+type HoleScoreStimp = { id: string; round_id: string; green_stimp: number | null }
+
+/** Writes this green's stimp (hole_scores.green_stimp) and refreshes the hole scores. */
+export async function saveHoleGreenStimp(qc: QueryClient, holeScore: HoleScoreStimp, v: number | null) {
+  const res = await updateHoleScore(supabase, holeScore.id, { green_stimp: v }, holeScore.round_id)
+  if (!res.error) void qc.invalidateQueries({ queryKey: ['hole-scores', holeScore.round_id] })
+  return res
+}
+
+// This green: hole_scores.green_stimp, saved as it's typed (the hole review
+// sheet; the shot editor saves it with the shot instead). Prefilled with the
+// course stimp, else 10. The caller heads it "This green".
 export function HoleGreenStimp({
   holeScore,
   courseStimp,
 }: {
-  holeScore: { id: string; round_id: string; green_stimp: number | null }
+  holeScore: HoleScoreStimp
   courseStimp: number | null
 }) {
   const qc = useQueryClient()
@@ -206,11 +218,7 @@ export function HoleGreenStimp({
         caption={THIS_GREEN_CAPTION}
         stored={holeScore.green_stimp}
         prefill={courseStimp ?? STIMP_DEFAULT}
-        save={async (v) => {
-          const res = await updateHoleScore(supabase, holeScore.id, { green_stimp: v }, holeScore.round_id)
-          if (!res.error) void qc.invalidateQueries({ queryKey: ['hole-scores', holeScore.round_id] })
-          return res
-        }}
+        save={(v) => saveHoleGreenStimp(qc, holeScore, v)}
       />
   )
 }

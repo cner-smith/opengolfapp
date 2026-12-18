@@ -156,6 +156,8 @@ export function RoundScorecardTab({
   return (
     <ScrollView
       ref={scroll}
+      // iOS: scroll a focused score or Course stimp above the keyboard (Android pans).
+      automaticallyAdjustKeyboardInsets
       onLayout={(e) => setViewH(e.nativeEvent.layout.height)}
       onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => seeCard(e.nativeEvent.contentOffset.y)}
       scrollEventThrottle={64}

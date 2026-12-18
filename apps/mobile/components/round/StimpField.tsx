@@ -2,8 +2,9 @@
 // round's details (round/[id]), and "This green" in the hole review sheets.
 // Never in the live round. Its own file for round/[id]'s 1,000-line cap.
 // Same control as web's StimpField: a typed number in feet.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Text, TextInput, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import {
   COURSE_STIMP_CAPTION,
   COURSE_STIMP_LABEL,
@@ -49,8 +50,20 @@ export function StimpInput({
     if (!touched) setText(formatStimp(stored ?? prefill))
   }, [stored, prefill, touched])
 
+  // The caption (or the 5–16 message) sits above the box: Android pans the
+  // window only far enough to show the box (#1698), and iOS scrolls the
+  // caret into view, so a line under it sat behind the keyboard.
   return (
     <View style={{ gap: 6 }}>
+      {bad ? (
+        <Text maxFontSizeMultiplier={FONT_CAP} accessibilityLiveRegion="polite" style={[TYPE.body, { color: P.neg, fontSize: 12 }]}>
+          {STIMP_RANGE_MESSAGE}
+        </Text>
+      ) : (
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
+          {caption}
+        </Text>
+      )}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <TextInput
           value={text}
@@ -73,7 +86,10 @@ export function StimpInput({
               width: 80,
               minHeight: 44,
               paddingHorizontal: 12,
-              paddingVertical: 0,
+              // Vertical padding, not just minHeight: Android pans to the
+              // caret's line plus the padding under it, so this brings the
+              // whole box above the keyboard.
+              paddingVertical: 9,
               fontSize: 18,
               color: P.ink,
               backgroundColor: P.raised,
@@ -85,15 +101,6 @@ export function StimpInput({
         />
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, color: P.ink }]}>ft</Text>
       </View>
-      {bad ? (
-        <Text maxFontSizeMultiplier={FONT_CAP} accessibilityLiveRegion="polite" style={[TYPE.body, { color: P.neg, fontSize: 12 }]}>
-          {STIMP_RANGE_MESSAGE}
-        </Text>
-      ) : (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12 }]}>
-          {caption}
-        </Text>
-      )}
     </View>
   )
 }
@@ -123,6 +130,20 @@ function SavedStimp({
   // Unmounted with the screen still up (a tab, a closed sheet): it still hears of the save.
   const latest = useRef({ save, onSaved })
   latest.current = { save, onSaved }
+  // Leaving the screen drops a typed value that isn't a stimp (it was never
+  // saved): back on the screen, the box shows the stored one again.
+  const invalid = useRef(false)
+  const [resets, setResets] = useState(0)
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (!invalid.current) return
+        invalid.current = false
+        setResets((n) => n + 1)
+      },
+      [],
+    ),
+  )
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
     const p = pending.current
@@ -135,6 +156,7 @@ function SavedStimp({
 
   function change(next: number | null | undefined) {
     if (timer.current) clearTimeout(timer.current)
+    invalid.current = next === undefined
     // Not a stimp yet: nothing is saved.
     if (next === undefined) {
       pending.current = null
@@ -153,7 +175,7 @@ function SavedStimp({
   }
 
   return (
-    <StimpInput accessibilityLabel={accessibilityLabel} caption={caption} stored={stored} prefill={prefill} onChange={change} />
+    <StimpInput key={resets} accessibilityLabel={accessibilityLabel} caption={caption} stored={stored} prefill={prefill} onChange={change} />
   )
 }
 
@@ -185,15 +207,28 @@ export function RoundCourseStimp({
   )
 }
 
-// This green: hole_scores.green_stimp, through the offline queue like the
-// hole's other edits. Prefilled with the course stimp, else 10. The caller
-// heads it "This green".
+type HoleScoreStimp = { id: string; round_id: string; green_stimp: number | null }
+
+/** Queues this green's stimp (hole_scores.green_stimp) like the hole's other edits, then syncs. */
+export async function saveHoleGreenStimp(holeScore: HoleScoreStimp, v: number | null): Promise<{ error: unknown }> {
+  try {
+    await enqueueHoleScorePatch(holeScore, { green_stimp: v })
+  } catch (error) {
+    return { error }
+  }
+  syncPendingShots().catch(() => undefined)
+  return { error: null }
+}
+
+// This green, saved as it's typed (the live hole review; the past-round shot
+// editor saves it with the shot instead). Prefilled with the course stimp,
+// else 10. The caller heads it "This green".
 export function HoleGreenStimp({
   holeScore,
   courseStimp,
   onSaved,
 }: {
-  holeScore: { id: string; round_id: string; green_stimp: number | null }
+  holeScore: HoleScoreStimp
   courseStimp: number | null
   onSaved?: (v: number | null) => void
 }) {
@@ -203,15 +238,7 @@ export function HoleGreenStimp({
         caption={THIS_GREEN_CAPTION}
         stored={holeScore.green_stimp}
         prefill={courseStimp ?? STIMP_DEFAULT}
-        save={async (v) => {
-          try {
-            await enqueueHoleScorePatch(holeScore, { green_stimp: v })
-          } catch (error) {
-            return { error }
-          }
-          syncPendingShots().catch(() => undefined)
-          return { error: null }
-        }}
+        save={(v) => saveHoleGreenStimp(holeScore, v)}
         onSaved={(v) => onSaved?.(v)}
         failTitle="Could not save this green's stimp"
       />

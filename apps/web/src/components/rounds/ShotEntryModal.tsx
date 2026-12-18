@@ -17,6 +17,9 @@ import {
   type Club,
   type DistanceUnit,
   type LieType,
+  STIMP_DEFAULT,
+  THIS_GREEN_CAPTION,
+  THIS_GREEN_LABEL,
 } from '@oga/core'
 import { useUserBag } from '../../hooks/useUserBag'
 import type { Database } from '@oga/supabase'
@@ -40,7 +43,8 @@ import {
 } from './shots/draft'
 import { ShotFormFields } from './shots/ShotFormFields'
 import { PuttFormFields } from './shots/PuttFormFields'
-import { HoleGreenStimp } from './StimpField'
+import { StimpInput, saveHoleGreenStimp } from './StimpField'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRound } from '../../hooks/useRounds'
 import { useHoleScores } from '../../hooks/useHoleScores'
 import { ShotMiniMapPanel } from './shots/ShotMiniMapPanel'
@@ -94,6 +98,10 @@ export function ShotEntryModal({
   // This green (#1873) is the hole's, saved apart from the shot.
   const round = useRound(roundId)
   const holeScore = useHoleScores(roundId).data?.find((h) => h.id === holeScoreId)
+  const qc = useQueryClient()
+  // This green as typed, written with the shot on Save (Cancel drops it, as
+  // it drops the shot's edits). undefined = untouched or not a stimp.
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined>(undefined)
   const { bag } = useUserBag()
 
   // Source club options from the user's bag (in_bag rows, in sort_order).
@@ -204,6 +212,13 @@ export function ShotEntryModal({
       ...draftToShotUpdate(draft),
     }
     try {
+      // First, so a failed stimp leaves nothing half-written (a retried add
+      // can't insert the shot twice).
+      if (greenDraft !== undefined && holeScore) {
+        const { error } = await saveHoleGreenStimp(qc, holeScore, greenDraft)
+        if (error) throw error
+        setGreenDraft(undefined)
+      }
       if (editing) {
         await updateShot.mutateAsync({ id: editing, updates: insert })
       } else {
@@ -507,7 +522,16 @@ export function ShotEntryModal({
             {isPutt && <PuttFormFields draft={draft} setDraft={editDraft} />}
             {isPutt && holeScore && (
               <PickerField title="This green">
-                <HoleGreenStimp holeScore={holeScore} courseStimp={round.data?.green_stimp ?? null} />
+                <StimpInput
+                  label={THIS_GREEN_LABEL}
+                  caption={THIS_GREEN_CAPTION}
+                  stored={holeScore.green_stimp}
+                  prefill={round.data?.green_stimp ?? STIMP_DEFAULT}
+                  onChange={(v) => {
+                    setGreenDraft(v)
+                    setDirty(true)
+                  }}
+                />
               </PickerField>
             )}
 
