@@ -15,6 +15,8 @@ interface ConfirmDialogProps {
   busy?: boolean
   onConfirm: () => void | Promise<void>
   onCancel: () => void
+  /** A third, plain choice beside Cancel; the confirm then gets its own full-width row above them. */
+  alt?: { label: string; onPress: () => void }
 }
 
 // Paper confirm dialog (#611 §11): raised paper with grain, hard 3/3 shadow,
@@ -38,6 +40,7 @@ export function ConfirmCard({
   busy = false,
   onConfirm,
   onCancel,
+  alt,
 }: Omit<ConfirmDialogProps, 'visible'>) {
   const tone = destructive ? 'danger' : 'primary'
   // The card rises 8 dp as it fades in (180 ms) over the Modal's own scrim
@@ -51,6 +54,20 @@ export function ConfirmCard({
     opacity: shown.value,
     transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * 8 }],
   }))
+  const confirmKey = (
+    <Key
+      accessibilityLabel={confirmLabel}
+      tone={tone}
+      onPress={onConfirm}
+      disabled={busy}
+      style={alt ? undefined : { flex: 1 }}
+      faceStyle={{ minHeight: 48, paddingHorizontal: 8 }}
+    >
+      <KeyText tone={tone} bold size={15} disabled={busy}>
+        {busy ? 'Working…' : confirmLabel}
+      </KeyText>
+    </Key>
+  )
   return (
     <View style={{ flex: 1, backgroundColor: P.scrim, justifyContent: 'center', paddingHorizontal: 24 }}>
       <Pressable
@@ -68,7 +85,8 @@ export function ConfirmCard({
           {message ? (
             <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15, lineHeight: 21, marginTop: 8 }]}>{message}</Text>
           ) : null}
-          <View style={{ flexDirection: 'row', gap: GAP, marginTop: 22 }}>
+          {alt && <View style={{ marginTop: 22 }}>{confirmKey}</View>}
+          <View style={{ flexDirection: 'row', gap: GAP, marginTop: alt ? GAP : 22 }}>
             <Key
               accessibilityLabel={cancelLabel}
               onPress={onCancel}
@@ -80,18 +98,15 @@ export function ConfirmCard({
                 {cancelLabel}
               </KeyText>
             </Key>
-            <Key
-              accessibilityLabel={confirmLabel}
-              tone={tone}
-              onPress={onConfirm}
-              disabled={busy}
-              style={{ flex: 1 }}
-              faceStyle={{ minHeight: 48, paddingHorizontal: 8 }}
-            >
-              <KeyText tone={tone} bold size={15} disabled={busy}>
-                {busy ? 'Working…' : confirmLabel}
-              </KeyText>
-            </Key>
+            {alt ? (
+              <Key accessibilityLabel={alt.label} onPress={alt.onPress} disabled={busy} style={{ flex: 1 }} faceStyle={{ minHeight: 48, paddingHorizontal: 8 }}>
+                <KeyText size={15} disabled={busy}>
+                  {alt.label}
+                </KeyText>
+              </Key>
+            ) : (
+              confirmKey
+            )}
           </View>
         </PaperSurface>
       </HardShadow>

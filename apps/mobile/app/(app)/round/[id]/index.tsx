@@ -44,6 +44,7 @@ import { ShareChooser } from '../../../../components/round/share/ShareChooser'
 import { RoundTeeSelector } from '../../../../components/round/RoundTeeSelector'
 import { RoundCourseStimp } from '../../../../components/round/StimpField'
 import { PastHoleShotsSheet } from '../../../../components/round/PastHoleShotsSheet'
+import { CollapseLines } from '../../../../components/round/CollapseLines'
 import { PastRoundMap } from '../../../../components/round/PastRoundMap'
 import { RoundScorecardTab, RoundTitle, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
 import { RoundLoadError } from '../../../../components/round/past/RoundLoadError'
@@ -534,10 +535,11 @@ function RoundScreen() {
   // points the player at where to resume it — a logged-but-unfinished past
   // round otherwise looks like a finished "0" round in the list (#514 QA).
   function handleLeave() {
-    if (round && round.completed_at == null) {
-      setDialog('leave')
-      return
-    }
+    if (round && round.completed_at == null) setDialog('leave')
+    else router.replace('/(app)')
+  }
+  function leaveRound() {
+    setDialog(null)
     router.replace('/(app)')
   }
 
@@ -570,8 +572,8 @@ function RoundScreen() {
   // (it's idempotent over the current DB state), so editing then re-saving
   // recomputes. completeRound's pending-shot sync is a no-op for past rounds
   // (they write straight to Supabase, never the local queue).
-  async function handleSaveSG() {
-    if (!round || !user || savingSG) return
+  async function handleSaveSG(): Promise<boolean> {
+    if (!round || !user || savingSG) return false
     setSavingSG(true)
     try {
       const { data: profile } = await getProfile(supabase, user.id)
@@ -605,8 +607,10 @@ function RoundScreen() {
       setSgUpdatedAt(Date.now())
       // A past round just ended (or was re-saved): same once-only review ask.
       void askForStoreReviewOnce(user.id)
+      return true
     } catch (err) {
       Alert.alert('Could not update strokes gained', (err as Error).message)
+      return false
     } finally {
       setSavingSG(false)
     }
@@ -705,6 +709,7 @@ function RoundScreen() {
 
   // "Fri, Sep 25", as the web round header prints it (#1732).
   const dateLabel = formatPlayedDate(round.played_at, 'header')
+  const allScored = sortedHoles.length > 0 && totals.holesPlayed === sortedHoles.length
   // Best of the player's last 20, from the lists this phone last loaded; no
   // list loaded, no stamp (#1723).
   const best = bestRound(getCached<Parameters<typeof bestRound>[0]>('roundsList') ?? getCached('home:rounds') ?? [], 20)
@@ -898,18 +903,24 @@ function RoundScreen() {
         onShotUpdated={(updated) =>
           setShots((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
         }
+        // onOpenShots already set mapHole to this hole (#1913).
+        onPlaceOnMap={() => {
+          setShotsForHole(null)
+          setTabMoved(true)
+          setView('map')
+        }}
       />
+      {/* Every hole scored: offer the finish the Update strokes gained key does (#1913). */}
       <ConfirmDialog
         visible={dialog === 'leave'}
         title="Leave this round?"
-        message="It isn't finished. Your scores and shots are saved — resume it anytime from Recent rounds on the Home screen."
+        message={allScored ? 'Every hole has a score. Finish it to work out strokes gained, or leave and finish it later from Recent rounds on the Home screen.' : "It isn't finished. Your scores and shots are saved — resume it anytime from Recent rounds on the Home screen."}
         cancelLabel="Keep logging"
-        confirmLabel="Leave"
-        destructive
-        onConfirm={() => {
-          setDialog(null)
-          router.replace('/(app)')
-        }}
+        confirmLabel={allScored ? 'Finish and update strokes gained' : 'Leave'}
+        destructive={!allScored}
+        busy={savingSG}
+        alt={allScored ? { label: 'Leave', onPress: leaveRound } : undefined}
+        onConfirm={allScored ? async () => ((await handleSaveSG()) ? leaveRound() : setDialog(null)) : leaveRound}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
@@ -949,49 +960,3 @@ function TabBody({ dir, animate, children }: { dir: 1 | -1; animate: boolean; ch
     </Animated.View>
   )
 }
-
-// Lines that fold away (height 220 ms, out-quad) instead of jumping, so the
-// map below slides up. Reduce Motion: instant. Once measured, the lines sit
-// absolutely inside the clip, so the folded (0 dp) box can't squeeze them and
-// report a 0 height that would keep them folded on the way back.
-function CollapseLines({ open, children }: { open: boolean; children: ReactNode }) {
-  const reduce = useReducedMotion()
-  const [h, setH] = useState(0)
-  const p = useSharedValue(open ? 1 : 0)
-  useEffect(() => {
-    if (reduce) {
-      p.value = open ? 1 : 0
-      return
-    }
-    // Started two frames on, as RollSwap does: the tab change mounts the
-    // Scorecard tab in the same commit, and on Android that mount holds the
-    // main thread (where Reanimated animates) past 220 ms, so an unfold
-    // started at once came out as a one-frame cut. A JS frame callback only
-    // fires once the main thread has drawn a frame.
-    let second = 0
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        p.value = withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
-      })
-    })
-    return () => {
-      cancelAnimationFrame(first)
-      cancelAnimationFrame(second)
-    }
-  }, [open, reduce, p])
-  const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value, opacity: p.value } : { opacity: p.value }))
-  return (
-    <Animated.View style={[{ overflow: 'hidden' }, style]} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!open}>
-      <View
-        style={h > 0 ? { position: 'absolute', top: 0, left: 0, right: 0 } : undefined}
-        onLayout={(e) => {
-          const next = e.nativeEvent.layout.height
-          if (next > 0) setH(next)
-        }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  )
-}
-

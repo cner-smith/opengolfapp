@@ -307,6 +307,8 @@ export function NewRoundPage() {
             <input
               type="date"
               required
+              // No future day, as on mobile (#1912).
+              max={todayLocalDate()}
               value={playedAt}
               onChange={(e) => setPlayedAt(e.target.value)}
               className="font-serif text-caddie-ink"

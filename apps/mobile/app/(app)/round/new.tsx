@@ -20,7 +20,6 @@ import {
   resolveFacilityResults,
   searchOpenGolfApi,
   splitMayBeClosed,
-  todayLocalDate,
   type CaptureMode,
   type OpenGolfApiSearchResult,
 } from '@oga/core'
@@ -360,6 +359,7 @@ function NewRoundScreen() {
     captureMode: CaptureMode,
     holeCount: number,
     greenStimp: number | null,
+    playedAt: string,
   ) {
     if (!user) return
     if (startInFlightRef.current) return
@@ -368,7 +368,6 @@ function NewRoundScreen() {
     setError(null)
     let createdRoundId: string | null = null
     try {
-      const today = todayLocalDate()
       const { data: existingHoles, error: holesError } = await supabase
         .from('holes')
         .select('id, number, par')
@@ -381,7 +380,7 @@ function NewRoundScreen() {
       const { data: round, error: roundError } = await createRound(supabase, {
         user_id: user.id,
         course_id: courseId,
-        played_at: today,
+        played_at: playedAt,
         hole_count: holeCount,
         // Past-round entry persists a total_score sentinel (0) at creation
         // so re-opening the round from the home list routes to the editable
@@ -614,8 +613,8 @@ function NewRoundScreen() {
         initialCapture={params.capture === 'track_patterns' ? 'track_patterns' : undefined}
         busy={busy}
         onBack={() => setPendingCourse(null)}
-        onStart={(courseTeeId, teeColor, captureMode, holeCount, greenStimp) =>
-          startWith(pendingCourse.id, { courseTeeId, teeColor }, captureMode, holeCount, greenStimp)
+        onStart={(courseTeeId, teeColor, captureMode, holeCount, greenStimp, playedAt) =>
+          startWith(pendingCourse.id, { courseTeeId, teeColor }, captureMode, holeCount, greenStimp, playedAt)
         }
       />
     )
