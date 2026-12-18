@@ -5,14 +5,15 @@ import { barScale, formatSG, type HomeSummaryArea } from '@oga/core'
 import { TYPE } from '../../lib/typography'
 import { SectionHead } from '../paper/Section'
 
-export function SGBreakdown({ areas, maxAbs, count }: { areas: HomeSummaryArea[]; maxAbs: number; count: number }) {
+// covers: the whole rounds it reads, "14 rounds and 2 nines" (wholeRoundsPhrase).
+export function SGBreakdown({ areas, maxAbs, covers }: { areas: HomeSummaryArea[]; maxAbs: number; covers: string }) {
   const scale = barScale(maxAbs)
 
   return (
     <View style={{ marginBottom: 22 }}>
       <SectionHead title="Strokes gained" />
       <Text style={[TYPE.body, { color: '#5C6356', fontSize: 13, marginTop: -6, marginBottom: 12 }]}>
-        Per round, last {count} round{count === 1 ? '' : 's'}.
+        Per 18 holes, last {covers}.
       </Text>
       <View style={{ gap: 14 }}>
         {/* The bars grow from the centre tick as Home's tiles land, 60 ms apart (#1619). */}

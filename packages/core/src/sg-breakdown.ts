@@ -1,3 +1,5 @@
+import { sgPer18, type WholeRoundInput } from './whole-round'
+
 export type SGBreakdownKey =
   | 'sg_off_tee'
   | 'sg_approach'
@@ -15,7 +17,7 @@ export interface SGBreakdownResult {
   maxAbs: number
 }
 
-export interface SGRoundLike {
+export interface SGRoundLike extends WholeRoundInput {
   sg_off_tee: number | null
   sg_approach: number | null
   sg_around_green: number | null
@@ -29,15 +31,14 @@ const SG_BREAKDOWN_KEYS: readonly SGBreakdownKey[] = [
   'sg_putting',
 ] as const
 
-// maxAbs is the true peak magnitude over the counted categories; UI consumers
-// that need a non-zero scale should compose with barScale().
-export function sgBreakdown(rounds: SGRoundLike[]): SGBreakdownResult {
+// Each category per 18 holes over the whole rounds (sgPer18, #1926): a
+// 9-hole round counts as half a round. maxAbs is the true peak magnitude over
+// the counted categories; UI consumers that need a non-zero scale should
+// compose with barScale().
+export function sgBreakdown(rounds: readonly SGRoundLike[]): SGBreakdownResult {
   const breakdown: SGBreakdownEntry[] = SG_BREAKDOWN_KEYS.map((key) => {
-    const values = rounds
-      .map((r) => r[key])
-      .filter((v): v is number => v != null)
-    if (values.length === 0) return { key, value: null }
-    return { key, value: Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)) }
+    const value = sgPer18(rounds, (r) => r[key])
+    return { key, value: value == null ? null : Number(value.toFixed(2)) }
   })
   const maxAbs = Math.max(...breakdown.map((b) => Math.abs(b.value ?? 0)), 0)
   return { breakdown, maxAbs }

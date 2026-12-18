@@ -881,7 +881,7 @@ describe('ballStrikingStats — proximityAvg (#575)', () => {
 
 describe('statSparklines (#1354)', () => {
   // Nine-hole rounds (a 9 played through is whole); holes 3-9 carry no GIR,
-  // so every line reads holes 1-2 only.
+  // so every line reads holes 1-2 only. Putts go on the 18-hole scale (#1926).
   const hole = (n: number, gir: boolean, score: number) =>
     makeHoleScore({ id: `hs${n}`, score, gir, holes: makeHole({ id: `h${n}`, number: n, par: 4 }), shots: [] })
   const filler = Array.from({ length: 7 }, (_, i) =>
@@ -904,7 +904,7 @@ describe('statSparklines (#1354)', () => {
   it('runs each headline formula on one whole round, oldest first', () => {
     const s = statSparklines(rounds)
     expect(s.girPct).toEqual([50, 50, 100])
-    expect(s.puttsPerRound).toEqual([30, 34, 28])
+    expect(s.puttsPerRound).toEqual([60, 68, 56])
   })
 
   it('a stat with data in fewer than 3 rounds has no line', () => {
@@ -918,8 +918,8 @@ describe('statSparklines (#1354)', () => {
     const many = Array.from({ length: 12 }, (_, i) =>
       whole(`r${i}`, `2026-01-${String(28 - i).padStart(2, '0')}`, { total_putts: 40 - i, hole_scores: [] }),
     )
-    // r0 is newest (40 putts), r11 oldest (29): the oldest two drop.
-    expect(statSparklines(many).puttsPerRound).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40])
+    // r0 is newest (40 putts over 9, 80 per 18), r11 oldest: the oldest two drop.
+    expect(statSparklines(many).puttsPerRound).toEqual([62, 64, 66, 68, 70, 72, 74, 76, 78, 80])
   })
 })
 

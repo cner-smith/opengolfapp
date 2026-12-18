@@ -314,7 +314,8 @@ export default function RoundsList() {
 // A month's heading: Fraunces italic 15 on an ink hairline, its count and
 // average right; opaque paper, as it sticks over the rows.
 function MonthHead({ month }: { month: RoundMonth<ListedRound> }) {
-  const meta = `${month.count} round${month.count === 1 ? '' : 's'}${month.average != null ? ` · ${month.average.toFixed(1)}` : ''}`
+  // 18-hole average, then the 9s' own (#1926): never one mean of both.
+  const meta = `${month.count} round${month.count === 1 ? '' : 's'}${month.average != null ? ` · ${month.average.toFixed(1)}` : ''}${month.nineAverage != null ? ` · 9 holes ${month.nineAverage.toFixed(1)}` : ''}`
   return (
     <View
       accessibilityRole="header"

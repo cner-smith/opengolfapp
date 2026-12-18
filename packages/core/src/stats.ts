@@ -3,7 +3,7 @@ import { shotRowToShot, shotsCoverScore } from './sg'
 import { NEAR_GREEN_YARDS } from './constants'
 import type { LieSlopeForward, LieSlopeSide, LieType, ShotCategory, ShotResult } from './constants'
 import { isFinishedRound, isPuttShot } from './round'
-import { isWholeRound, type WholeRoundInput } from './whole-round'
+import { isWholeRound, roundSGPer18, sgPer18, wholeRoundLength, type WholeRoundLength } from './whole-round'
 import { bestRound, type BestRound } from './round-lists'
 import { FEET_PER_YARD, METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
 import { RESULT_QUALITY } from './types'
@@ -23,7 +23,7 @@ export interface DetailedHoleScore extends HoleScoreRow {
 
 export interface DetailedRound extends RoundRow {
   hole_scores?: DetailedHoleScore[] | null
-  courses?: ({ name: string | null } & WholeRoundInput['courses']) | null
+  courses?: { name: string | null } | null
 }
 
 // ---------------------------------------------------------------------------
@@ -123,12 +123,14 @@ export interface SGAverages {
   putting: number | null
 }
 
-// Round-level numbers (avg score, best/worst, SG per round) only compare
-// across whole rounds; a round short of the course stays out of them (#911,
-// #1907). Its holes still feed the per-hole stats.
+// Round-level numbers (avg score, best/worst, SG per 18 holes) only compare
+// across whole rounds, 9s and 18s (#1926); a short round stays out of them
+// (#911, #1907). Its holes still feed the per-hole stats.
 function wholeRounds(rounds: DetailedRound[]): DetailedRound[] {
   return rounds.filter(isWholeRound)
 }
+
+// Each category per 18 holes (sgPer18): a 9-hole round counts as half a round.
 
 export function sgAverages(rounds: DetailedRound[]): SGAverages {
   const keys: Array<['sg_off_tee' | 'sg_approach' | 'sg_around_green' | 'sg_putting', keyof SGAverages]> = [
@@ -138,16 +140,8 @@ export function sgAverages(rounds: DetailedRound[]): SGAverages {
     ['sg_putting', 'putting'],
   ]
   const out: SGAverages = { offTee: null, approach: null, aroundGreen: null, putting: null }
-  for (const [col, label] of keys) {
-    const values = wholeRounds(rounds)
-      .map((r) => r[col])
-      .filter((v): v is number => v != null)
-    if (values.length === 0) {
-      out[label] = null
-    } else {
-      out[label] = values.reduce((a, b) => a + b, 0) / values.length
-    }
-  }
+  const whole = wholeRounds(rounds)
+  for (const [col, label] of keys) out[label] = sgPer18(whole, (r) => r[col])
   return out
 }
 
@@ -199,7 +193,8 @@ export interface SGTrendPoint {
   putting: number | null
 }
 
-// Oldest to newest. A round with no SG at all is not a point.
+// Oldest to newest, on the 18-hole scale of the averages beside it (a 9's
+// doubled, #1926). A round with no SG at all is not a point.
 export function sgTrend(rounds: DetailedRound[]): SGTrendPoint[] {
   return wholeRounds(rounds)
     .reverse()
@@ -207,10 +202,10 @@ export function sgTrend(rounds: DetailedRound[]): SGTrendPoint[] {
     .map((r) => ({
       id: r.id,
       date: r.played_at,
-      offTee: r.sg_off_tee,
-      approach: r.sg_approach,
-      aroundGreen: r.sg_around_green,
-      putting: r.sg_putting,
+      offTee: roundSGPer18(r, r.sg_off_tee),
+      approach: roundSGPer18(r, r.sg_approach),
+      aroundGreen: roundSGPer18(r, r.sg_around_green),
+      putting: roundSGPer18(r, r.sg_putting),
     }))
 }
 
@@ -308,16 +303,22 @@ export interface ScoringStats {
   back9Avg: number | null
   bestRound: number | null
   worstRound: number | null
+  /** The 9-hole rounds' own numbers, null when there are none (#1926). The
+   *  ones above are 18-hole rounds only: a 45 never joins 90s. */
+  nine: { avgScore: number; bestRound: number; rounds: number } | null
+}
+
+// Whole rounds' totals of one length; 0 = the past-round logger's "no score
+// yet" sentinel (#910).
+function totalScoresOf(rounds: DetailedRound[], length: WholeRoundLength): number[] {
+  return rounds.flatMap((r) => (r.total_score != null && r.total_score > 0 && wholeRoundLength(r) === length ? [r.total_score] : []))
 }
 
 export function scoringStats(rounds: DetailedRound[]): ScoringStats {
-  const totalScores = wholeRounds(rounds)
-    .map((r) => r.total_score)
-    // 0 = the past-round logger's "no score yet" sentinel (#910).
-    .filter((v): v is number => v != null && v > 0)
-  const avgScore = totalScores.length
-    ? totalScores.reduce((a, b) => a + b, 0) / totalScores.length
-    : null
+  const totalScores = totalScoresOf(rounds, 18)
+  const nineScores = totalScoresOf(rounds, 9)
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
+  const avgScore = totalScores.length ? mean(totalScores) : null
 
   const byPar: Record<3 | 4 | 5, number[]> = { 3: [], 4: [], 5: [] }
   const front: number[] = []
@@ -343,6 +344,9 @@ export function scoringStats(rounds: DetailedRound[]): ScoringStats {
     back9Avg: avg(back),
     bestRound: totalScores.length ? Math.min(...totalScores) : null,
     worstRound: totalScores.length ? Math.max(...totalScores) : null,
+    nine: nineScores.length
+      ? { avgScore: mean(nineScores), bestRound: Math.min(...nineScores), rounds: nineScores.length }
+      : null,
   }
 }
 
@@ -657,8 +661,9 @@ export function shortGameStats(rounds: DetailedRound[]): ShortGameStats {
 // The four headline tiles' values round by round, oldest → newest, for a
 // sparkline under each number (#1354). Each point is the headline formula run
 // on one round, so the line and the number can't disagree. Whole rounds only
-// (a half round's putts would read as a great day); the last 10 rounds with
-// data; under 3 points the series is empty and no line is drawn.
+// (a half round's putts would read as a great day), a 9-hole round's putts
+// put on the 18-hole scale (#1926); the last 10 rounds with data; under 3
+// points the series is empty and no line is drawn.
 export interface StatSparklines {
   fairwayPct: number[]
   girPct: number[]
@@ -672,7 +677,7 @@ const SPARK_MIN = 3
 export function statSparklines(rounds: DetailedRound[]): StatSparklines {
   const perRound = wholeRounds(rounds)
     .reverse()
-    .map((r) => ({ b: ballStrikingStats([r]), s: shortGameStats([r]) }))
+    .map((r) => ({ b: ballStrikingStats([r]), s: shortGameStats([r]), length: wholeRoundLength(r)! }))
   const series = (pick: (p: (typeof perRound)[number]) => number | null): number[] => {
     const vs = perRound.map(pick).filter((v): v is number => v != null).slice(-SPARK_MAX)
     return vs.length >= SPARK_MIN ? vs : []
@@ -680,7 +685,7 @@ export function statSparklines(rounds: DetailedRound[]): StatSparklines {
   return {
     fairwayPct: series((p) => p.b.fairwayPct),
     girPct: series((p) => p.b.girPct),
-    puttsPerRound: series((p) => p.s.puttsPerRound),
+    puttsPerRound: series((p) => (p.s.puttsPerRound == null ? null : (p.s.puttsPerRound * 18) / p.length)),
     upAndDownPct: series((p) => p.s.upAndDownPct),
   }
 }
@@ -912,8 +917,11 @@ export interface DetailedStats {
   sgTrend: SGTrendPoint[]
   approachByDistance: ApproachBandStat[]
   scoring: ScoringStats
-  /** The best whole round, which and where (#1647); rounds come newest first. */
+  /** The best 18-hole round, which and where (#1647); rounds come newest
+   *  first. Over every one in the window, as scoring.bestRound is. */
   best: BestRound | null
+  /** The best 9-hole round, the same way (#1926). */
+  bestNine: BestRound | null
   scoringDistribution: ReturnType<typeof scoringDistribution>
   ballStriking: BallStrikingStats
   shortGame: ShortGameStats
@@ -937,7 +945,8 @@ export function computeDetailedStats(
     sgTrend: sgTrend(rounds),
     approachByDistance: approachByDistance(rounds, handicap),
     scoring: scoringStats(rounds),
-    best: bestRound(rounds),
+    best: bestRound(rounds, rounds.length),
+    bestNine: bestRound(rounds, rounds.length, 9),
     scoringDistribution: scoringDistribution(rounds),
     ballStriking: ballStrikingStats(rounds),
     shortGame: shortGameStats(rounds),
