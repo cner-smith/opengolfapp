@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { marksDuration, marksFor, marksPath } from '@oga/core'
 import {
   applyReviewRowEdit,
+  belowShotsMessage,
   buildInitialRows,
   clubTypicalDistance,
   combinedBreakDirection,
@@ -12,6 +13,7 @@ import {
   reviewRowsAfterEdit,
   reviewedShotYards,
   reviewedPuttLengthFt,
+  scoreBelowShots,
   seedReviewTally,
   withReplayLies,
   type Club,
@@ -81,6 +83,7 @@ export function HoleReviewSheet({
   // authoritative hole_scores values on save. #791
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
+  const belowShots = scoreBelowShots(score, rows.length)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any.
   // The read tool is a full-sheet overlay — never auto-opens. #791
   const [aimingShot, setAimingShot] = useState<number | null>(null)
@@ -308,6 +311,12 @@ export function HoleReviewSheet({
         )}
       </div>
 
+      {/* The server refuses a score below the hole's shot rows (0065, #1894). */}
+      {belowShots && (
+        <p role="status" className="text-caddie-neg" style={{ fontSize: 13, padding: '8px 16px 0', flexShrink: 0 }}>
+          {belowShotsMessage(rows.length)}
+        </p>
+      )}
       <div
         style={{
           display: 'flex',
@@ -324,7 +333,7 @@ export function HoleReviewSheet({
         <button
           type="button"
           onClick={() => onSave(rows, tally)}
-          disabled={saving || rows.length === 0}
+          disabled={saving || rows.length === 0 || belowShots}
           className="key key-primary flex-1 sm:flex-none"
           style={{ fontSize: 16, fontWeight: 700 }}
         >

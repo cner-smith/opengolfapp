@@ -32,12 +32,14 @@ import {
   lieSlopeLabel,
   applyReviewRowDelete,
   applyReviewRowEdit,
+  belowShotsMessage,
   holeReviewHeadline,
   reviewRowsAfterEdit,
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
   reviewedShotYards,
+  scoreBelowShots,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
@@ -135,6 +137,7 @@ export function HoleReviewSheet({
   // OB-marked shots. All three become the hole_scores values on save.
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
+  const belowShots = scoreBelowShots(score, rows.length)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any. The
   // read tool is a full-screen overlay — never auto-opens.
   const [aimingShot, setAimingShot] = useState<number | null>(null)
@@ -392,10 +395,21 @@ export function HoleReviewSheet({
         </ScrollView>
 
         <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderColor: P.ink }}>
+          {/* The server refuses a score below the hole's shot rows (0065), and
+              the queued save would drop it unseen (#1894): say so here. */}
+          {belowShots && (
+            <Text
+              accessibilityLiveRegion="polite"
+              maxFontSizeMultiplier={FONT_CAP}
+              style={[TYPE.body, { color: P.neg, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }]}
+            >
+              {belowShotsMessage(rows.length)}
+            </Text>
+          )}
           <Key
             accessibilityLabel={isLastHole ? 'Save hole and finish round' : 'Save hole and continue to next hole'}
             tone="primary"
-            disabled={saving || rows.length === 0}
+            disabled={saving || rows.length === 0 || belowShots}
             pressHaptic={false}
             onPress={() => {
               haptic('confirm')
@@ -403,7 +417,7 @@ export function HoleReviewSheet({
             }}
             faceStyle={{ minHeight: 50 }}
           >
-            <KeyText tone="primary" bold size={16} disabled={saving || rows.length === 0}>
+            <KeyText tone="primary" bold size={16} disabled={saving || rows.length === 0 || belowShots}>
               {saving ? 'Saving…' : isLastHole ? 'Save & finish round' : 'Save & next hole'}
             </KeyText>
           </Key>

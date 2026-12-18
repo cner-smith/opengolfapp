@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { belowShotsMessage, readScoreEntry } from '../score-entry'
+import { belowShotsMessage, readScoreEntry, scoreBelowShots } from '../score-entry'
 
 describe('readScoreEntry', () => {
   it('a cleared cell keeps the stored score instead of saving 0 (#1828)', () => {
@@ -22,6 +22,16 @@ describe('readScoreEntry', () => {
   })
 })
 
+describe('scoreBelowShots', () => {
+  it('matches the 0065 trigger: score < shot rows is refused, equal is fine (#1894)', () => {
+    expect(scoreBelowShots(4, 6)).toBe(true)
+    expect(scoreBelowShots(5, 6)).toBe(true)
+    expect(scoreBelowShots(6, 6)).toBe(false)
+    expect(scoreBelowShots(7, 6)).toBe(false)
+    expect(scoreBelowShots(0, 1)).toBe(true)
+    expect(scoreBelowShots(0, 0)).toBe(false)
+  })
+})
 
 describe('belowShotsMessage', () => {
   it('names the count when known, in the right number', () => {
