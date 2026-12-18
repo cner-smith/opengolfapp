@@ -560,7 +560,7 @@ export function MapView({
           )}
         </div>
         <div data-map-area style={{ gridArea: 'map', position: 'relative', minHeight: 0 }}>
-          {/* The review sheet covers the map and its keys: inert under it, so Tab and screen readers stay in the sheet (#1899). */}
+          {/* The review sheet covers the map and its keys: inert under it, so Tab and screen readers stay in the sheet (#1899). inert: '' is React 18 (string attr); React 19 needs inert={true}. */}
           <div style={{ display: 'contents' }} {...(reviewOpen ? { inert: '' } : {})}>
           <Suspense fallback={<MapLoading />}>
             <RoundMap
