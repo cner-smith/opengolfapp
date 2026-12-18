@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { STIMP_DEFAULT, THIS_GREEN_CAPTION, THIS_GREEN_LABEL, marksDuration, marksFor, marksPath } from '@oga/core'
 import {
   applyReviewRowEdit,
-  belowShotsMessage,
+  reviewScoreMessage,
   buildInitialRows,
   clubTypicalDistance,
   combinedBreakDirection,
@@ -16,7 +16,7 @@ import {
   reviewedPuttLengthFt,
   scoreBelowShots,
   seedReviewTally,
-  withReplayLies,
+  withReplays,
   type Club,
   type ReviewTally,
   type ReviewedShotRow,
@@ -183,8 +183,9 @@ export function HoleReviewSheet({
         }
       })
     }
-    // A re-tee keeps the OB / penalty shot's lie (#1098): reads the flags seeded above.
-    seeded = withReplayLies(seeded)
+    // A re-tee keeps the OB / penalty shot's lie (#1098) and that shot loses its
+    // ~0 yd finish (#1908): reads the flags seeded above.
+    seeded = withReplays(seeded)
     setRows(seeded)
     // Counts the OB the seed above applied (#839, #963); edits after this move
     // the tickers through applyReviewRowEdit, since this effect does not re-run.
@@ -332,7 +333,7 @@ export function HoleReviewSheet({
       {/* The server refuses a score below the hole's shot rows (0065, #1894). */}
       {belowShots && (
         <p role="status" className="text-caddie-neg" style={{ fontSize: 13, padding: '8px 16px 0', flexShrink: 0 }}>
-          {belowShotsMessage(rows.length)}
+          {reviewScoreMessage(score, rows.length)}
         </p>
       )}
       <div

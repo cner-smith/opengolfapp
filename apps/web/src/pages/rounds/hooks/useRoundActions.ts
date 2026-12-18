@@ -8,6 +8,7 @@ import {
   clubTypicalDistance,
   DEFAULT_HANDICAP,
   haversineYards,
+  holedOutByScore,
   inferHoleStats,
   isPuttShot,
   obCount,
@@ -505,10 +506,13 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
         // manual entries from HoleScoreCard win via the ?? — re-saving
         // the map review never silently overwrites a value the player
         // explicitly toggled on the scorecard.
-        // holedOut=true: this flow is holed-out by construction — the final
-        // marker's end is the pin and the score term below asserts the
-        // placed shots (+ any OB penalty strokes) ARE the whole hole. Lets
-        // aces / holed approaches count as GIR (#669).
+        // Holed out when the score is exactly the placed shots' strokes (+ OB
+        // and penalty strokes): lets aces / holed approaches count as GIR
+        // (#669). A higher score has strokes the placed shots lack, so the
+        // last one didn't go in (#1909). The sheet's onSave always passes a
+        // summary (RoundDetailPage), so the fallback, which skips Penalty
+        // strokes, is never what holedOutByScore reads.
+        const score = summary?.score ?? rows.length + obCount(rows)
         const inferred = inferHoleStats(
           rows.map((r) => ({
             shot_number: r.shotNumber,
@@ -518,7 +522,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
             shotResult: r.shotResult,
           })),
           resolvedPar ?? activeHole.par,
-          true,
+          holedOutByScore(rows, score),
         )
         const hsResult = await upsertHoleScore.mutateAsync({
           id: existing?.id,
@@ -533,7 +537,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           // applyReviewRowEdit). This fallback term (rows.length +
           // obCount(rows)) only fires when the sheet didn't pass a summary
           // at all.
-          score: summary?.score ?? rows.length + obCount(rows),
+          score,
           putts: summary?.putts ?? puttCount,
           penalties: summary?.penalties ?? 0,
           fairway_hit: existing?.fairway_hit ?? inferred.fairway,

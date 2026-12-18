@@ -10,6 +10,7 @@ import {
   isPuttShot,
   markSpot as markSpotOf,
   markStartSource,
+  playedAsReplay,
   PUTTING_RADIUS_YARDS,
   stepsSayStill,
   type CaptureMode,
@@ -806,11 +807,13 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   }
 
   // The marked spot is still where the next shot starts: saved (just track, or
-  // after the aim) or held by the ball (aiming, not yet saved).
+  // after the aim) or held by the ball (aiming, not yet saved). A replay's
+  // Mark says nothing of where the OB shot went (#1908): no line.
   const at = (p: LatLng | null | undefined, m: Mark) => !!p && p.lat === m.at.lat && p.lng === m.at.lng
   const lastHit =
     mark &&
     mark.hole === holeNumber &&
+    !playedAsReplay(shotObs[mark.shot - 1] === true, mark.yards) &&
     (at(shots[mark.shot]?.start, mark) || (shots.length === mark.shot && at(ball, mark)))
       ? { shot: mark.shot, yards: mark.yards }
       : null

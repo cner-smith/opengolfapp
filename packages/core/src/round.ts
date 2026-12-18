@@ -24,7 +24,6 @@ import {
   SHOT_START_LINE_LABELS,
 } from './constants'
 import { FEET_PER_YARD, aimOffsetInchesToYards, formatDistance, formatPuttDistance, haversineYards } from './units'
-import { REPLAY_YARDS } from './sg-calculator'
 import type {
   BreakDirection,
   BreakDirectionHorizontal,
@@ -61,9 +60,11 @@ export interface ReviewedShotRow {
   lieType: LieType
   startLat: number | null
   startLng: number | null
-  endLat: number
-  endLng: number
-  distanceYards: number
+  /** Null when the finish is unknown: a shot followed by its replay (#1908). */
+  endLat: number | null
+  endLng: number | null
+  /** Start → finish; null when the finish is unknown (#1908). */
+  distanceYards: number | null
   distanceToPin: number
   isLastShot: boolean
   /** Set when the user toggles "Made it ✓" on a putt row.
@@ -545,9 +546,9 @@ export function buildInitialRows(
   const rows: ReviewedShotRow[] = []
   points.forEach((p, idx) => {
     const isLast = idx === total - 1
-    // End of shot N is the next marker. The final shot ends at the pin
-    // (the player holed it; the "Made it" toggle below lets them say
-    // otherwise but the on-map ending stays at the cup either way).
+    // End of shot N is the next marker. The final shot ends at the pin for
+    // the inference; a last row that isn't a putt is saved with no finish
+    // (reviewedRowToShotFields, #1909).
     const next = isLast
       ? { lat: pinLat, lng: pinLng }
       : points[idx + 1]!
@@ -584,109 +585,6 @@ export function buildInitialRows(
     })
   })
   return rows
-}
-
-// A replay after an OB or a penalty (stroke and distance) is played from that
-// shot's spot, so it keeps that shot's lie. buildInitialRows infers lie from
-// distance and shot number, which reads a re-tee as rough (#1098). Run after
-// the OB / penalty flags are on the rows, and again on the next row when the
-// review sheet flags a shot; same 10 yd test SG uses (#1094).
-export function withReplayLies<R extends ReviewedShotRow>(rows: R[]): R[] {
-  const out: R[] = []
-  for (const row of rows) {
-    const prev = out[out.length - 1]
-    const replay =
-      prev &&
-      (prev.shotResult === 'ob' || prev.penalty) &&
-      prev.startLat != null &&
-      prev.startLng != null &&
-      row.startLat != null &&
-      row.startLng != null &&
-      haversineYards(prev.startLat, prev.startLng, row.startLat, row.startLng) <= REPLAY_YARDS
-    out.push(replay ? { ...row, lieType: prev.lieType } : row)
-  }
-  return out
-}
-
-// The end-of-hole review's Score / Putts / Penalties tickers, which become the
-// hole_scores values on save. Both review sheets (web and mobile) keep them
-// in step with the rows through these. A stroke-and-distance OB and a Penalty
-// key stroke have no row of their own, so each is worth one stroke on Score
-// and Penalties beside its shot's row (#839, #1039); Putts counts green-lie
-// rows (isPuttShot). The player can set any ticker by hand, so edits move
-// them by transitions (a re-picked value is a no-op), never by recount.
-export interface ReviewTally {
-  score: number
-  putts: number
-  penalties: number
-}
-
-export type ReviewTallyRow = Pick<ReviewedShotRow, 'lieType' | 'shotResult' | 'penalty'>
-
-// Seeds from OB only, not the Penalty flag: no review opens on rows that
-// already carry a stored penalty today (a saved hole can't be re-reviewed,
-// #1042).
-export function seedReviewTally(rows: readonly ReviewTallyRow[]): ReviewTally {
-  const obs = obCount(rows)
-  return {
-    score: rows.length + obs,
-    putts: rows.filter((r) => isPuttShot(r.lieType)).length,
-    penalties: obs,
-  }
-}
-
-// Steps apply one at a time, each floored at 0, in the order the sheets
-// always applied them (OB, then penalty), so a hand-set 0 behaves as before.
-export function applyReviewRowEdit(
-  tally: ReviewTally,
-  before: ReviewTallyRow,
-  after: ReviewTallyRow,
-): ReviewTally {
-  const ob = Number(after.shotResult === 'ob') - Number(before.shotResult === 'ob')
-  const pen = Number(!!after.penalty) - Number(!!before.penalty)
-  const putt = Number(isPuttShot(after.lieType)) - Number(isPuttShot(before.lieType))
-  return {
-    score: floorAdd(floorAdd(tally.score, ob), pen),
-    putts: floorAdd(tally.putts, putt),
-    penalties: floorAdd(floorAdd(tally.penalties, ob), pen),
-  }
-}
-
-// Matches what the delete_shot RPC re-tallies server-side: the row's stroke,
-// plus its OB and Penalty strokes, plus a putt for a green-lie row.
-export function applyReviewRowDelete(tally: ReviewTally, row: ReviewTallyRow): ReviewTally {
-  const penaltyStrokes = Number(row.shotResult === 'ob') + Number(!!row.penalty)
-  return {
-    score: floorAdd(tally.score, -1 - penaltyStrokes),
-    putts: floorAdd(tally.putts, -Number(isPuttShot(row.lieType))),
-    penalties: floorAdd(tally.penalties, -penaltyStrokes),
-  }
-}
-
-function floorAdd(n: number, delta: number): number {
-  return Math.max(0, n + delta)
-}
-
-// Puts an edited row in place. When the edit newly flags the row OB or
-// penalty, the next row is re-checked as its replay, which keeps this row's
-// lie (#1098). The seed runs withReplayLies over the whole hole; this is the
-// same test for a flag set in the review. Nothing re-pairs ends: a row's end
-// is the next row's start by construction (ADR 0001) and no review control
-// moves a start. A control that does must re-pair the previous row's end.
-export function reviewRowsAfterEdit<R extends ReviewedShotRow>(
-  rows: readonly R[],
-  idx: number,
-  next: R,
-): R[] {
-  const before = rows[idx]
-  const penalized =
-    (next.shotResult === 'ob' && before?.shotResult !== 'ob') ||
-    (!!next.penalty && !before?.penalty)
-  const out = rows.slice()
-  out[idx] = next
-  const following = out[idx + 1]
-  if (penalized && following) out[idx + 1] = withReplayLies([next, following])[1]!
-  return out
 }
 
 // The `shots` columns the end-of-hole review owns. Derived from the insert
@@ -761,12 +659,16 @@ export function reviewedRowToShotFields(
   // isPuttEntry (green lie AND putter), not green-lie-alone: a wedge played
   // from the green keeps its club result, a Texas wedge stays a full shot.
   const isPutt = isPuttEntry(row.lieType, row.club)
+  // Only a putt is taken to have holed out: a last full shot (Finish hole
+  // with the ball still out on the hole) has no known finish, not the pin
+  // (#1909). A chip-in loses its finish too; the score still says it went in.
+  const finishUnknown = row.isLastShot && !isPuttShot(row.lieType)
   return {
     shot_number: row.shotNumber,
     start_lat: row.startLat,
     start_lng: row.startLng,
-    end_lat: row.endLat,
-    end_lng: row.endLng,
+    end_lat: finishUnknown ? null : row.endLat,
+    end_lng: finishUnknown ? null : row.endLng,
     distance_to_target: isPutt ? null : Math.round(row.distanceToPin),
     club: row.club,
     lie_type: row.lieType,
