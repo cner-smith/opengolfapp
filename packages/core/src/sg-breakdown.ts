@@ -32,7 +32,8 @@ const SG_BREAKDOWN_KEYS: readonly SGBreakdownKey[] = [
 ] as const
 
 // Each category per 18 holes over the whole rounds (sgPer18, #1926): a
-// 9-hole round counts as half a round. maxAbs is the true peak magnitude over
+// 9-hole round counts as half a round. A round that isn't whole is skipped,
+// so pass whole rounds (both callers do). maxAbs is the true peak magnitude over
 // the counted categories; UI consumers that need a non-zero scale should
 // compose with barScale().
 export function sgBreakdown(rounds: readonly SGRoundLike[]): SGBreakdownResult {

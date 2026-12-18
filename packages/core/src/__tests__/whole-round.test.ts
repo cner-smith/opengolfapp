@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { isWholeRound, roundSGPer18, sgPer18, wholeRoundLength, wholeRoundWindow, wholeRoundsPhrase } from '../whole-round'
-import { homeSummary } from '../home-summary'
+import { homeSummary, nineHoleAverageLine } from '../home-summary'
 import { bestRound, roundsByMonth, scoreTrend } from '../round-lists'
-import { computeDetailedStats, scoringStats, sgAverages, sgTrend, type DetailedRound } from '../stats'
+import { computeDetailedStats, scoringStats, sgAverages, sgTrend, shortGameStats, type DetailedRound } from '../stats'
 import { sgBreakdown } from '../sg-breakdown'
 
 const card = (scores: number[]) => scores.map((score, i) => ({ score, holes: { number: (i % 18) + 1 } }))
@@ -168,6 +168,16 @@ describe('9-hole rounds count in their own numbers, never with 18s (#1926)', () 
     expect(s.areas.find((a) => a.key === 'sg_off_tee')!.value).toBe(2.33)
     // Each 9's own SG doubled onto the 18-hole scale, oldest first.
     expect(s.trend.map((t) => t.sg)).toEqual([3, 4, 1, 2])
+    expect(nineHoleAverageLine(s.nine!)).toBe('9-hole average 45.0 · 2 rounds')
+    expect(nineHoleAverageLine({ avgScore: 44, rounds: 1 })).toBe('9-hole average 44.0 · 1 round')
+  })
+
+  it('putts per round: a 9 on the 18-hole scale; a short round as played', () => {
+    const putts = (r: (typeof rounds)[number], total_putts: number) => ({ ...r, total_putts })
+    // 34 over 18, 16 over 9 (32 per 18): 33, not 25.
+    expect(shortGameStats([putts(rounds[1]!, 34), putts(rounds[0]!, 16)] as unknown as DetailedRound[]).puttsPerRound).toBe(33)
+    const short = { ...round('s', '2026-12-01', 12, 3, 0), total_putts: 6 }
+    expect(shortGameStats([short] as unknown as DetailedRound[]).puttsPerRound).toBe(6)
   })
 
   it('Rounds: chart and best are 18s; the month carries both averages', () => {

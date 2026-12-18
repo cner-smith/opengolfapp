@@ -601,9 +601,11 @@ export interface PuttSplit {
 const AROUND_GREEN_LIES = new Set(['sand', 'fringe', 'rough', 'recovery'])
 
 export function shortGameStats(rounds: DetailedRound[]): ShortGameStats {
-  const puttsTotals = rounds
-    .map((r) => r.total_putts)
-    .filter((v): v is number => v != null)
+  // A 9-hole round's putts go on the 18-hole scale, so a nine never reads as
+  // a great day beside 18s (#1926); other rounds count as played, as before.
+  const puttsTotals = rounds.flatMap((r) =>
+    r.total_putts == null ? [] : [(r.total_putts * 18) / (wholeRoundLength(r) ?? 18)],
+  )
 
   let puttsOnGirHoles = 0
   let girHoleCount = 0
@@ -661,9 +663,9 @@ export function shortGameStats(rounds: DetailedRound[]): ShortGameStats {
 // The four headline tiles' values round by round, oldest → newest, for a
 // sparkline under each number (#1354). Each point is the headline formula run
 // on one round, so the line and the number can't disagree. Whole rounds only
-// (a half round's putts would read as a great day), a 9-hole round's putts
-// put on the 18-hole scale (#1926); the last 10 rounds with data; under 3
-// points the series is empty and no line is drawn.
+// (a half round's putts would read as a great day; a 9-hole round's go on
+// the 18-hole scale in shortGameStats, #1926); the last 10 rounds with data;
+// under 3 points the series is empty and no line is drawn.
 export interface StatSparklines {
   fairwayPct: number[]
   girPct: number[]
@@ -677,7 +679,7 @@ const SPARK_MIN = 3
 export function statSparklines(rounds: DetailedRound[]): StatSparklines {
   const perRound = wholeRounds(rounds)
     .reverse()
-    .map((r) => ({ b: ballStrikingStats([r]), s: shortGameStats([r]), length: wholeRoundLength(r)! }))
+    .map((r) => ({ b: ballStrikingStats([r]), s: shortGameStats([r]) }))
   const series = (pick: (p: (typeof perRound)[number]) => number | null): number[] => {
     const vs = perRound.map(pick).filter((v): v is number => v != null).slice(-SPARK_MAX)
     return vs.length >= SPARK_MIN ? vs : []
@@ -685,7 +687,7 @@ export function statSparklines(rounds: DetailedRound[]): StatSparklines {
   return {
     fairwayPct: series((p) => p.b.fairwayPct),
     girPct: series((p) => p.b.girPct),
-    puttsPerRound: series((p) => (p.s.puttsPerRound == null ? null : (p.s.puttsPerRound * 18) / p.length)),
+    puttsPerRound: series((p) => p.s.puttsPerRound),
     upAndDownPct: series((p) => p.s.upAndDownPct),
   }
 }
