@@ -609,7 +609,7 @@ function RoundScreen() {
       void askForStoreReviewOnce(user.id)
       return true
     } catch (err) {
-      Alert.alert('Could not update strokes gained', (err as Error).message)
+      Alert.alert('Could not update strokes gained', userMessage(err))
       return false
     } finally {
       setSavingSG(false)
@@ -668,7 +668,7 @@ function RoundScreen() {
     // the header total contradicting the DB with no rollback on failure.
     const { error } = await updateRound(supabase, round.id, { total_score: total }, user.id)
     if (error) {
-      Alert.alert('Save failed', error.message)
+      Alert.alert('Save failed', userMessage(error))
       return false
     }
     setRound((prev) => (prev ? { ...prev, total_score: total } : prev))
