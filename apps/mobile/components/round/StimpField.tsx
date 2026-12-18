@@ -16,7 +16,7 @@ import {
   formatStimp,
   parseStimp,
 } from '@oga/core'
-import { updateRound } from '@oga/supabase'
+import { updateHoleScore, updateRound } from '@oga/supabase'
 import { supabase, userMessage } from '../../lib/supabase'
 import { enqueueHoleScorePatch } from '../../lib/db'
 import { syncPendingShots } from '../../lib/sync'
@@ -239,6 +239,16 @@ export async function saveHoleGreenStimp(holeScore: HoleScoreStimp, v: number | 
   }
   syncPendingShots().catch(() => undefined)
   return { error: null }
+}
+
+/**
+ * Writes this green's stimp straight to the server: the past-round shot
+ * editor. Its rounds are finished, and the queue drops a finished round's
+ * hole patches unsent (drainHoleScorePatches), so it can't queue (#1900).
+ */
+export async function writeHoleGreenStimp(holeScore: HoleScoreStimp, v: number | null): Promise<{ error: unknown }> {
+  const { error } = await updateHoleScore(supabase, holeScore.id, { green_stimp: v }, holeScore.round_id)
+  return { error }
 }
 
 // This green, saved as it's typed (the live hole review; the past-round shot

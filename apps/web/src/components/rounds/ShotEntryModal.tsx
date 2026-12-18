@@ -178,10 +178,14 @@ export function ShotEntryModal({
   const nextNumber = () =>
     Math.max(holeShotsRef.current.at(-1)?.shot_number ?? 0, lastIssuedNumberRef.current) + 1
 
+  // Each shot starts with This green untouched: the box remounts to the
+  // stored value, so a draft left from the last shot (dropped, never saved)
+  // would refuse Saves or write a number it isn't showing (#1900).
   function startEdit(s: ShotRow) {
     setEditing(s.id)
     setDraft(shotRowToDraft(s))
     setDirty(false)
+    setGreenDraft(undefined)
   }
 
   function startAdd() {
@@ -189,6 +193,7 @@ export function ShotEntryModal({
     const n = nextNumber()
     setDraft(emptyDraft(n, n === 1))
     setDirty(false)
+    setGreenDraft(undefined)
   }
 
   // Resolves true once the shot is stored.
