@@ -116,7 +116,7 @@ export function ImportDataPage() {
         payload,
         onProgress: setProgress,
       })
-      for (const key of ['rounds', 'detailed-stats', 'sg']) qc.invalidateQueries({ queryKey: [key] })
+      for (const key of ['rounds', 'detailed-stats']) qc.invalidateQueries({ queryKey: [key] })
       navigate(`/rounds/${roundId}`)
     } catch (err) {
       setError(toUserMessage(err))
