@@ -2,6 +2,7 @@ import 'react-native-url-polyfill/auto'
 import * as SecureStore from 'expo-secure-store'
 import type { Session, User } from '@supabase/supabase-js'
 import { createOgaClient } from '@oga/supabase'
+import { isAnonDataRequest } from '@oga/core'
 import { logDiag } from './db'
 import { isNetworkFailure } from './offlineCache'
 
@@ -120,6 +121,16 @@ async function timeoutFetch(input: RequestInfo | URL, init?: RequestInit): Promi
   if (outer?.aborted) abort()
   else outer?.addEventListener('abort', abort)
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // No session (a failed token refresh): fail the request rather than let RLS
+  // answer it as anon with [] or 0 rows (#1892). Named AbortError so
+  // postgrest-js returns it at once, as a no-signal failure (status 0),
+  // instead of retrying, which would wait out the failed refresh again.
+  if (isAnonDataRequest(url, new Headers(init?.headers).get('Authorization'), anonKey)) {
+    logDiag('no_session_request', { path: url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] })
+    const err = new Error('Not sent: no session (the sign-in could not be refreshed)')
+    err.name = 'AbortError'
+    throw err
+  }
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true

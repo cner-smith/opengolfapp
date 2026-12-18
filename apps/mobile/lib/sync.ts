@@ -22,7 +22,7 @@ import {
   type PendingShotInsert,
   type ShotPayload,
 } from './db'
-import { isNetworkTimeout, supabase } from './supabase'
+import { isNetworkTimeout, supabase, withinTimeout } from './supabase'
 
 // Module-scope lock: the promise of the active run IS the lock. It
 // prevents two concurrent runs from racing the same SQLite rows, and a
@@ -142,9 +142,12 @@ async function runSync(): Promise<SyncResult> {
   // with no error — which the patch drain reads as "row gone" and deletes
   // (score/putts/finished_at lost). Nothing can land without a session, so
   // leave the whole queue for the next trigger after sign-in.
-  const { data: auth, error: authErr } = await supabase.auth.getSession()
-  const userId = auth.session?.user.id
-  if (!userId) return { synced, failed, timedOut: isNetworkTimeout(authErr) }
+  // Bounded (#1892): with an expired token getSession retries the refresh for
+  // up to 30 s, and End round waits on this run. A timeout stops it as a
+  // stalled network does: the queue is left as it is.
+  const auth = await withinTimeout(supabase.auth.getSession())
+  const userId = auth.data?.session?.user.id
+  if (!userId) return { synced, failed, timedOut: isNetworkTimeout(auth.error) }
   const t0 = Date.now()
   // Queued adds first: the holes they're on are left out of the plain pass
   // below until insert_shot has run for them.
