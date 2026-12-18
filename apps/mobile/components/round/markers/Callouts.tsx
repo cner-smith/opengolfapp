@@ -173,9 +173,12 @@ function WayfinderKey({ wf }: { wf: Wayfinder | null }) {
     <View
       pointerEvents="none"
       // Fading out, it's gone for a screen reader: on Android a non-accessible
-      // view still carries its label, a ball from another hole (#1911).
+      // view still carries its label, a ball from another hole (#1911). An
+      // empty label, not none: RN Android (BaseViewManager
+      // updateViewContentDescription) skips setContentDescription for a null
+      // label and the old text stays; "" clears it.
       accessible={wf != null}
-      accessibilityLabel={wf ? `Your ball, ${wf.distance} from the pin` : undefined}
+      accessibilityLabel={wf ? `Your ball, ${wf.distance} from the pin` : ''}
       accessibilityElementsHidden={wf == null}
       importantForAccessibility={wf ? 'auto' : 'no-hide-descendants'}
       style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}

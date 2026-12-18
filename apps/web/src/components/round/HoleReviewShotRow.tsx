@@ -45,11 +45,14 @@ const BREAK_SLOPE_OPTIONS: { value: BreakDirectionVertical; label: string }[] = 
 ]
 export function ShotRow({
   row,
+  stroke,
   shotYards,
   onChange,
   onOpenAimer,
 }: {
   row: ReviewedShotRow
+  /** Its label: the stroke, penalties counted, as the header numbers them (#1910). */
+  stroke: number
   /** How far it went; none for the last shot (#1848). */
   shotYards: number | null
   onChange: (next: ReviewedShotRow) => void
@@ -156,7 +159,7 @@ export function ShotRow({
         }}
       >
         <span className="text-caddie-ink" style={{ fontSize: 13 }}>
-          Shot {row.shotNumber}
+          Shot {stroke}
         </span>
         {(isPutt || shotYards != null) && (
           <span

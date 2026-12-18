@@ -43,6 +43,7 @@ import {
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
+  reviewedShotStroke,
   reviewedShotYards,
   scoreBelowShots,
   type BreakDirectionHorizontal,
@@ -396,6 +397,7 @@ export function HoleReviewSheet({
                   // picker-open state to the wrong shot.
                   key={row._shotId ?? `shot-${row.shotNumber}`}
                   row={row}
+                  stroke={reviewedShotStroke(rows, idx)}
                   shotYards={reviewedShotYards(rows, idx)}
                   onOpenAimer={() => setAimingShot(row.shotNumber)}
                   onChange={(nextRow) => setRow(idx, nextRow)}
@@ -457,6 +459,7 @@ export function HoleReviewSheet({
           return (
             <AimerOverlay
               row={rows[idx]!}
+              stroke={reviewedShotStroke(rows, idx)}
               onChange={(nextRow) => setRow(idx, nextRow)}
               onClose={() => setAimingShot(null)}
             />
@@ -622,6 +625,7 @@ function Swap<T extends string | number>({
 
 function ShotRow({
   row,
+  stroke,
   shotYards,
   onChange,
   onOpenAimer,
@@ -629,6 +633,8 @@ function ShotRow({
   deleteDisabled,
 }: {
   row: ReviewedShotRow
+  /** Its label: the stroke, penalties counted, as the header numbers them (#1910). */
+  stroke: number
   /** How far it went; none for the last shot (#1848). */
   shotYards: number | null
   onChange: (next: ReviewedShotRow) => void
@@ -696,7 +702,7 @@ function ShotRow({
   return (
     <View style={{ paddingVertical: 12, borderBottomWidth: deleteHeld ? 1.5 : 1, borderColor: deleteHeld ? P.lineStrong : P.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 9 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {row.shotNumber}</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {stroke}</Text>
         {headline != null && (
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
             {headline}
@@ -708,7 +714,7 @@ function ShotRow({
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Delete shot ${row.shotNumber}`}
+          accessibilityLabel={`Delete shot ${stroke}`}
           disabled={deleteDisabled}
           onPress={onDelete}
           onPressIn={() => setDeleteHeld(true)}
@@ -727,7 +733,7 @@ function ShotRow({
             <Chip
               label={row.puttLengthFt != null ? `Length ${toDisplayFt(row.puttLengthFt)}` : '+ length'}
               state={row.puttLengthFt != null ? 'set' : 'empty'}
-              accessibilityLabel={`Putt length, shot ${row.shotNumber}`}
+              accessibilityLabel={`Putt length, shot ${stroke}`}
               onPress={() => toggle('length')}
             />
             <Chip
@@ -878,10 +884,12 @@ function ShotRow({
 // pin = the read), mirroring the putting sheet.
 function AimerOverlay({
   row,
+  stroke,
   onChange,
   onClose,
 }: {
   row: ReviewedShotRow
+  stroke: number
   onChange: (next: ReviewedShotRow) => void
   onClose: () => void
 }) {
@@ -900,7 +908,7 @@ function AimerOverlay({
     >
       <View style={{ paddingHorizontal: 22, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderColor: P.ink }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>Aim & break</Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>Shot {row.shotNumber} · read the green</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>Shot {stroke} · read the green</Text>
       </View>
       {/* iOS: padding keeps "Save read" above the break-inches number pad
           (Android pans). The overlay fills the screen from y=0, so the KAV's

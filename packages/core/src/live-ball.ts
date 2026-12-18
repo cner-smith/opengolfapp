@@ -2,7 +2,7 @@
 // One reducer owns the rule so every path (GPS, drag, OB, save, hole change)
 // answers the same question the same way (#1107).
 import type { GeoPoint } from './shot-dispersion-geo'
-import { isPuttShot, type CapturedShot } from './round'
+import { isPuttShot, type CapturedShot, type ReviewedShotRow } from './round'
 import { haversineYards } from './units'
 
 type LatLng = GeoPoint
@@ -565,4 +565,14 @@ export function playedHoleShotIndex(picked: number | null, finished: boolean): n
  *  before it counted; none while no shot is selected. */
 export function playedHoleStroke(index: number | null, obs: readonly boolean[]): number | null {
   return index == null ? null : index + 1 + obs.slice(0, index).filter(Boolean).length
+}
+
+/** The end-of-hole review's row label: the row's stroke, as the header and the
+ *  dock count them (#1910), each OB or Penalty before it a stroke (the Score
+ *  ticker's count). */
+export function reviewedShotStroke(
+  rows: readonly Pick<ReviewedShotRow, 'shotResult' | 'penalty'>[],
+  index: number,
+): number {
+  return playedHoleStroke(index, rows.map((r) => r.shotResult === 'ob' || !!r.penalty))!
 }
