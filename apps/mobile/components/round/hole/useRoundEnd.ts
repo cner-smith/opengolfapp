@@ -3,9 +3,9 @@ import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { User } from '@supabase/supabase-js'
 import { deleteRound, getProfile } from '@oga/supabase'
-import { isNetworkTimeout, supabase, timeoutError, userMessage } from '../../../lib/supabase'
+import { isNetworkTimeout, supabase, timeoutError, userMessage, withinTimeout } from '../../../lib/supabase'
 import { logDiag, pendingCount } from '../../../lib/db'
-import { forgetSavedRound } from '../../../lib/offlineCache'
+import { forgetSavedRound, isNetworkFailure } from '../../../lib/offlineCache'
 import { syncPendingShots } from '../../../lib/sync'
 import { askForStoreReviewOnce, completeRound } from '../../../lib/completeRound'
 import type { ActiveDialog } from './types'
@@ -94,9 +94,11 @@ export function useRoundEnd({ user, round, setActiveDialog, onRoundCompleted }: 
         logDiag('end_round_prompt', { finishAnyway })
         if (!finishAnyway) return
       }
-      const { data: profile, error: profileErr } = await getProfile(supabase, user.id)
-      // A timed-out read would finalize with no handicap: stop instead.
-      if (isNetworkTimeout(profileErr)) throw profileErr
+      // Bounded, auth step included (#1892). A read that timed out or never
+      // left the phone (no signal, no session) would finalize with no
+      // handicap: stop instead, the round stays open and its queue kept.
+      const { data: profile, error: profileErr } = await withinTimeout(getProfile(supabase, user.id))
+      if (profileErr && (isNetworkTimeout(profileErr) || isNetworkFailure(profileErr))) throw profileErr
       const handicap =
         (profile as { handicap_index?: number | null } | null)?.handicap_index ??
         null
