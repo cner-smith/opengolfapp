@@ -18,6 +18,7 @@ export interface RemoteShotForPairing {
   aim_lat: number | null
   aim_lng: number | null
   penalty: boolean
+  start_source: string | null
 }
 
 const UNREACHABLE_SHOTS_MESSAGE =
@@ -107,6 +108,11 @@ export function pairReviewedRows(input: {
       // non-putt aim, so the live value is authoritative.
       aim_lat: existing?.aim_lat ?? null,
       aim_lng: existing?.aim_lng ?? null,
+      // The review doesn't move starts, so how each was marked stays. Always
+      // sent: the queue row is rewritten whole, and the sync's multi-row
+      // upsert writes null to a column a payload leaves out. A re-created
+      // (lost) shot has no mark to keep.
+      start_source: existing?.start_source ?? null,
       // The reviewed row is authoritative for OB (reviewedRowToShotFields
       // takes no stored `ob`). Safe because the row genuinely arrives
       // carrying the flag: useHoleData's remoteShotObs/previousShotObs read

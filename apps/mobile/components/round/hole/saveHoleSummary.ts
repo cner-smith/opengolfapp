@@ -48,7 +48,7 @@ export async function writeHoleSummary(args: {
     withinTimeout(
       supabase
         .from('shots')
-        .select('id, shot_number, aim_lat, aim_lng, penalty')
+        .select('id, shot_number, aim_lat, aim_lng, penalty, start_source')
         .eq('hole_score_id', currentHoleScore.id),
     )
   let remote = localOnly ? { data: [], error: null } : await readRemote()

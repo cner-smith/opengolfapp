@@ -12,6 +12,7 @@ import {
   horizontalBreakFromAim,
   isPuttShot,
   projectShotMove,
+  startSourceAfterMove,
   summarizePuttParts,
   summarizeShotParts,
   type Club,
@@ -282,11 +283,18 @@ export function ShotEntryModal({
     const pin = pinLat != null && pinLng != null ? { lat: pinLat, lng: pinLng } : null
     const proj = projectShotMove({ newStart: point, pin, isPutt: isPuttShot(editingRow.lie_type) })
     const newDistance = isPuttShot(editingRow.lie_type) ? undefined : proj.distanceToTarget
+    // A start moved after it was recorded was placed by hand.
+    const prevStart =
+      editingRow.start_lat != null && editingRow.start_lng != null
+        ? { lat: editingRow.start_lat, lng: editingRow.start_lng }
+        : null
+    const startSource = startSourceAfterMove(prevStart, point)
     await updateShot.mutateAsync({
       id: editingRow.id,
       updates: {
         start_lat: point.lat,
         start_lng: point.lng,
+        ...(startSource ? { start_source: startSource } : {}),
         ...(newDistance !== undefined ? { distance_to_target: newDistance } : {}),
         ...(proj.puttDistanceFt !== undefined ? { putt_distance_ft: proj.puttDistanceFt } : {}),
       },

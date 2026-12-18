@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, markStartSource, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, markStartSource, startSourceAfterMove, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -334,5 +334,26 @@ describe('played-hole mode on a revisited hole (#1875)', () => {
     expect(playedHoleStroke(0, [false, false, false])).toBe(1)
     // Shot 1 OB: shot 2 (the replay) is stroke 3; its own OB is not counted yet.
     expect(playedHoleStroke(1, [true, true, false])).toBe(3)
+  })
+})
+
+describe('startSourceAfterMove: a moved start was placed again (owner 2026-12-18)', () => {
+  it('a start dragged after the round says hand, whatever marked it first', () => {
+    expect(startSourceAfterMove(FAIRWAY, DRAGGED)).toBe('hand')
+    expect(startSourceAfterMove(FAIRWAY, DRAGGED, 'drag')).toBe('hand')
+  })
+
+  it('a start moved by a tap on the map says tap', () => {
+    expect(startSourceAfterMove(FAIRWAY, DRAGGED, 'tap')).toBe('tap')
+  })
+
+  it('an edit that leaves the start alone leaves start_source alone', () => {
+    expect(startSourceAfterMove(FAIRWAY, undefined)).toBeUndefined()
+    expect(startSourceAfterMove(FAIRWAY, null)).toBeUndefined()
+    expect(startSourceAfterMove(FAIRWAY, { ...FAIRWAY })).toBeUndefined()
+  })
+
+  it('a start with nothing stored before counts as moved', () => {
+    expect(startSourceAfterMove(null, DRAGGED)).toBe('hand')
   })
 })

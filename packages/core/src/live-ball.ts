@@ -189,6 +189,21 @@ export function markStartSource(state: LiveBallState, ctx?: MarkContext): StartS
   return state.gps ? 'gps' : null
 }
 
+/** The start_source an edit of a recorded shot writes: a start that moved was
+ *  placed again, by a tap or by hand (owner 2026-12-18, "if it's moved it should
+ *  be updated"). Undefined = leave the column as it is: the edit didn't touch
+ *  the start (an aim or finish change) or put it back on the same spot. A
+ *  null `prev` (no start known) counts as moved. */
+export function startSourceAfterMove(
+  prev: LatLng | null,
+  next: LatLng | null | undefined,
+  by: 'tap' | 'drag' = 'drag',
+): StartSource | undefined {
+  if (next == null) return undefined
+  if (prev != null && prev.lat === next.lat && prev.lng === next.lng) return undefined
+  return by === 'tap' ? 'tap' : 'hand'
+}
+
 function mean(points: readonly LatLng[]): LatLng {
   const n = points.length
   return {
