@@ -71,14 +71,10 @@ test.describe('Phone green sheet (signed in, mutating)', () => {
     const open = await names()
     expect(open).not.toContain('Show your shot pattern')
     expect(open).toContain('Done')
-    // Tab from Done never reaches the round's keys.
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press('Tab')
-      const label = await page.evaluate(() => {
-        const a = document.activeElement
-        return !a || a === document.body ? '' : a.getAttribute('aria-label') ?? a.textContent ?? ''
-      })
-      expect(label).not.toMatch(/Show your shot pattern|Show the green|Previous hole|Next hole/)
+    // Tab and Shift+Tab never leave the sheet: not to the map keys, not to the page header.
+    for (const key of [...Array(12).fill('Tab'), ...Array(12).fill('Shift+Tab')]) {
+      await page.keyboard.press(key)
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
     }
 
     await done.click()

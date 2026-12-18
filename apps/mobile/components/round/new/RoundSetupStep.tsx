@@ -245,7 +245,9 @@ export function RoundSetupStep({
             prefill={STIMP_DEFAULT}
             onChange={(v) => setGreenStimp(v ?? null)}
             editable={!busy}
+            // Once per focus: a tap's touch already scrolled, so its focus doesn't again.
             onFocusStart={Platform.OS === 'android' ? () => {
+              if (lifted) return
               setLifted(true)
               setLifts((n) => n + 1)
             } : undefined}

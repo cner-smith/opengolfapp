@@ -2,8 +2,9 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { P } from '../map/PaperChrome'
 
 // The phone's green sheet (#1489): a modal over the round. The caller makes
-// the round behind it inert; this takes focus in on open, hands it back on
-// close and closes on Escape (#1904).
+// the round behind it inert; this takes focus in on open, keeps Tab inside
+// (the page header above it isn't inert), hands focus back on close and
+// closes on Escape (#1904).
 export function GreenSheet({ holeNumber, onClose, children }: { holeNumber: number; onClose: () => void; children: ReactNode }) {
   const done = useRef<HTMLButtonElement>(null)
   // Read while rendering, before the round goes inert and drops its focus.
@@ -13,13 +14,18 @@ export function GreenSheet({ holeNumber, onClose, children }: { holeNumber: numb
     done.current?.focus()
     return () => el?.focus()
   }, [])
+  const sheet = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'Tab') keepTabIn(sheet.current, e)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
     <div
+      ref={sheet}
       role="dialog"
       aria-modal="true"
       aria-label={`Green ${holeNumber}`}
@@ -49,4 +55,20 @@ export function GreenSheet({ holeNumber, onClose, children }: { holeNumber: numb
       {children}
     </div>
   )
+}
+
+// Tab past the sheet's last control comes round to its first (Shift+Tab the other way).
+function keepTabIn(root: HTMLElement | null, e: KeyboardEvent) {
+  if (!root) return
+  const els = [...root.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
+    (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
+  )
+  const first = els[0]
+  const last = els[els.length - 1]
+  if (!first || !last) return
+  const at = document.activeElement
+  if (e.shiftKey ? at === first || !root.contains(at) : at === last || !root.contains(at)) {
+    e.preventDefault()
+    ;(e.shiftKey ? last : first).focus()
+  }
 }
