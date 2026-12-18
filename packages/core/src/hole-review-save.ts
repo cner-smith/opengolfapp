@@ -175,9 +175,11 @@ const SCORE_NAMES: Record<number, string> = {
 }
 
 /** The review sheet's headline (#1654): the hole's score named against par, a
- *  measurement and never praise. No score yet: the hole and its par. */
+ *  measurement and never praise. No score yet: the hole and its par. A 1 is
+ *  an ace on any par, as roundHighlight words it (#1905). */
 export function holeReviewHeadline(holeNumber: number, par: number, score: number): string {
   if (score <= 0 || par <= 0) return `Hole ${holeNumber} · par ${par}`
+  if (score === 1) return `An ace on ${holeNumber}.`
   const toPar = score - par
   const name =
     SCORE_NAMES[toPar] ?? (toPar < 0 ? `${-toPar} under par` : `${toPar} over par`)

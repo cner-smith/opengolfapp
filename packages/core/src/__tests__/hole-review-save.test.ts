@@ -246,8 +246,11 @@ describe('holeReviewHeadline', () => {
     expect(holeReviewHeadline(1, 4, 5)).toBe('Bogey on 1.')
     expect(holeReviewHeadline(9, 4, 6)).toBe('Double bogey on 9.')
     expect(holeReviewHeadline(9, 4, 7)).toBe('Triple bogey on 9.')
-    expect(holeReviewHeadline(2, 3, 1)).toBe('Eagle on 2.')
     expect(holeReviewHeadline(2, 5, 2)).toBe('Albatross on 2.')
+  })
+  it('calls a score of 1 an ace on any par, as the round summary does (#1905)', () => {
+    expect(holeReviewHeadline(2, 3, 1)).toBe('An ace on 2.')
+    expect(holeReviewHeadline(7, 4, 1)).toBe('An ace on 7.')
   })
   it('counts strokes past triple bogey instead of inventing names', () => {
     expect(holeReviewHeadline(3, 4, 8)).toBe('4 over par on 3.')
