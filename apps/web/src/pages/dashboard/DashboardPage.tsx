@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, nineHoleAverageLine, parseLocalDate, wholeRoundsPhrase } from '@oga/core'
-import { useRecentSG } from '../../hooks/useRounds'
+import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, parseLocalDate, wholeRoundsPhrase } from '@oga/core'
+import { useRecentRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
 import { PencilUnderline } from '../../components/layout/MobileTabBar'
@@ -22,10 +22,11 @@ const NEG = '#A33A2A'
 
 export function DashboardPage() {
   const profile = useProfile()
-  const sg = useRecentSG(40)
+  const sg = useRecentRounds(40)
   const active = useActiveRound()
   const activeRound = active.data ?? null
-  const rounds = sg.data ?? []
+  // Old rounds with no scored hole stay off, as on mobile Home (#1055).
+  const rounds = useMemo(() => (sg.data ?? []).filter((r) => !isStaleEmptyRound(r)), [sg.data])
 
   const firstName = profile.data?.username?.split(/\s+/)[0] ?? null
   const handicap = profile.data?.handicap_index

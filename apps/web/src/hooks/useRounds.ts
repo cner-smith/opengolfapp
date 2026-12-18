@@ -3,7 +3,7 @@ import { isStaleEmptyRound } from '@oga/core'
 import {
   createRound,
   deleteRound,
-  getRecentSGData,
+  getRecentRounds,
   getRound,
   getRounds,
 } from '@oga/supabase'
@@ -40,13 +40,15 @@ export function useRound(roundId: string | undefined) {
   })
 }
 
-export function useRecentSG(limit = 10) {
+// Newest rounds of every kind, as mobile Home and Practice read them (#1922):
+// a scores-only round counts for the score average; the SG tiles skip it.
+export function useRecentRounds(limit = 10) {
   const { user } = useAuth()
   return useQuery({
-    queryKey: ['sg', user?.id, limit],
+    queryKey: ['rounds', user?.id, 'recent', limit],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await getRecentSGData(supabase, user!.id, limit)
+      const { data, error } = await getRecentRounds(supabase, user!.id, limit)
       if (error) throw error
       return data
     },
