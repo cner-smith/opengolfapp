@@ -91,6 +91,8 @@ interface PastHoleShotsSheetProps {
   initialShotId?: string | null
   onClose: () => void
   onShotUpdated?: (shot: ShotRow) => void
+  /** The empty list's way to the Map tab on this hole (#1913). */
+  onPlaceOnMap: () => void
   /** This green (#1873), shown with a putt: the hole's own stimp. */
   green: HoleGreen | null
 }
@@ -115,6 +117,7 @@ export function PastHoleShotsSheet({
   initialShotId,
   onClose,
   onShotUpdated,
+  onPlaceOnMap,
   green,
 }: PastHoleShotsSheetProps) {
   const { bag } = useUserBag({ seedIfEmpty: false })
@@ -257,15 +260,21 @@ export function PastHoleShotsSheet({
               </GestureDetector>
 
               {sortedShots.length === 0 ? (
-                <Text maxFontSizeMultiplier={FONT_CAP}
-                  style={[
-                    TYPE.body,
-                    { color: P.ink, fontSize: 15, lineHeight: 21, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderColor: P.line },
-                  ]}
-                >
-                  No shots logged for this hole. Place them on the Map tab, then
-                  edit their details here.
-                </Text>
+                <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderColor: P.line }}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15, lineHeight: 21 }]}>
+                    No shots logged for this hole. Place them on the map, then
+                    edit their details here.
+                  </Text>
+                  <Key
+                    accessibilityLabel="Place on the map"
+                    tone="primary"
+                    onPress={onPlaceOnMap}
+                    style={{ marginTop: 14, alignSelf: 'flex-start' }}
+                    faceStyle={{ minHeight: 48, paddingHorizontal: 18 }}
+                  >
+                    <KeyText tone="primary" bold>Place on the map →</KeyText>
+                  </Key>
+                </View>
               ) : (
                 <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 22 }}>
                   {sortedShots.map((s) => (

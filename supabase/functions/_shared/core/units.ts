@@ -160,3 +160,15 @@ export function formatPlayedDate(value: string, form: 'list' | 'header' = 'list'
   const text = form === 'header' ? `${DAYS[d.getDay()]}, ${day}` : day
   return d.getFullYear() === now.getFullYear() ? text : `${text}, ${d.getFullYear()}`
 }
+
+// One month of the played-date calendar (#1912): a blank for each day before
+// the 1st (weeks start Sunday), then each day as 'YYYY-MM-DD'. month0 is 0-11.
+export function calendarMonthCells(year: number, month0: number): (string | null)[] {
+  const lead = new Date(year, month0, 1).getDay()
+  const days = new Date(year, month0 + 1, 0).getDate()
+  const ym = `${year}-${String(month0 + 1).padStart(2, '0')}`
+  return [
+    ...Array.from({ length: lead }, () => null),
+    ...Array.from({ length: days }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`),
+  ]
+}
