@@ -2,7 +2,9 @@ import 'react-native-url-polyfill/auto'
 import * as SecureStore from 'expo-secure-store'
 import type { Session, User } from '@supabase/supabase-js'
 import { createOgaClient } from '@oga/supabase'
+import { isAnonDataRequest } from '@oga/core'
 import { logDiag } from './db'
+import { isNetworkFailure } from './offlineCache'
 
 // expo-secure-store persists AES-GCM-encrypted blobs in
 // SharedPreferences on Android and Keychain on iOS. Neither has a
@@ -119,6 +121,16 @@ async function timeoutFetch(input: RequestInfo | URL, init?: RequestInit): Promi
   if (outer?.aborted) abort()
   else outer?.addEventListener('abort', abort)
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // No session (a failed token refresh): fail the request rather than let RLS
+  // answer it as anon with [] or 0 rows (#1892). Named AbortError so
+  // postgrest-js returns it at once, as a no-signal failure (status 0),
+  // instead of retrying, which would wait out the failed refresh again.
+  if (isAnonDataRequest(url, new Headers(init?.headers).get('Authorization'), anonKey)) {
+    logDiag('no_session_request', { path: url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] })
+    const err = new Error('Not sent: no session (the sign-in could not be refreshed)')
+    err.name = 'AbortError'
+    throw err
+  }
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
@@ -143,6 +155,22 @@ export function timeoutError(): Error {
   return err
 }
 
+/** A supabase-js call bounded by the same 15 s, start to finish (#1420).
+ *  timeoutFetch's clock only starts at the fetch: supabase-js first awaits
+ *  auth.getSession() (fetchWithAuth), which waits on auth-js's lock and, with
+ *  an expired token, retries the refresh for up to 30 s. Settles as the call's
+ *  own `{ error }` on a timeout or a throw, so callers keep one error path. The
+ *  call itself keeps running; use it for reads only. */
+export function withinTimeout<T>(call: PromiseLike<T>): Promise<T | { data: null; error: Error }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(timeoutError()), REQUEST_TIMEOUT_MS)
+  })
+  return Promise.race([call, deadline])
+    .catch((e: unknown) => ({ data: null, error: e instanceof Error ? e : new Error(String(e)) }))
+    .finally(() => clearTimeout(timer))
+}
+
 /** True for a request that hit the 15 s timeout: a thrown error or a
  *  supabase-js `{ error }`, whose message carries ours. */
 export function isNetworkTimeout(e: unknown): boolean {
@@ -151,11 +179,15 @@ export function isNetworkTimeout(e: unknown): boolean {
 }
 
 /** What an Alert shows for a failed action: the timeout's own advice, without
- *  supabase-js's "AbortError:" prefix. */
+ *  supabase-js's "AbortError:" prefix, and plain words for no signal, never
+ *  RN's "TypeError: Network request failed" (#1880). */
 export function userMessage(e: unknown): string {
   const msg = (e as { message?: string } | null)?.message ?? String(e)
-  return isNetworkTimeout(e) ? msg.slice(msg.indexOf(NETWORK_TIMEOUT)) : msg
+  if (isNetworkTimeout(e)) return msg.slice(msg.indexOf(NETWORK_TIMEOUT))
+  return isNetworkFailure(e) ? NO_SIGNAL : msg
 }
+
+const NO_SIGNAL = "No signal. Try again once you're back online."
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? ''

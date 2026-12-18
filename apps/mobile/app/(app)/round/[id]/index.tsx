@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   formatToPar,
+  stimpMeta,
   pickRoundFocus,
   resolveCourseTee,
   resolveHole,
@@ -31,7 +32,7 @@ import {
 } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase, userMessage } from '../../../../lib/supabase'
-import { isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
+import { forgetSavedRound, isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
 import { cachedResume, fetchResumeHole } from '../../../../hooks/useActiveRound'
 import { askForStoreReviewOnce, completeRound } from '../../../../lib/completeRound'
 import {
@@ -41,7 +42,9 @@ import {
 } from '../../../../lib/screenCache'
 import { ShareChooser } from '../../../../components/round/share/ShareChooser'
 import { RoundTeeSelector } from '../../../../components/round/RoundTeeSelector'
+import { RoundCourseStimp } from '../../../../components/round/StimpField'
 import { PastHoleShotsSheet } from '../../../../components/round/PastHoleShotsSheet'
+import { CollapseLines } from '../../../../components/round/CollapseLines'
 import { PastRoundMap } from '../../../../components/round/PastRoundMap'
 import { RoundScorecardTab, RoundTitle, UpdateSGKey, type SGStale } from '../../../../components/round/past/RoundScorecardTab'
 import { RoundLoadError } from '../../../../components/round/past/RoundLoadError'
@@ -532,10 +535,11 @@ function RoundScreen() {
   // points the player at where to resume it — a logged-but-unfinished past
   // round otherwise looks like a finished "0" round in the list (#514 QA).
   function handleLeave() {
-    if (round && round.completed_at == null) {
-      setDialog('leave')
-      return
-    }
+    if (round && round.completed_at == null) setDialog('leave')
+    else router.replace('/(app)')
+  }
+  function leaveRound() {
+    setDialog(null)
     router.replace('/(app)')
   }
 
@@ -549,16 +553,16 @@ function RoundScreen() {
       const { error: delErr } = await deleteRound(supabase, round.id, user.id)
       if (delErr) throw delErr
       // Wipe ALL cached screens — home/list/detail caches would
-      // resurrect the deleted round as a ghost (#705 redux).
+      // resurrect the deleted round as a ghost (#705 redux); so would Home's saved list (#1869).
       clearScreenCache()
+      await forgetSavedRound(user.id, round.id)
       setDialog(null)
       router.replace('/(app)')
     } catch (e) {
-      // Reset so the `deleting` guard can't wedge the button on retry;
-      // surface the reason instead of hanging on "Deleting…" forever.
+      // Reset so the `deleting` guard can't wedge the button on retry; say why.
       setDeleting(false)
       setDialog(null)
-      Alert.alert('Delete failed', (e as Error).message)
+      Alert.alert('Delete failed', userMessage(e))
     }
   }
 
@@ -568,8 +572,8 @@ function RoundScreen() {
   // (it's idempotent over the current DB state), so editing then re-saving
   // recomputes. completeRound's pending-shot sync is a no-op for past rounds
   // (they write straight to Supabase, never the local queue).
-  async function handleSaveSG() {
-    if (!round || !user || savingSG) return
+  async function handleSaveSG(): Promise<boolean> {
+    if (!round || !user || savingSG) return false
     setSavingSG(true)
     try {
       const { data: profile } = await getProfile(supabase, user.id)
@@ -603,8 +607,10 @@ function RoundScreen() {
       setSgUpdatedAt(Date.now())
       // A past round just ended (or was re-saved): same once-only review ask.
       void askForStoreReviewOnce(user.id)
+      return true
     } catch (err) {
-      Alert.alert('Could not update strokes gained', (err as Error).message)
+      Alert.alert('Could not update strokes gained', userMessage(err))
+      return false
     } finally {
       setSavingSG(false)
     }
@@ -662,7 +668,7 @@ function RoundScreen() {
     // the header total contradicting the DB with no rollback on failure.
     const { error } = await updateRound(supabase, round.id, { total_score: total }, user.id)
     if (error) {
-      Alert.alert('Save failed', error.message)
+      Alert.alert('Save failed', userMessage(error))
       return false
     }
     setRound((prev) => (prev ? { ...prev, total_score: total } : prev))
@@ -703,6 +709,7 @@ function RoundScreen() {
 
   // "Fri, Sep 25", as the web round header prints it (#1732).
   const dateLabel = formatPlayedDate(round.played_at, 'header')
+  const allScored = sortedHoles.length > 0 && totals.holesPlayed === sortedHoles.length
   // Best of the player's last 20, from the lists this phone last loaded; no
   // list loaded, no stamp (#1723).
   const best = bestRound(getCached<Parameters<typeof bestRound>[0]>('roundsList') ?? getCached('home:rounds') ?? [], 20)
@@ -734,9 +741,10 @@ function RoundScreen() {
                 block carry the date and score there. */}
             <CollapseLines open={view === 'scorecard'}>
             {/* Date on its own line: at 360 dp the text column beside Share and ?
-                is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran. */}
-            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
-              {dateLabel}
+                is ~155 dp, which "Mon 9 Nov · 3 of 18 holes · 14 (+2)" overran.
+                "Stimp 11" wraps whole to a second line rather than truncating. */}
+            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
+              {dateLabel}{round.green_stimp != null ? ` · ${stimpMeta(round.green_stimp)!.replace(' ', '\u00a0')}` : ''}
             </Text>
             {sortedHoles.length > 0 && (
               <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[TYPE.body, { fontSize: 13, color: P.ink }]}>
@@ -820,13 +828,10 @@ function RoundScreen() {
               currentTeeId={round.course_tee_id}
               tee={playedTee}
               differential={round.score_differential}
-              onChange={(tee) =>
-                setRound((r) =>
-                  r ? { ...r, course_tee_id: tee.id, tee_color: tee.color } : r,
-                )
-              }
+              onChange={(tee) => setRound((r) => (r ? { ...r, course_tee_id: tee.id, tee_color: tee.color } : r))}
             />
           )}
+          {user && <RoundCourseStimp roundId={round.id} userId={user.id} value={round.green_stimp} onSaved={(v) => setRound((r) => (r ? { ...r, green_stimp: v } : r))} />}
 
           <UpdateSGKey busy={savingSG} stale={round.sg_total == null ? null : sgStale} updatedAt={sgUpdatedAt} onPress={handleSaveSG} />
 
@@ -887,11 +892,8 @@ function RoundScreen() {
         visible={shotsForHole != null}
         holeNumber={shotsForHole?.number ?? null}
         par={shotsForHole?.par ?? null}
-        shots={
-          shotsForHole
-            ? shotsByHoleScoreId.get(scoresByHoleId.get(shotsForHole.id)?.id ?? '') ?? []
-            : []
-        }
+        shots={shotsForHole ? shotsByHoleScoreId.get(scoresByHoleId.get(shotsForHole.id)?.id ?? '') ?? [] : []}
+        green={shotsForHole && scoresByHoleId.get(shotsForHole.id) ? { holeScore: scoresByHoleId.get(shotsForHole.id)!, courseStimp: round.green_stimp, onSaved: (v) => setHoleScores((p) => p.map((h) => (h.hole_id === shotsForHole.id ? { ...h, green_stimp: v } : h))) } : null}
         unit={unit}
         initialShotId={editShotId}
         onClose={() => {
@@ -901,18 +903,25 @@ function RoundScreen() {
         onShotUpdated={(updated) =>
           setShots((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
         }
+        // onOpenShots already set mapHole to this hole (#1913).
+        onPlaceOnMap={() => {
+          setShotsForHole(null)
+          setTabMoved(true)
+          setView('map')
+        }}
       />
+      {/* Every hole scored: offer the finish the Update strokes gained key does (#1913). */}
       <ConfirmDialog
         visible={dialog === 'leave'}
         title="Leave this round?"
-        message="It isn't finished. Your scores and shots are saved — resume it anytime from Recent rounds on the Home screen."
+        message={allScored ? 'Every hole has a score. Finish it to work out strokes gained, or leave and finish it later from Recent rounds on the Home screen.' : "It isn't finished. Your scores and shots are saved — resume it anytime from Recent rounds on the Home screen."}
         cancelLabel="Keep logging"
-        confirmLabel="Leave"
-        destructive
-        onConfirm={() => {
-          setDialog(null)
-          router.replace('/(app)')
-        }}
+        confirmLabel={allScored ? 'Finish and update strokes gained' : 'Leave'}
+        destructive={!allScored}
+        busy={savingSG}
+        alt={allScored ? { label: 'Leave', onPress: leaveRound } : undefined}
+        // A failed finish keeps the dialog up (after its alert) to retry or Leave.
+        onConfirm={allScored ? async () => void ((await handleSaveSG()) && leaveRound()) : leaveRound}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
@@ -952,49 +961,3 @@ function TabBody({ dir, animate, children }: { dir: 1 | -1; animate: boolean; ch
     </Animated.View>
   )
 }
-
-// Lines that fold away (height 220 ms, out-quad) instead of jumping, so the
-// map below slides up. Reduce Motion: instant. Once measured, the lines sit
-// absolutely inside the clip, so the folded (0 dp) box can't squeeze them and
-// report a 0 height that would keep them folded on the way back.
-function CollapseLines({ open, children }: { open: boolean; children: ReactNode }) {
-  const reduce = useReducedMotion()
-  const [h, setH] = useState(0)
-  const p = useSharedValue(open ? 1 : 0)
-  useEffect(() => {
-    if (reduce) {
-      p.value = open ? 1 : 0
-      return
-    }
-    // Started two frames on, as RollSwap does: the tab change mounts the
-    // Scorecard tab in the same commit, and on Android that mount holds the
-    // main thread (where Reanimated animates) past 220 ms, so an unfold
-    // started at once came out as a one-frame cut. A JS frame callback only
-    // fires once the main thread has drawn a frame.
-    let second = 0
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        p.value = withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) })
-      })
-    })
-    return () => {
-      cancelAnimationFrame(first)
-      cancelAnimationFrame(second)
-    }
-  }, [open, reduce, p])
-  const style = useAnimatedStyle(() => (h > 0 ? { height: h * p.value, opacity: p.value } : { opacity: p.value }))
-  return (
-    <Animated.View style={[{ overflow: 'hidden' }, style]} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!open}>
-      <View
-        style={h > 0 ? { position: 'absolute', top: 0, left: 0, right: 0 } : undefined}
-        onLayout={(e) => {
-          const next = e.nativeEvent.layout.height
-          if (next > 0) setH(next)
-        }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  )
-}
-

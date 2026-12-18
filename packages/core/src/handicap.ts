@@ -209,8 +209,14 @@ export function readHandicapIndexField(
   const n = parseHandicapIndex(field.text)
   if (n === null) return { error: 'Handicap must be a number' }
   const index = field.plus || n < 0 ? -Math.abs(n) || 0 : n
-  if (index < -10 || index > 54) return { error: 'Handicap must be between +10 and 54' }
+  if (!handicapIndexStorable(index)) return { error: 'Handicap must be between +10 and 54' }
   return { index }
+}
+
+// The stored range, the 0012 check (profiles.handicap_range): a plus 10 to 54.
+// A WHS recompute outside it can't be saved (#1883).
+export function handicapIndexStorable(index: number): boolean {
+  return index >= -10 && index <= 54
 }
 
 // Whether the field would save something other than the stored index

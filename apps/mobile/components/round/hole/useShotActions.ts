@@ -9,9 +9,13 @@ import {
   awaitingNewSpot,
   isPuttShot,
   markSpot as markSpotOf,
+  markStartSource,
+  playedAsReplay,
+  playedHoleStroke,
   PUTTING_RADIUS_YARDS,
   stepsSayStill,
   type CaptureMode,
+  type StartSource,
   type ReviewedRowWithId,
 } from '@oga/core'
 import { supabase, userMessage } from '../../../lib/supabase'
@@ -78,8 +82,11 @@ export interface UseShotActionsResult extends UseShotEditsResult, UseRoundEndRes
   clearRoundPin: () => Promise<void>
   markBallHere: (opts?: { toGreen?: boolean }) => Promise<void>
   /** The shot the last Mark measured (its start → the marked spot, #1087), while the
-   *  next shot still starts at that spot; null after a delete, re-place, drag or hole change. */
+   *  next shot still starts at that spot; null after a delete, re-place, drag or hole change.
+   *  `shot` is its stroke, as the header counts them: an earlier OB adds one (#1910). */
   lastHit: { shot: number; yards: number } | null
+  /** The hole's last saved shot, by stroke: the OB question names it (#1910). */
+  lastShotStroke: number
   /** Every Mark, counted (n; 0 = none yet): the spot, the last saved start it
    *  measured from, and the hole. Drives the ink stamp and the hero roll (LIV-07/08). */
   stamp: { n: number; hole: number; at: LatLng; from: LatLng | null }
@@ -132,6 +139,9 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   // saved this visit (lastSavedShotLocalIdRef ends it), or one already ended
   // from the stored shots. Stops a re-Mark from moving that end again.
   const resumeEndSpentRef = useRef<string | null>(null)
+  // How the last Mark got its spot (#1873), held to the shot's save: fixes
+  // arriving after the Mark would change what the ball state says.
+  const markSourceRef = useRef<StartSource | null>(null)
   const edits = useShotEdits({ user, data, dispatchBall: state.dispatchBall })
   const { shotObs } = edits
   const roundEnd = useRoundEnd({ user, round: data.round, setActiveDialog, onRoundCompleted })
@@ -209,6 +219,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       shot_number: shotNumber,
       start_lat: effectiveBall.lat,
       start_lng: effectiveBall.lng,
+      start_source: markSourceRef.current,
       end_lat: null,
       end_lng: null,
       // Putts leave this null to match the web save path — a putt's
@@ -285,6 +296,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     try {
       const localId = await insertPendingShot(payload)
       lastSavedShotLocalIdRef.current = localId
+      markSourceRef.current = null
       resumeEndSpentRef.current = payload.hole_score_id
       // The next shot starts wherever the player walks to: GPS takes the ball back.
       // buildPayload always sets the start from the ball; the row type is nullable.
@@ -522,6 +534,8 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       return
     }
     const ballSnapshot = { lat: source.lat, lng: source.lng }
+    // With no spot from the ball, Mark took the app's last GPS position: one raw fix.
+    markSourceRef.current = markSpot == null ? 'gps' : markStartSource(ballState, markCtx)
     // A shot that started within putting range of the pin was a putt: no line for it.
     const pin = roundPin ?? storedPin
     if (last && !(pin && distanceYards(last, pin) <= PUTTING_RADIUS_YARDS)) {
@@ -797,13 +811,15 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
   }
 
   // The marked spot is still where the next shot starts: saved (just track, or
-  // after the aim) or held by the ball (aiming, not yet saved).
+  // after the aim) or held by the ball (aiming, not yet saved). A replay's
+  // Mark says nothing of where the OB shot went (#1908): no line.
   const at = (p: LatLng | null | undefined, m: Mark) => !!p && p.lat === m.at.lat && p.lng === m.at.lng
   const lastHit =
     mark &&
     mark.hole === holeNumber &&
+    !playedAsReplay(shotObs[mark.shot - 1] === true, mark.yards) &&
     (at(shots[mark.shot]?.start, mark) || (shots.length === mark.shot && at(ball, mark)))
-      ? { shot: mark.shot, yards: mark.yards }
+      ? { shot: playedHoleStroke(mark.shot - 1, shotObs) ?? mark.shot, yards: mark.yards }
       : null
 
   return {
@@ -816,6 +832,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     clearRoundPin,
     markBallHere,
     lastHit,
+    lastShotStroke: playedHoleStroke(shots.length - 1, shotObs) ?? 0,
     stamp,
     notOnGreen,
     confirmAim,

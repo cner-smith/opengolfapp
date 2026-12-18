@@ -42,6 +42,7 @@ export function useIdleBlackout({ paused, reading, draggingRef }: {
   const [armed, setArmed] = useState(false)
   const [black, setBlack] = useState(false)
   const [screenReader, setScreenReader] = useState(false)
+  const [windowFocused, setWindowFocused] = useState(true)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const start = useRef(noop)
   const stop = () => {
@@ -82,8 +83,21 @@ export function useIdleBlackout({ paused, reading, draggingRef }: {
     }
   }, [])
 
+  // A native Alert takes the window's focus, and a tap on it never reaches the
+  // touch props below, so the timer would black out under the open Alert and
+  // eat the next tap after OK (#1887 check). Android only: iOS has no window
+  // focus event (AppState blur/focus).
   useEffect(() => {
-    if (!armed || paused || screenReader) {
+    const blur = AppState.addEventListener('blur', () => setWindowFocused(false))
+    const focus = AppState.addEventListener('focus', () => setWindowFocused(true))
+    return () => {
+      blur.remove()
+      focus.remove()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!armed || paused || screenReader || !windowFocused) {
       setBlack(false)
       return
     }
@@ -113,7 +127,7 @@ export function useIdleBlackout({ paused, reading, draggingRef }: {
       stop()
       sub.remove()
     }
-  }, [armed, paused, reading, screenReader])
+  }, [armed, paused, reading, screenReader, windowFocused])
 
   // The backlight drops with the blackout and comes back with it: lifting it any
   // way (touch, raise, Back, leaving the round, backgrounding, unmount) runs

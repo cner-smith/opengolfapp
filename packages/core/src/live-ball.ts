@@ -2,13 +2,17 @@
 // One reducer owns the rule so every path (GPS, drag, OB, save, hole change)
 // answers the same question the same way (#1107).
 import type { GeoPoint } from './shot-dispersion-geo'
-import { isPuttShot, type CapturedShot } from './round'
+import { isPuttShot, type CapturedShot, type ReviewedShotRow } from './round'
 import { haversineYards } from './units'
 
 type LatLng = GeoPoint
 
 /** gps: the ball follows GPS. hand: the player placed it. replay: the OB shot's start. */
 export type BallSource = 'gps' | 'hand' | 'replay'
+
+/** How a shot's start was marked, stored as shots.start_source (#1873): a map
+ *  tap, the average of the still fixes on the green, one GPS fix, or by hand. */
+export type StartSource = 'tap' | 'still_avg' | 'gps' | 'hand'
 
 export interface LiveBallState {
   ball: LatLng | null
@@ -23,6 +27,8 @@ export interface LiveBallState {
   steps: StepCount | null
   /** Fixes since the player's last step (or the save), oldest first: averaged on the green. */
   stillFixes: LatLng[]
+  /** How the player placed a 'hand' ball: a tap on the map or a drag. Null when the event didn't say. */
+  placedBy: 'tap' | 'drag' | null
 }
 
 export interface StepCount {
@@ -40,7 +46,7 @@ export type LiveBallEvent =
   | { type: 'steps'; total: number; at: number }
   | { type: 'stepsOff' }
   /** The player dragged or tapped the ball: it holds there until the shot is saved. */
-  | { type: 'placed'; at: LatLng }
+  | { type: 'placed'; at: LatLng; by?: 'tap' | 'drag' }
   /** Mark pins the start for the aim / putting step; it doesn't change where the ball comes from. */
   | { type: 'marked'; at: LatLng }
   | { type: 'shotSaved'; start: LatLng; at?: number }
@@ -53,7 +59,7 @@ export type LiveBallEvent =
   | { type: 'teeDefault'; tee: LatLng }
 
 export const initialLiveBall: LiveBallState = {
-  ball: null, source: 'gps', gps: null, savedStart: null, savedAt: null, steps: null, stillFixes: [],
+  ball: null, source: 'gps', gps: null, savedStart: null, savedAt: null, steps: null, stillFixes: [], placedBy: null,
 }
 
 /** A step counter reports late: Android's TYPE_STEP_COUNTER up to 10 s (Android
@@ -87,7 +93,7 @@ export function liveBall(state: LiveBallState, event: LiveBallEvent): LiveBallSt
     case 'stepsOff':
       return { ...state, steps: null }
     case 'placed':
-      return { ...state, ball: event.at, source: 'hand' }
+      return { ...state, ball: event.at, source: 'hand', placedBy: event.by ?? null }
     case 'marked':
       return { ...state, ball: event.at }
     case 'shotSaved':
@@ -171,6 +177,31 @@ export function markSpot(state: LiveBallState, ctx?: MarkContext): LatLng | null
   if (awaitingNewSpot(state, ctx)) return null
   if (stepsSay(state, ctx) === 'moved' && state.stillFixes.length > 0) return mean(state.stillFixes)
   return state.gps ?? state.ball
+}
+
+/** How markSpot got its spot, for shots.start_source (#1873). Null when that
+ *  says nothing about the player's mark: no spot yet, the OB replay spot (the
+ *  OB shot's start), a placement that didn't say how, or the tee before a fix. */
+export function markStartSource(state: LiveBallState, ctx?: MarkContext): StartSource | null {
+  if (state.source === 'hand') return state.placedBy === 'tap' ? 'tap' : state.placedBy === 'drag' ? 'hand' : null
+  if (state.source !== 'gps' || awaitingNewSpot(state, ctx)) return null
+  if (stepsSay(state, ctx) === 'moved' && state.stillFixes.length > 0) return 'still_avg'
+  return state.gps ? 'gps' : null
+}
+
+/** The start_source an edit of a recorded shot writes: a start that moved was
+ *  placed again, by a tap or by hand (owner 2026-12-18, "if it's moved it should
+ *  be updated"). Undefined = leave the column as it is: the edit didn't touch
+ *  the start (an aim or finish change) or put it back on the same spot. A
+ *  null `prev` (no start known) counts as moved. */
+export function startSourceAfterMove(
+  prev: LatLng | null,
+  next: LatLng | null | undefined,
+  by: 'tap' | 'drag' = 'drag',
+): StartSource | undefined {
+  if (next == null) return undefined
+  if (prev != null && prev.lat === next.lat && prev.lng === next.lng) return undefined
+  return by === 'tap' ? 'tap' : 'hand'
 }
 
 function mean(points: readonly LatLng[]): LatLng {
@@ -534,4 +565,14 @@ export function playedHoleShotIndex(picked: number | null, finished: boolean): n
  *  before it counted; none while no shot is selected. */
 export function playedHoleStroke(index: number | null, obs: readonly boolean[]): number | null {
   return index == null ? null : index + 1 + obs.slice(0, index).filter(Boolean).length
+}
+
+/** The end-of-hole review's row label: the row's stroke, as the header and the
+ *  dock count them (#1910), each OB or Penalty before it a stroke (the Score
+ *  ticker's count). */
+export function reviewedShotStroke(
+  rows: readonly Pick<ReviewedShotRow, 'shotResult' | 'penalty'>[],
+  index: number,
+): number {
+  return playedHoleStroke(index, rows.map((r) => r.shotResult === 'ob' || !!r.penalty))!
 }

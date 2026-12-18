@@ -28,12 +28,6 @@ export interface HoleMapProps {
    * absent.
    */
   roundPin?: LatLng | null
-  tee?: LatLng | null
-  // Two dots framing the tee shot (perpendicular to the line of play), used
-  // by the past-round logger in place of the single TeeBadge. The caller
-  // (PastRoundMap) computes the positions; we only render them. When set,
-  // it supersedes the `tee` badge.
-  teeBox?: [LatLng, LatLng] | null
   aim?: LatLng | null
   ball?: LatLng | null
   /**
@@ -110,8 +104,8 @@ export interface HoleMapProps {
    *  the key slides clear of (#1471). */
   wayfinderBottom?: { clear: number; columns?: KeyColumn[] }
   onSetAim: (loc: LatLng) => void
-  /** Resolving false rejects the move: the ball marker snaps back. */
-  onSetBall: (loc: LatLng) => void | Promise<void | boolean>
+  /** Resolving false rejects the move: the ball marker snaps back. `by`: a tap on the map, or a drag / hold. */
+  onSetBall: (loc: LatLng, by: 'tap' | 'drag') => void | Promise<void | boolean>
   /** True while the ball marker is under the finger, so a GPS tick can't move it mid-drag (#659). */
   ballDraggingRef?: { current: boolean }
   /**

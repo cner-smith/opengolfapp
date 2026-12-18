@@ -16,10 +16,10 @@ import {
   shortClubLabel,
   shotLegReadout,
   summarizeShotStep,
-  holeTeeBox,
   holeScoreAfterDelete,
   withoutShot,
   PUTTING_RADIUS_YARDS,
+  startSourceAfterMove,
   type DistanceUnit,
   FEET_PER_YARD,
 } from '@oga/core'
@@ -340,14 +340,6 @@ export function PastRoundMap({
     [placed],
   )
 
-  // Tee box: core holeTeeBox, the same rule as the live round and web (#1483).
-  // `placed[0]` is shot 1 (saved or a draft); the course tee only before it has a start.
-  const teeBox = useMemo<[LatLng, LatLng] | null>(() => {
-    const first = placed[0]
-    const shot1 = first?.start ? { start: first.start, aim: first.aim ?? null } : null
-    return holeTeeBox(shot1, null, tee, effectivePin)
-  }, [placed, tee, effectivePin])
-
   // Keep hole_scores.score honest with the placed-shot count (a placed shot
   // IS a stroke) plus this hole's penalty strokes — a stroke-and-distance OB
   // has no row of its own, so a raw row count would silently revert it
@@ -401,12 +393,16 @@ export function PastRoundMap({
       pin: effectivePin ?? null,
       isPutt: isPuttShot(existingRow?.lie_type ?? null),
     })
+    // A recorded shot's start moved after the round was placed by hand; an
+    // aim-only save leaves how it was marked alone.
+    const startSource = shot.id ? startSourceAfterMove(shot.start, next.start) : undefined
     const row: Database['public']['Tables']['shots']['Insert'] = {
       hole_score_id: currentHoleScore.id,
       user_id: userId,
       shot_number: shot.shotNumber,
       start_lat: proj.startLat,
       start_lng: proj.startLng,
+      ...(startSource && { start_source: startSource }),
       aim_lat: aim?.lat ?? null,
       aim_lng: aim?.lng ?? null,
       // #662 guard: undefined (pin-less non-putt) leaves distance_to_target
@@ -855,6 +851,13 @@ export function PastRoundMap({
 
   return (
     <View style={{ flex: 1, backgroundColor: P.chrome }}>
+      {/* The green view covers the hole block, the map and its controls:
+          screen readers can't reach behind it either (#1904, as #1899 live). */}
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={green.open}
+        importantForAccessibility={green.open ? 'no-hide-descendants' : 'auto'}
+      >
       <CoachTarget id="past.hole">
       <PastHoleBlock
         holeNumber={holeNumber}
@@ -877,8 +880,6 @@ export function PastRoundMap({
           fitHole={(placed[0]?.start ?? tee) && effectivePin ? [(placed[0]?.start ?? tee)!, effectivePin] : null}
           pin={storedPin}
           roundPin={roundPin}
-          tee={tee}
-          teeBox={teeBox}
           aim={active?.aim ?? null}
           ball={active?.start ?? null}
           pastCrumbs={pastCrumbs}
@@ -967,6 +968,7 @@ export function PastRoundMap({
           if (id) void removal.flush().then(() => onEditShot(id))
         }}
       />
+      </View>
 
       {/* "On the green?" — mirrors the live round prompt. Yes → it's a putt
           (no aim, details on the scorecard); No → aim as a chip/bunker shot

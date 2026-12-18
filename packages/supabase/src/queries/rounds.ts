@@ -11,7 +11,7 @@ type RoundUpdate = Database['public']['Tables']['rounds']['Update']
 // no longer ships every audit column for every shot in every round.
 // Single literal so supabase-js's select-type inference doesn't collapse
 // to GenericStringError.
-// Just enough per hole for @oga/core's isPartialRound / roundHolesPlayed —
+// Just enough per hole for @oga/core's isWholeRound / roundHolesPlayed —
 // round-level stats and the "partial" badge need the played-hole count (#911),
 // against the round's hole_count (#727), which the list queries also select.
 // The list queries also select created_at for isStaleEmptyRound (#1055).
@@ -39,7 +39,7 @@ export function getRound(
   return client
     .from('rounds')
     .select(
-      `${ROUND_COLUMNS}, courses(name, city, state, lat, lng, facilities(name)), hole_scores(*, holes(*), shots(${SHOT_COLUMNS}))`,
+      `${ROUND_COLUMNS}, green_stimp, courses(name, city, state, lat, lng, facilities(name)), hole_scores(*, holes(*), shots(${SHOT_COLUMNS}))`,
     )
     .eq('id', roundId)
     .eq('user_id', userId)
@@ -71,18 +71,6 @@ export function deleteRound(
   userId: string,
 ) {
   return client.from('rounds').delete().eq('id', roundId).eq('user_id', userId)
-}
-
-export function getRecentSGData(client: OgaSupabaseClient, userId: string, limit = 10) {
-  return client
-    .from('rounds')
-    .select(
-      `id, played_at, completed_at, sg_off_tee, sg_approach, sg_around_green, sg_putting, sg_total, total_score, tee_color, courses(name), hole_count, ${HOLE_COUNT_EMBED}`,
-    )
-    .eq('user_id', userId)
-    .not('sg_total', 'is', null)
-    .order('played_at', { ascending: false })
-    .limit(limit)
 }
 
 // Rounds the practice-plan engine can read: ANY SG column set. Same filter as
@@ -117,8 +105,8 @@ export async function getRoundCourseIds(client: OgaSupabaseClient, userId: strin
   }
 }
 
-// List views include in-progress rounds; the SG dashboard intentionally
-// keeps getRecentSGData (only rounds with computed SG).
+// Lists, Home and the Dashboard: every round, in progress and scores-only
+// included; the SG tiles skip rounds without SG themselves (#1922).
 export function getRecentRounds(client: OgaSupabaseClient, userId: string, limit = 10) {
   return client
     .from('rounds')

@@ -288,7 +288,7 @@ describe('shareCardModel — the words', () => {
     const first = (holes: HoleIn[]) => shareCardModel({ ...base, holes })!.highlights.firstUnderPar?.text
     expect(first([one({ score: 5 }), one({ score: 3 }, 5, 2), one({ score: 3 }, 4, 3)])).toBe('eagle on the 2nd')
     expect(first([one({ score: 2 }, 5, 1)])).toBe('albatross on the 1st')
-    expect(first([one({ score: 1 }, 3, 11)])).toBe('hole in one on the 11th')
+    expect(first([one({ score: 1 }, 3, 11)])).toBe('ace on the 11th')
     expect(first([one({ score: 4 }), one({ score: 5 }, 4, 2)])).toBeUndefined()
   })
 

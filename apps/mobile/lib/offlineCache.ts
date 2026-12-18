@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import NetInfo from '@react-native-community/netinfo'
 
 // Persistent read cache for reopening the app without signal (#993). The
 // SQLite queue (lib/db.ts) covers writes; this covers the reads a cold start
@@ -47,6 +48,14 @@ export function logReadError(tag: string, err: { message: string }, status?: num
   /* eslint-enable no-console */
 }
 
+// No network at all (airplane mode, no Wi-Fi or data). A read then only fails
+// after postgrest's retries (~5–7 s), so a screen can draw its saved copy or
+// "No signal." now instead (#1869). The read may still run; its answer wins.
+export async function noNetwork(): Promise<boolean> {
+  const s = await NetInfo.fetch().catch(() => null)
+  return s?.isConnected === false || s?.isInternetReachable === false
+}
+
 export async function readCache<T>(key: string): Promise<T | null> {
   try {
     const raw = await AsyncStorage.getItem(key)
@@ -61,6 +70,15 @@ export async function writeCache(key: string, value: unknown): Promise<void> {
     await AsyncStorage.setItem(key, JSON.stringify(value))
   } catch {
     /* a failed cache write only costs the offline fallback */
+  }
+}
+
+// A deleted round leaves the lists saved for a cold start with no signal
+// (Home, the Rounds tab), or they would show it again (#1869).
+export async function forgetSavedRound(userId: string, roundId: string): Promise<void> {
+  for (const key of [offlineKeys.homeRounds(userId), offlineKeys.roundsList(userId)]) {
+    const rows = await readCache<{ id: string }[]>(key)
+    if (rows?.some((r) => r.id === roundId)) await writeCache(key, rows.filter((r) => r.id !== roundId))
   }
 }
 

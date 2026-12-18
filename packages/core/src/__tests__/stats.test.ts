@@ -377,19 +377,6 @@ describe('unplayed holes and unscored rounds', () => {
     expect(computeDetailedStats([full, withSg], 12).holesPlayed).toBe(24)
   })
 
-  it('a 6-hole round played through is whole: it feeds SG per round (#727)', () => {
-    const six = makeRound({
-      id: 'six',
-      hole_count: 6,
-      total_score: 30,
-      sg_putting: 2,
-      hole_scores: Array.from({ length: 6 }, (_, i) =>
-        makeHoleScore({ id: `s${i}`, score: 5, holes: makeHole({ id: `s${i}`, number: i + 1, par: 4 }), shots: [] }),
-      ),
-    })
-    expect(sgAverages([six]).putting).toBe(2)
-  })
-
   it('shortGameStats 3-putt rate counts played holes only', () => {
     const round = makeRound({
       hole_scores: [
@@ -649,11 +636,31 @@ describe('approachByDistance', () => {
   const band150 = (result: ReturnType<typeof approachByDistance>) =>
     result.find((b) => b.minYards <= 150 && 150 < b.maxYards)!
 
-  function roundWithShots(shots: ReturnType<typeof makeShot>[]): DetailedRound {
+  // The hole's score is every logged stroke (OB rows add their penalty
+  // stroke), unless a test says otherwise: a hole short of its score is skipped (#1884).
+  function roundWithShots(shots: ReturnType<typeof makeShot>[], score?: number): DetailedRound {
+    const strokes = shots.length + shots.filter((s) => s.ob || s.penalty).length
     return makeRound({
-      hole_scores: [makeHoleScore({ holes: hole, shots })],
+      hole_scores: [makeHoleScore({ holes: hole, shots, score: score ?? strokes })],
     })
   }
+
+  it('skips a hole logged without its last strokes, as the round engine does (#1884)', () => {
+    // Score 4, but only the drive and the 150-yd approach were logged: the approach did not hole out.
+    const result = approachByDistance(
+      [
+        roundWithShots(
+          [
+            makeShot({ shot_number: 1, lie_type: 'tee', distance_to_target: 400 }),
+            makeShot({ shot_number: 2, lie_type: 'fairway', distance_to_target: 150 }),
+          ],
+          4,
+        ),
+      ],
+      HCP,
+    )
+    expect(band150(result).shots).toBe(0)
+  })
 
   // The Stats chart must book the same per-shot SG as the round engine (#1094).
   it('scores a re-tee after an OB as a tee shot, not a 200+ yd approach', () => {
@@ -873,14 +880,18 @@ describe('ballStrikingStats — proximityAvg (#575)', () => {
 })
 
 describe('statSparklines (#1354)', () => {
-  // Two-hole rounds with hole_count 2, so each one counts as whole.
+  // Nine-hole rounds (a 9 played through is whole); holes 3-9 carry no GIR,
+  // so every line reads holes 1-2 only. Putts go on the 18-hole scale (#1926).
   const hole = (n: number, gir: boolean, score: number) =>
     makeHoleScore({ id: `hs${n}`, score, gir, holes: makeHole({ id: `h${n}`, number: n, par: 4 }), shots: [] })
+  const filler = Array.from({ length: 7 }, (_, i) =>
+    makeHoleScore({ id: `f${i}`, score: 4, holes: makeHole({ id: `f${i}`, number: i + 3, par: 4 }), shots: [] }),
+  )
   const whole = (id: string, played_at: string, o: Partial<DetailedRound>) =>
-    makeRound({ id, played_at, hole_count: 2, ...o })
+    makeRound({ id, played_at, hole_count: 9, ...o, hole_scores: o.hole_scores?.length ? [...o.hole_scores, ...filler] : o.hole_scores })
   // Newest first, as the rounds query returns them.
   const rounds = [
-    // Ended early (1 of 2 holes): stays out of every line.
+    // Ended early (hole 2 unplayed): stays out of every line.
     whole('d', '2026-04-01', { fairways_hit: 1, fairways_total: 1, total_putts: 12, hole_scores: [hole(1, true, 4), hole(2, true, 0)] }),
     // 14/14 fairways, both greens hit (no up and down chance), 28 putts.
     whole('c', '2026-03-01', { fairways_hit: 14, fairways_total: 14, total_putts: 28, hole_scores: [hole(1, true, 4), hole(2, true, 4)] }),
@@ -893,7 +904,7 @@ describe('statSparklines (#1354)', () => {
   it('runs each headline formula on one whole round, oldest first', () => {
     const s = statSparklines(rounds)
     expect(s.girPct).toEqual([50, 50, 100])
-    expect(s.puttsPerRound).toEqual([30, 34, 28])
+    expect(s.puttsPerRound).toEqual([60, 68, 56])
   })
 
   it('a stat with data in fewer than 3 rounds has no line', () => {
@@ -907,8 +918,8 @@ describe('statSparklines (#1354)', () => {
     const many = Array.from({ length: 12 }, (_, i) =>
       whole(`r${i}`, `2026-01-${String(28 - i).padStart(2, '0')}`, { total_putts: 40 - i, hole_scores: [] }),
     )
-    // r0 is newest (40 putts), r11 oldest (29): the oldest two drop.
-    expect(statSparklines(many).puttsPerRound).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40])
+    // r0 is newest (40 putts over 9, 80 per 18), r11 oldest: the oldest two drop.
+    expect(statSparklines(many).puttsPerRound).toEqual([62, 64, 66, 68, 70, 72, 74, 76, 78, 80])
   })
 })
 

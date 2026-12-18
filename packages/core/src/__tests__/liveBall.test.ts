@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
+import { awaitingNewSpot, initialLiveBall, liveBall, markSpot, markStartSource, startSourceAfterMove, STEP_REPORT_LATENCY_MS, liveStrokeNumber, playedHoleShotIndex, playedHoleStroke, reviewedShotStroke, standsAtLastStart, stepsSayStill, tapToMarkNearPin, type LiveBallEvent, type LiveBallState } from '../live-ball'
 
 // Positions near Whistling Straits hole 1.
 const TEE = { lat: 43.849856, lng: -87.734575 }
@@ -229,6 +229,35 @@ describe('the step counter tells a short walk on the green from GPS drift (#1123
     expect(awaitingNewSpot(s, ctx(60_000))).toBe(false)
   })
 
+  describe('markStartSource: how the start was marked (#1873)', () => {
+    it('after a walk, the averaged still fixes', () => {
+      const s = onGreen([steps(5, 2_000), fix(at(3, 1)), fix(at(3, -1))])
+      expect(markStartSource(s, ctx(20_000))).toBe('still_avg')
+    })
+
+    it('no step counter: the one GPS fix Mark uses', () => {
+      const s = run([fix(PUTT_1), savedPutt, fix(at(6, 3))])
+      expect(markStartSource(s, ctx(60_000))).toBe('gps')
+    })
+
+    it('a tap on the map, or a drag', () => {
+      expect(markStartSource(onGreen([{ type: 'placed', at: at(2), by: 'tap' }]), ctx(60_000))).toBe('tap')
+      expect(markStartSource(onGreen([{ type: 'placed', at: at(2), by: 'drag' }]), ctx(60_000))).toBe('hand')
+    })
+
+    it('the latest placement decides: a tap then a drag is by hand', () => {
+      const s = onGreen([{ type: 'placed', at: at(2), by: 'tap' }, { type: 'placed', at: at(3), by: 'drag' }])
+      expect(markStartSource(s, ctx(60_000))).toBe('hand')
+    })
+
+    it('null when Mark has no spot, on the OB replay spot, a placement that didn\'t say how, or the tee before a fix', () => {
+      expect(markStartSource(onGreen([fix(at(6, 3))]), ctx(STEP_REPORT_LATENCY_MS))).toBeNull()
+      expect(markStartSource(run([fix(TEE), { type: 'obSet', start: TEE }]))).toBeNull()
+      expect(markStartSource(onGreen([{ type: 'placed', at: at(2) }]), ctx(60_000))).toBeNull()
+      expect(markStartSource(run([{ type: 'teeDefault', tee: TEE }]))).toBeNull()
+    })
+  })
+
   it('the counter carries over to the next hole, counting from there', () => {
     const s = run([steps(40, 30_000), { type: 'holeChanged' }], onGreen([steps(12, 5_000)]))
     expect(s.steps).toEqual({ total: 40, atSave: 40 })
@@ -305,5 +334,41 @@ describe('played-hole mode on a revisited hole (#1875)', () => {
     expect(playedHoleStroke(0, [false, false, false])).toBe(1)
     // Shot 1 OB: shot 2 (the replay) is stroke 3; its own OB is not counted yet.
     expect(playedHoleStroke(1, [true, true, false])).toBe(3)
+  })
+})
+
+describe('startSourceAfterMove: a moved start was placed again (owner 2026-12-18)', () => {
+  it('a start dragged after the round says hand, whatever marked it first', () => {
+    expect(startSourceAfterMove(FAIRWAY, DRAGGED)).toBe('hand')
+    expect(startSourceAfterMove(FAIRWAY, DRAGGED, 'drag')).toBe('hand')
+  })
+
+  it('a start moved by a tap on the map says tap', () => {
+    expect(startSourceAfterMove(FAIRWAY, DRAGGED, 'tap')).toBe('tap')
+  })
+
+  it('an edit that leaves the start alone leaves start_source alone', () => {
+    expect(startSourceAfterMove(FAIRWAY, undefined)).toBeUndefined()
+    expect(startSourceAfterMove(FAIRWAY, null)).toBeUndefined()
+    expect(startSourceAfterMove(FAIRWAY, { ...FAIRWAY })).toBeUndefined()
+  })
+
+  it('a start with nothing stored before counts as moved', () => {
+    expect(startSourceAfterMove(null, DRAGGED)).toBe('hand')
+  })
+})
+
+describe('reviewedShotStroke: the review row label (#1910)', () => {
+  const rows = [
+    { shotResult: 'ob' as const, penalty: false },
+    { penalty: true },
+    { penalty: false },
+  ]
+  it('counts each OB and Penalty stroke before the row, not its own', () => {
+    expect(rows.map((_, i) => reviewedShotStroke(rows, i))).toEqual([1, 3, 5])
+  })
+  it('rows with no penalties are numbered 1, 2, 3', () => {
+    const clean = rows.map(() => ({ penalty: false }))
+    expect(clean.map((_, i) => reviewedShotStroke(clean, i))).toEqual([1, 2, 3])
   })
 })

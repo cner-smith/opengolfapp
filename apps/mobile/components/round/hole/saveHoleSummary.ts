@@ -1,7 +1,7 @@
 import { uuid } from 'expo-modules-core'
 import type { User } from '@supabase/supabase-js'
 import { holeTallyPatch, localPairsEveryRow, pairReviewedRows, type ReviewedRowWithId } from '@oga/core'
-import { isNetworkTimeout, supabase } from '../../../lib/supabase'
+import { isNetworkTimeout, supabase, withinTimeout } from '../../../lib/supabase'
 import {
   allShotsForHoleScore,
   enqueueHoleScorePatch,
@@ -41,19 +41,19 @@ export async function writeHoleSummary(args: {
   // The phone usually has every shot: skip the server read then, so Save
   // doesn't wait on course signal (owner: ~10 s per hole, 2026-11-28).
   const localOnly = localRows !== null && localPairsEveryRow(rows, localRows.map((r) => r.payload))
-  let remote = localOnly
-    ? { data: [], error: null }
-    : await supabase
+  // Bounded start to finish, the auth step included (#1420): a read that
+  // never answers ends as a timeout, and an unpaired row then stops the save
+  // with a retry message instead of leaving the sheet on "Saving…".
+  const readRemote = () =>
+    withinTimeout(
+      supabase
         .from('shots')
-        .select('id, shot_number, aim_lat, aim_lng, penalty')
-        .eq('hole_score_id', currentHoleScore.id)
+        .select('id, shot_number, aim_lat, aim_lng, penalty, start_source')
+        .eq('hole_score_id', currentHoleScore.id),
+    )
+  let remote = localOnly ? { data: [], error: null } : await readRemote()
   // No second try on a timeout: it would only add another 15 s (#1112).
-  if (remote.error && !isNetworkTimeout(remote.error)) {
-    remote = await supabase
-      .from('shots')
-      .select('id, shot_number, aim_lat, aim_lng, penalty')
-      .eq('hole_score_id', currentHoleScore.id)
-  }
+  if (remote.error && !isNetworkTimeout(remote.error)) remote = await readRemote()
   const payloads = pairReviewedRows({
     rows,
     local: (localRows ?? []).map((r) => r.payload),

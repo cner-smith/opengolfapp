@@ -3,7 +3,7 @@ import { decodeGreenGrid, greenGridCells, type GreenGrid } from './codec'
 import { greenContours, type GreenContours } from './contours'
 import { clipGreenGrid, MIN_OUTLINE_COVERAGE, outlineCoverage } from './frame'
 import { greenShape, type GreenShape } from './shape'
-import { greenHachures, greenPlaneTilt, greenSlopeField, type Hachure, type PlaneTilt, type SlopeField } from './slope'
+import { greenHachures, greenPlaneTilt, greenSlopeField, HIDE_TILT_PCT, type Hachure, type PlaneTilt, type SlopeField } from './slope'
 
 export interface GreenLayers {
   /** The slope or height picture. */
@@ -45,9 +45,6 @@ export function greenLayersVisible(i: { held: boolean; view: 'plain' | 'slope' |
   }
 }
 
-/** Overall tilt past this is almost never a real green (#1503: 11 of 12 graded steep greens were bad outlines;
- *  #1507's random 100: every green over 6% was wrong or unclear, and 5% starts hiding real ones). */
-export const HIDE_TILT_PCT = 6
 /** Outliner flags that were never a right green in #1507's random 100 (solidity 0/11, start_moved 0/8). */
 const BAD_SHAPE_FLAGS = ['solidity', 'start_moved']
 

@@ -26,6 +26,8 @@ interface LiveRoundHeaderProps {
   heroRollKey: string
   /** A pin is set but there's no ball to measure from yet. */
   noBall?: boolean
+  /** The hole's review is up (holed out or finished): no next shot to measure. */
+  holeOver?: boolean
   expected: number | null
   /** The handicap index `expected` is for; null = none set (DEFAULT_HANDICAP). */
   handicap: number | null
@@ -101,7 +103,7 @@ export function LiveRoundHeader(p: LiveRoundHeaderProps) {
       <HeroRow
         distance={p.distance}
         rollKey={p.heroRollKey}
-        emptyLabel={p.shotNumber == null ? 'pick a\nshot' : p.noBall ? 'mark your\nball' : undefined}
+        emptyLabel={p.holeOver ? 'hole\nplayed' : p.shotNumber == null ? 'pick a\nshot' : p.noBall ? 'mark your\nball' : undefined}
         expected={p.expected}
         handicap={p.handicap}
         trailing={

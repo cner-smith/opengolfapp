@@ -3,7 +3,7 @@ import { useFocusEffect, usePathname } from 'expo-router'
 import { resumeHoleFromScores, resumeHoleNumber } from '@oga/core'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
-import { dropRoundCaches, isNetworkFailure, offlineKeys, readCache, writeCache } from '../lib/offlineCache'
+import { dropRoundCaches, isNetworkFailure, noNetwork, offlineKeys, readCache, writeCache } from '../lib/offlineCache'
 
 export interface ActiveRound {
   id: string
@@ -92,8 +92,10 @@ async function loadActiveRound(
     return now ? { ...cached, currentHole: now.hole, holesPlayed: now.holesPlayed } : cached
   }
   // Signed in from the stored session (#1005): the query would first
-  // wait out auth-js's failed refresh, so skip it.
-  if (offline) return cachedRound()
+  // wait out auth-js's failed refresh, so skip it. With no network at all it
+  // would only fail after its retries, and Home would draw Start live round
+  // over an active round meanwhile (#1869).
+  if (offline || (await noNetwork())) return cachedRound()
   const { data, error, status } = await supabase
     .from('rounds')
     .select('id, played_at, course_id, hole_count, courses(name)')

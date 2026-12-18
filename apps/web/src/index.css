@@ -581,6 +581,28 @@ dialog.pat-dialog::backdrop {
 .review-headline {
   animation: review-headline-in 160ms ease-out;
 }
+/* Score / putts / penalties: [− value +] on one line while the plate has room
+   for the two 40 px keys and a two-digit value; narrower (360 px phones, zoom),
+   the value takes its own line and the keys share the width under it (#1898). */
+.review-ticker {
+  container-type: inline-size;
+}
+.review-ticker-row {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 2px;
+}
+@container (max-width: 118px) {
+  .review-ticker-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .review-ticker-value {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
 @keyframes review-headline-in {
   from {
     opacity: 0;

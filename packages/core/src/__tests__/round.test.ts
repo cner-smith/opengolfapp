@@ -18,7 +18,6 @@ import {
   roundHolesPlayed,
   scoredTotals,
   isPartialRound,
-  wholeRoundWindow,
   isStaleEmptyRound,
   isFinishedRound,
   partialRoundScore,
@@ -26,14 +25,7 @@ import {
   summarizePuttParts,
   summarizeShotParts,
   summarizeShotStep,
-  withReplayLies,
-  seedReviewTally,
-  applyReviewRowEdit,
-  applyReviewRowDelete,
-  reviewRowsAfterEdit,
   type PlacedPoint,
-  type ReviewTally,
-  type ReviewTallyRow,
   type ShotSummaryFields,
 } from '../round'
 import { decombinedPuttResult } from '../types'
@@ -142,57 +134,6 @@ describe('buildInitialRows', () => {
   })
 })
 
-describe('withReplayLies', () => {
-  // Shot 1 from the tee; `firstResult` marks it; shot 2 is played `apart` yd
-  // up the hole from the same line; then an approach from 220 yd.
-  const hole = (apart: number, firstResult: { ob?: boolean; penalty?: boolean }) =>
-    withReplayLies(
-      buildInitialRows(
-        [
-          TEE,
-          { lat: offsetLatYards(apart), lng: TEE.lng },
-          { lat: offsetLatYards(220), lng: TEE.lng },
-        ],
-        4,
-        PIN,
-        TEE.lng,
-      ).map((r, i) =>
-        i === 0
-          ? {
-              ...r,
-              ...(firstResult.ob ? { shotResult: 'ob' as const } : {}),
-              ...(firstResult.penalty ? { penalty: true } : {}),
-            }
-          : r,
-      ),
-    )
-
-  it('a re-tee after OB, 9 yd from the OB spot, keeps the tee lie', () => {
-    expect(hole(9, { ob: true }).map((r) => r.lieType)).toEqual(['tee', 'tee', 'rough'])
-  })
-
-  it('a re-tee after a water penalty keeps the tee lie', () => {
-    expect(hole(0, { penalty: true })[1]!.lieType).toBe('tee')
-  })
-
-  it('a shot 11 yd from the OB spot is a drop: its own lie', () => {
-    expect(hole(11, { ob: true })[1]!.lieType).toBe('rough')
-  })
-
-  it('no OB or penalty: rows unchanged', () => {
-    expect(hole(0, {})[1]!.lieType).toBe('rough')
-  })
-
-  it('a second OB from the re-tee: the next re-tee is still a tee shot', () => {
-    const points = [TEE, TEE, TEE, { lat: offsetLatYards(220), lng: TEE.lng }]
-    const rows = buildInitialRows(points, 4, PIN, TEE.lng)
-    const out = withReplayLies(
-      rows.map((r, i) => (i < 2 ? { ...r, shotResult: 'ob' as const } : r)),
-    )
-    expect(out.map((r) => r.lieType)).toEqual(['tee', 'tee', 'tee', 'rough'])
-  })
-})
-
 describe('isPuttShot', () => {
   it('green lie is a putt', () => {
     expect(isPuttShot('green')).toBe(true)
@@ -278,6 +219,15 @@ describe('summarizePuttParts', () => {
         'yards',
       ),
     ).toEqual(['12 ft', 'Short Left'])
+  })
+  it('a long miss reads Past, as the miss keys say (#1873), legacy putt_result too', () => {
+    expect(
+      summarizePuttParts(
+        summaryFields({ putt_distance_ft: 26, putt_distance_result: 'long', putt_direction_result: 'left' }),
+        'yards',
+      ),
+    ).toEqual(['26 ft', 'Past Left'])
+    expect(summarizePuttParts(summaryFields({ putt_distance_ft: 9, putt_result: 'long' }), 'yards')).toEqual(['9 ft', 'Past'])
   })
   it('single-axis miss', () => {
     expect(
@@ -600,12 +550,6 @@ describe('roundHolesPlayed / isPartialRound', () => {
     expect(roundHolesPlayed(rows(Array(9).fill(4)), 18)).toEqual({ played: 9, of: 18 })
   })
 
-  it('wholeRoundWindow counts a played-through 6 as whole', () => {
-    const six = { hole_count: 6, hole_scores: rows(Array(6).fill(4)) }
-    const partial = { hole_count: 18, hole_scores: rows(Array(9).fill(4)) }
-    expect(wholeRoundWindow([partial, six, partial], 1)).toEqual([partial, six])
-  })
-
   it('partialRoundScore sums only the holes played, never a whole-round total', () => {
     const six = rows([...Array(6).fill(5), ...Array(12).fill(0)])
     expect(partialRoundScore({ hole_scores: six })).toEqual({ strokes: 30, thru: 6, ended: false, note: 'in progress' })
@@ -768,164 +712,6 @@ describe('summarizeShotStep', () => {
   it('a yardage to the next shot does not say "to the pin"', () => {
     const parts = summarizeShotStep(step({ start_lat: 35.0, start_lng: -97.0 }), summaryFields({ start_lat: 35.001, start_lng: -97.0 }), 'yards')
     expect(parts[0]).toMatch(/^12[0-3] yd$/)
-  })
-})
-
-describe('wholeRoundWindow', () => {
-  const card = (scores: number[]) => scores.map((score, i) => ({ score, holes: { number: i + 1 } }))
-  const whole = (id: string) => ({ id, hole_scores: card(Array(18).fill(4)) })
-  const partial = (id: string) => ({ id, hole_scores: card([...Array(6).fill(5), ...Array(12).fill(0)]) })
-
-  it('runs back to the n-th whole round, keeping partials inside the span', () => {
-    const rs = [whole('a'), partial('p1'), whole('b'), partial('p2'), whole('c'), whole('d')]
-    expect(wholeRoundWindow(rs, 2).map((r) => r.id)).toEqual(['a', 'p1', 'b'])
-    expect(wholeRoundWindow(rs, 3).map((r) => r.id)).toEqual(['a', 'p1', 'b', 'p2', 'c'])
-  })
-
-  it('returns everything when there are fewer than n whole rounds', () => {
-    expect(wholeRoundWindow([partial('p'), whole('a')], 5).map((r) => r.id)).toEqual(['p', 'a'])
-  })
-})
-
-// End-of-hole review tickers. Each case is worked by hand from the rule: a row
-// is one stroke, an OB or a Penalty key adds one stroke to Score and Penalties
-// (#839, #1039), a green-lie row is a putt, decrements floor at 0.
-const lie = (lieType: ReviewTallyRow['lieType'], flags: Partial<ReviewTallyRow> = {}): ReviewTallyRow => ({
-  lieType,
-  ...flags,
-})
-const tally = (score: number, putts: number, penalties: number): ReviewTally => ({
-  score,
-  putts,
-  penalties,
-})
-
-describe('seedReviewTally', () => {
-  it.each<[string, ReviewTallyRow[], ReviewTally]>([
-    ['no shots', [], tally(0, 0, 0)],
-    // 4 rows, 2 on the green.
-    ['plain hole', [lie('tee'), lie('fairway'), lie('green'), lie('green')], tally(4, 2, 0)],
-    // #839: 5 rows + 1 OB = 6; greens 2; penalties 1.
-    [
-      'OB drive and re-tee',
-      [lie('tee', { shotResult: 'ob' }), lie('tee'), lie('fairway'), lie('green'), lie('green')],
-      tally(6, 2, 1),
-    ],
-    // Two OB rows add two strokes: 4 + 2 = 6.
-    [
-      'two OBs',
-      [lie('tee', { shotResult: 'ob' }), lie('tee', { shotResult: 'ob' }), lie('tee'), lie('green')],
-      tally(6, 1, 2),
-    ],
-    // A stored Penalty flag is not seeded (no review opens on one today): 3 rows, 1 putt.
-    ['penalty flag at open', [lie('fairway', { penalty: true }), lie('fairway'), lie('green')], tally(3, 1, 0)],
-    // A non-OB result is just a struck row.
-    ['shank', [lie('tee', { shotResult: 'shank' }), lie('rough'), lie('green')], tally(3, 1, 0)],
-  ])('%s', (_name, rows, expected) => {
-    expect(seedReviewTally(rows)).toEqual(expected)
-  })
-})
-
-describe('applyReviewRowEdit', () => {
-  it.each<[string, ReviewTally, ReviewTallyRow, ReviewTallyRow, ReviewTally]>([
-    // #839: OB on = score 4+1, penalties 0+1.
-    ['OB on', tally(4, 1, 0), lie('fairway'), lie('fairway', { shotResult: 'ob' }), tally(5, 1, 1)],
-    // #839: a seeded OB cleared = score 5-1, penalties 1-1.
-    ['OB off', tally(5, 1, 1), lie('fairway', { shotResult: 'ob' }), lie('fairway'), tally(4, 1, 0)],
-    ['OB re-picked', tally(5, 1, 1), lie('fairway', { shotResult: 'ob' }), lie('fairway', { shotResult: 'ob' }), tally(5, 1, 1)],
-    ['OB to shank', tally(5, 1, 1), lie('fairway', { shotResult: 'ob' }), lie('fairway', { shotResult: 'shank' }), tally(4, 1, 0)],
-    ['shank to solid', tally(4, 1, 0), lie('fairway', { shotResult: 'shank' }), lie('fairway', { shotResult: 'solid' }), tally(4, 1, 0)],
-    // #1039: the Penalty key is one stroke on Score and Penalties.
-    ['penalty on', tally(4, 1, 0), lie('fairway'), lie('fairway', { penalty: true }), tally(5, 1, 1)],
-    ['penalty off', tally(5, 1, 1), lie('fairway', { penalty: true }), lie('fairway', { penalty: false }), tally(4, 1, 0)],
-    // #1039: Putts follows the lie onto (1+1) and off (1-1) the green.
-    ['lie onto the green', tally(4, 1, 0), lie('fringe'), lie('green'), tally(4, 2, 0)],
-    ['lie off the green', tally(4, 1, 0), lie('green'), lie('fringe'), tally(4, 0, 0)],
-    ['lie fairway to rough', tally(4, 1, 0), lie('fairway'), lie('rough'), tally(4, 1, 0)],
-    // OB off (-1) and penalty on (+1) in one edit: 5, 1.
-    ['OB swapped for penalty', tally(5, 1, 1), lie('tee', { shotResult: 'ob' }), lie('tee', { penalty: true }), tally(5, 1, 1)],
-    // OB and penalty both on (+2): 4+2, 0+2.
-    ['OB and penalty on', tally(4, 1, 0), lie('tee'), lie('tee', { shotResult: 'ob', penalty: true }), tally(6, 1, 2)],
-    // A hand-set ticker is kept; only the transition moves it: 7+1, 3, 0+1.
-    ['hand-set tickers kept', tally(7, 3, 0), lie('rough'), lie('rough', { penalty: true }), tally(8, 3, 1)],
-    // Floor at 0, steps in order: OB off 0-1 floors to 0, then penalty on 0+1 = 1.
-    ['floor then step', tally(0, 0, 0), lie('tee', { shotResult: 'ob' }), lie('tee', { penalty: true }), tally(1, 0, 1)],
-    ['putts floor at 0', tally(3, 0, 0), lie('green'), lie('fringe'), tally(3, 0, 0)],
-  ])('%s', (_name, start, before, after, expected) => {
-    expect(applyReviewRowEdit(start, before, after)).toEqual(expected)
-  })
-})
-
-describe('applyReviewRowDelete', () => {
-  it.each<[string, ReviewTally, ReviewTallyRow, ReviewTally]>([
-    ['plain row', tally(4, 2, 0), lie('fairway'), tally(3, 2, 0)],
-    ['putt', tally(4, 2, 0), lie('green'), tally(3, 1, 0)],
-    // An OB row is two strokes (#839): 6-2, penalties 1-1.
-    ['OB row', tally(6, 2, 1), lie('tee', { shotResult: 'ob' }), tally(4, 2, 0)],
-    // A Penalty-key row takes its stroke with it (#1039): 5-2, 1-1.
-    ['penalty row', tally(5, 1, 1), lie('fairway', { penalty: true }), tally(3, 1, 0)],
-    // OB + penalty on one row: 7-3, 2-2.
-    ['OB and penalty row', tally(7, 1, 2), lie('tee', { shotResult: 'ob', penalty: true }), tally(4, 1, 0)],
-    ['floor at 0', tally(1, 0, 0), lie('green', { shotResult: 'ob' }), tally(0, 0, 0)],
-  ])('%s', (_name, start, row, expected) => {
-    expect(applyReviewRowDelete(start, row)).toEqual(expected)
-  })
-})
-
-describe('reviewRowsAfterEdit', () => {
-  // Shot 1 from the tee, shot 2 `apart` yd up the same line, then 220 yd and
-  // a putt. buildInitialRows reads shot 2 as rough, not tee (#1098).
-  const rows = (apart: number) =>
-    buildInitialRows(
-      [
-        TEE,
-        { lat: offsetLatYards(apart), lng: TEE.lng },
-        { lat: offsetLatYards(220), lng: TEE.lng },
-        { lat: offsetLatYards(379), lng: TEE.lng },
-      ],
-      4,
-      PIN,
-      TEE.lng,
-    )
-
-  it('starts with shot 2 not on the tee', () => {
-    expect(rows(5)[1]!.lieType).not.toBe('tee')
-  })
-
-  it('OB set in the review: the re-tee 5 yd away keeps the tee lie (#1098)', () => {
-    const before = rows(5)
-    const out = reviewRowsAfterEdit(before, 0, { ...before[0]!, shotResult: 'ob' })
-    expect(out[0]!.shotResult).toBe('ob')
-    expect(out[1]!.lieType).toBe('tee')
-    expect(out[2]).toBe(before[2])
-  })
-
-  it('Penalty set in the review: the replay keeps the lie (#1098)', () => {
-    const before = rows(5)
-    const out = reviewRowsAfterEdit(before, 0, { ...before[0]!, penalty: true })
-    expect(out[1]!.lieType).toBe('tee')
-  })
-
-  it('a drop 11 yd away keeps its own lie', () => {
-    const before = rows(11)
-    const out = reviewRowsAfterEdit(before, 0, { ...before[0]!, shotResult: 'ob' })
-    expect(out[1]!.lieType).toBe(before[1]!.lieType)
-  })
-
-  it('an edit that does not newly flag the row leaves the next lie alone', () => {
-    const ob = rows(5).map((r, i) => (i === 0 ? { ...r, shotResult: 'ob' as const } : r))
-    ob[1] = { ...ob[1]!, lieType: 'rough' }
-    const out = reviewRowsAfterEdit(ob, 0, { ...ob[0]!, club: '3w' })
-    expect(out[0]!.club).toBe('3w')
-    expect(out[1]!.lieType).toBe('rough')
-  })
-
-  it('the last row flagged OB adds no row and leaves the input untouched', () => {
-    const before = rows(5)
-    const out = reviewRowsAfterEdit(before, 3, { ...before[3]!, shotResult: 'ob' })
-    expect(out).toHaveLength(4)
-    expect(out[3]!.shotResult).toBe('ob')
-    expect(before[3]!.shotResult).toBeUndefined()
   })
 })
 

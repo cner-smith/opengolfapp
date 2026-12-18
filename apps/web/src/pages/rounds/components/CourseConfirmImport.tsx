@@ -139,7 +139,7 @@ export function CourseConfirmImport({ rounds, notImported: leftOut, notice, impo
     setProgress('')
     setRows([])
     setResult({ imported, notImported })
-    for (const key of ['rounds', 'detailed-stats', 'sg']) qc.invalidateQueries({ queryKey: [key] })
+    for (const key of ['rounds', 'detailed-stats']) qc.invalidateQueries({ queryKey: [key] })
     qc.invalidateQueries({ queryKey: ['profile', user.id] })
   }
 

@@ -32,6 +32,7 @@ import {
   holeViewReducer,
 } from './state/holeViewReducer'
 import { useRoundData, type RoundRow } from './hooks/useRoundData'
+import { RoundCourseStimp } from '../../components/rounds/StimpField'
 import { useRoundActions, type ShotDragUndo } from './hooks/useRoundActions'
 import { useClubDispersion } from './hooks/useClubDispersion'
 import { RoundHeader } from './components/RoundHeader'
@@ -368,7 +369,8 @@ export function RoundDetailPage() {
         onCancel={() => setAimPromptOpen(false)}
       />
 
-      {aimHintVisible && (
+      {/* Not over the hole review: it drew on the sheet's footer (#1904). */}
+      {aimHintVisible && !reviewOpen && (
         <button
           type="button"
           onClick={() => setAimHintVisible(false)}
@@ -435,6 +437,7 @@ export function RoundDetailPage() {
                 girOf={girOf}
                 totalRoundsLogged={allRounds.data?.length ?? 0}
               >
+                {user && <RoundCourseStimp roundId={round.data.id} userId={user.id} value={round.data.green_stimp} />}
                 {roundKeys}
               </RoundSide>
             </div>
@@ -521,6 +524,7 @@ export function RoundDetailPage() {
                     dispatchHoleView({ type: 'EDIT_ON_MAP', editing: true })
                   }}
                   onSave={saveReviewedHole}
+                  green={{ holeScore: activeHoleScore ?? null, courseStimp: round.data?.green_stimp ?? null }}
                 />
               </>
             ) : null

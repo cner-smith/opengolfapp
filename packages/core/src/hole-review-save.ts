@@ -1,6 +1,7 @@
 import type { Database } from '@oga/supabase'
 import { inferHoleStats } from './holeInference'
 import { reviewedRowToShotFields, type ReviewedShotRow } from './round'
+import { holedOutByScore } from './review-rows'
 
 type ShotInsert = Database['public']['Tables']['shots']['Insert']
 
@@ -18,6 +19,7 @@ export interface RemoteShotForPairing {
   aim_lat: number | null
   aim_lng: number | null
   penalty: boolean
+  start_source: string | null
 }
 
 const UNREACHABLE_SHOTS_MESSAGE =
@@ -107,6 +109,11 @@ export function pairReviewedRows(input: {
       // non-putt aim, so the live value is authoritative.
       aim_lat: existing?.aim_lat ?? null,
       aim_lng: existing?.aim_lng ?? null,
+      // The review doesn't move starts, so how each was marked stays. Always
+      // sent: the queue row is rewritten whole, and the sync's multi-row
+      // upsert writes null to a column a payload leaves out. A re-created
+      // (lost) shot has no mark to keep.
+      start_source: existing?.start_source ?? null,
       // The reviewed row is authoritative for OB (reviewedRowToShotFields
       // takes no stored `ob`). Safe because the row genuinely arrives
       // carrying the flag: useHoleData's remoteShotObs/previousShotObs read
@@ -133,13 +140,14 @@ export interface HoleTallyPatch {
 
 /**
  * The hole_scores tallies the review writes. Fairway and GIR are inferred from
- * the reviewed lies; holedOut=true because this flow ends at the pin by
- * construction (as web's saveReviewedHole). A value already on the hole score
+ * the reviewed lies; holed out when the score is exactly the rows' strokes
+ * (holedOutByScore, as web's saveReviewedHole): Finish hole can come with the
+ * ball still out on the hole (#1909). A value already on the hole score
  * (a scorecard toggle) is never overwritten. `par` is the par being played:
  * the round's override, then the tee's, then the course hole's (#1454).
  */
 export function holeTallyPatch(
-  rows: ReadonlyArray<Pick<ReviewedShotRow, 'shotNumber' | 'lieType' | 'shotResult'>>,
+  rows: ReadonlyArray<Pick<ReviewedShotRow, 'shotNumber' | 'lieType' | 'shotResult' | 'penalty'>>,
   par: number,
   summary: { score: number; putts: number; penalties: number },
   current: { fairway_hit: boolean | null; gir: boolean | null },
@@ -153,7 +161,7 @@ export function holeTallyPatch(
       shotResult: r.shotResult,
     })),
     par,
-    true,
+    holedOutByScore(rows, summary.score),
   )
   return {
     score: summary.score,
@@ -175,9 +183,11 @@ const SCORE_NAMES: Record<number, string> = {
 }
 
 /** The review sheet's headline (#1654): the hole's score named against par, a
- *  measurement and never praise. No score yet: the hole and its par. */
+ *  measurement and never praise. No score yet: the hole and its par. A 1 is
+ *  an ace on any par, as roundHighlight words it (#1905). */
 export function holeReviewHeadline(holeNumber: number, par: number, score: number): string {
   if (score <= 0 || par <= 0) return `Hole ${holeNumber} · par ${par}`
+  if (score === 1) return `An ace on ${holeNumber}.`
   const toPar = score - par
   const name =
     SCORE_NAMES[toPar] ?? (toPar < 0 ? `${-toPar} under par` : `${toPar} over par`)

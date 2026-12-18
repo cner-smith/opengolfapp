@@ -20,7 +20,6 @@ import {
   resolveFacilityResults,
   searchOpenGolfApi,
   splitMayBeClosed,
-  todayLocalDate,
   type CaptureMode,
   type OpenGolfApiSearchResult,
 } from '@oga/core'
@@ -359,6 +358,8 @@ function NewRoundScreen() {
     tee: { courseTeeId: string | null; teeColor: string | null },
     captureMode: CaptureMode,
     holeCount: number,
+    greenStimp: number | null,
+    playedAt: string,
   ) {
     if (!user) return
     if (startInFlightRef.current) return
@@ -367,7 +368,6 @@ function NewRoundScreen() {
     setError(null)
     let createdRoundId: string | null = null
     try {
-      const today = todayLocalDate()
       const { data: existingHoles, error: holesError } = await supabase
         .from('holes')
         .select('id, number, par')
@@ -380,7 +380,7 @@ function NewRoundScreen() {
       const { data: round, error: roundError } = await createRound(supabase, {
         user_id: user.id,
         course_id: courseId,
-        played_at: today,
+        played_at: playedAt,
         hole_count: holeCount,
         // Past-round entry persists a total_score sentinel (0) at creation
         // so re-opening the round from the home list routes to the editable
@@ -395,6 +395,8 @@ function NewRoundScreen() {
         // Capture mode steers the live flow only; past entry keeps the
         // 'track_patterns' column default.
         ...(mode === 'live' && captureMode ? { capture_mode: captureMode } : {}),
+        // Course stimp is optional (#1873): untouched leaves the column null.
+        ...(greenStimp != null ? { green_stimp: greenStimp } : {}),
       })
       if (roundError || !round) throw roundError ?? new Error('Round insert failed')
       createdRoundId = round.id
@@ -611,8 +613,8 @@ function NewRoundScreen() {
         initialCapture={params.capture === 'track_patterns' ? 'track_patterns' : undefined}
         busy={busy}
         onBack={() => setPendingCourse(null)}
-        onStart={(courseTeeId, teeColor, captureMode, holeCount) =>
-          startWith(pendingCourse.id, { courseTeeId, teeColor }, captureMode, holeCount)
+        onStart={(courseTeeId, teeColor, captureMode, holeCount, greenStimp, playedAt) =>
+          startWith(pendingCourse.id, { courseTeeId, teeColor }, captureMode, holeCount, greenStimp, playedAt)
         }
       />
     )
@@ -661,7 +663,7 @@ function NewRoundScreen() {
 
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {!facility && query.trim() === '' && (
-          <NearYou near={near} locating={locating} disabled={busy} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
+          <NearYou near={near} locating={locating} disabled={busy} live={mode === 'live'} onPick={(c) => setPendingCourse({ id: c.id, name: c.name })} />
         )}
         {facility ? (
           <View style={{ marginBottom: 14 }}>

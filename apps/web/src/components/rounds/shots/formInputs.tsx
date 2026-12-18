@@ -90,7 +90,7 @@ export function RockerRows<T extends string | number>({
   /** Accessible name of the group. */
   name: string
   label?: string
-  options: readonly { value: T; label: string }[]
+  options: readonly { value: T; label: string; accessibilityLabel?: string }[]
   value: T | null | undefined
   onChange: (v: T | null) => void
 }) {

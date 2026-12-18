@@ -29,12 +29,13 @@ const row = (shotNumber: number, overrides: Partial<ReviewedRowWithId> = {}): Re
 const local = (id: string, shotNumber: number, aim: number, extra: object = {}) =>
   JSON.stringify({ id, hole_score_id: 'hs1', user_id: 'u1', shot_number: shotNumber, aim_lat: aim, aim_lng: -aim, ...extra })
 
-const remote = (id: string, shotNumber: number, aim: number, penalty = false): RemoteShotForPairing => ({
+const remote = (id: string, shotNumber: number, aim: number, penalty = false, startSource: string | null = null): RemoteShotForPairing => ({
   id,
   shot_number: shotNumber,
   aim_lat: aim,
   aim_lng: -aim,
   penalty,
+  start_source: startSource,
 })
 
 function pair(over: Partial<Parameters<typeof pairReviewedRows>[0]>) {
@@ -102,6 +103,7 @@ describe('pairReviewedRows', () => {
         user_id: 'u1',
         aim_lat: 5,
         aim_lng: -5,
+        start_source: null,
         ...reviewedRowToShotFields(r, true),
       },
     ])
@@ -158,6 +160,25 @@ describe('pairReviewedRows', () => {
     }
   })
 
+  it('keeps how each start was marked, so the re-queued payload does not wipe it', () => {
+    // The sync upserts payloads in chunks, and a multi-row upsert writes null
+    // to a column one payload leaves out: start_source must ride along.
+    const { result } = pair({
+      rows: [row(1, { _shotId: 'a' }), row(2, { _shotId: 'b' })],
+      local: [local('a', 1, 1, { start_source: 'gps' })],
+      remote: [remote('b', 2, 2, false, 'still_avg')],
+    })
+    expect(result instanceof Error ? result : result.map((p) => p.start_source)).toEqual(['gps', 'still_avg'])
+  })
+
+  it('a re-created lost shot has no start_source to keep', () => {
+    const { result } = pair({
+      rows: [row(1, { _shotId: 'a' }), row(2, { _shotId: 'gone' })],
+      local: [local('a', 1, 1, { start_source: 'tap' })],
+    })
+    expect(result instanceof Error ? result : result.map((p) => p.start_source)).toEqual(['tap', null])
+  })
+
   it('skips a malformed or id-less local payload', () => {
     // '{bad' can't parse; the id-less payload can't be paired by number. Shot
     // 1 then comes from the remote row.
@@ -206,11 +227,21 @@ describe('holeTallyPatch', () => {
     })
   })
 
-  it('counts a hole-out from off the green (the review is holed out)', () => {
-    // Par 5, holed from the fairway with shot 3: no green-start shot, so GIR =
-    // last stroke <= par - 2 → 3 <= 3 → true.
+  it('counts a hole-out from off the green when the score is the rows', () => {
+    // Par 5, holed from the fairway with shot 3 (score 3): no green-start shot,
+    // so GIR = last stroke <= par - 2 → 3 <= 3 → true.
     const rows = [row(1, { lieType: 'tee' }), row(2, { lieType: 'fairway' }), row(3, { lieType: 'fairway' })]
-    expect(holeTallyPatch(rows, 5, summary, unset).gir).toBe(true)
+    expect(holeTallyPatch(rows, 5, { ...summary, score: 3 }, unset).gir).toBe(true)
+  })
+
+  it('Finish hole mid-hole is no hole-out: no GIR from a ball still out (#1909)', () => {
+    // Par 5, two shots logged, ball 329 yd out, 6 typed: the rows are not the hole.
+    const rows = [row(1, { lieType: 'tee' }), row(2, { lieType: 'fairway' })]
+    expect(holeTallyPatch(rows, 5, { ...summary, score: 6 }, unset).gir).toBe(false)
+  })
+
+  it('a lone tee shot with a higher score is no par-4 ace: fairway unknown (#1909)', () => {
+    expect(holeTallyPatch([row(1, { lieType: 'tee' })], 4, { ...summary, score: 4 }, unset).fairway_hit).toBeNull()
   })
 
   it('leaves fairway unset on a par 3', () => {
@@ -246,8 +277,11 @@ describe('holeReviewHeadline', () => {
     expect(holeReviewHeadline(1, 4, 5)).toBe('Bogey on 1.')
     expect(holeReviewHeadline(9, 4, 6)).toBe('Double bogey on 9.')
     expect(holeReviewHeadline(9, 4, 7)).toBe('Triple bogey on 9.')
-    expect(holeReviewHeadline(2, 3, 1)).toBe('Eagle on 2.')
     expect(holeReviewHeadline(2, 5, 2)).toBe('Albatross on 2.')
+  })
+  it('calls a score of 1 an ace on any par, as the round summary does (#1905)', () => {
+    expect(holeReviewHeadline(2, 3, 1)).toBe('An ace on 2.')
+    expect(holeReviewHeadline(7, 4, 1)).toBe('An ace on 7.')
   })
   it('counts strokes past triple bogey instead of inventing names', () => {
     expect(holeReviewHeadline(3, 4, 8)).toBe('4 over par on 3.')

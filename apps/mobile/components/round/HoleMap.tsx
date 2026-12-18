@@ -33,7 +33,6 @@ import { ObCallout, offscreenArrow, WayfinderLayer } from './markers/Callouts'
 import { useHoleCamera } from './hooks/useHoleCamera'
 import { useCameraMoves } from './hooks/useCameraMoves'
 import { MapTagsContext, useMapTags, type WayfinderFeed } from './hooks/useWayfinder'
-import { TeeBadge } from './HoleMapOverlays'
 import { BELOW } from './green/GreenMapLayers'
 import type { HoleMapPhase, HoleMapProps, LatLng, MapPlate, OffscreenArrow, PlateSide } from './HoleMap.types'
 
@@ -73,23 +72,10 @@ function extractCoord(feature: unknown): LatLng | null {
   return { lat, lng }
 }
 
-// Tee-box dot — small forest-ringed cream circle, rendered as a pair flanking
-// the tee shot (see PastRoundMap). Deliberately understated vs the old badge.
-const TEE_DOT = {
-  width: 12,
-  height: 12,
-  borderRadius: 6,
-  backgroundColor: '#FBF8F1',
-  borderWidth: 2,
-  borderColor: '#5C6356',
-}
-
 export function HoleMap({
   center,
   pin,
   roundPin,
-  tee,
-  teeBox,
   aim,
   ball,
   previousShots,
@@ -509,7 +495,7 @@ export function HoleMap({
   function handleTap(feature: unknown) {
     lastTouchRef.current = null
     const c = extractCoord(feature)
-    if (c) applyTap(c)
+    if (c) applyTap(c, 'tap')
   }
 
   // A PointAnnotation (flag, tee, aim disc) swallows the map tap, so marking a
@@ -523,13 +509,13 @@ export function HoleMap({
     if (!t || !mapViewRef.current) return
     try {
       const [lng, lat] = await mapViewRef.current.getCoordinateFromView(t)
-      if (Number.isFinite(lat) && Number.isFinite(lng)) applyTap({ lat, lng })
+      if (Number.isFinite(lat) && Number.isFinite(lng)) applyTap({ lat, lng }, 'tap')
     } catch {
       // map released mid-tap
     }
   }
 
-  function applyTap(c: LatLng) {
+  function applyTap(c: LatLng, by: 'tap' | 'drag') {
     if (isPinMode) {
       onPlacePin?.(c)
       return
@@ -539,12 +525,12 @@ export function HoleMap({
     // past-round review stepper also disables it (tapToPlaceBall=false) so
     // the selected shot is drag-only while reviewing (#593).
     if (isPlaceBallPhase && tapToPlaceBall) {
-      onSetBall(c)
+      onSetBall(c, by)
     }
     if (isAimPhase && tapToSetAim) onSetAim(c)
   }
 
-  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, keepBall: isPlaceBallPhase ? ball : null, onPlace: applyTap })
+  const hold = useHoldToMark({ enabled: holdLive, map: mapViewRef, loupe, ball: holdBall, draggingRef: ballDraggingRef, keepBall: isPlaceBallPhase ? ball : null, onPlace: (c) => applyTap(c, 'drag') })
   const mapGestures = useMemo(() => Gesture.Race(longPress, hold), [longPress, hold])
 
   return (
@@ -695,23 +681,6 @@ export function HoleMap({
 
           {styleLoaded && showAim && ball && aim && <AimPath ball={ball} aim={aim} pin={effectivePin} />}
 
-          {/* Past round: the numbered shot-1 crumb marks the tee (§19.3). */}
-          {!isPinMode && !pastCrumbs && teeBox && (
-            <>
-              <Mapbox.PointAnnotation id="teeL" coordinate={toCoord(teeBox[0])} onSelected={tapThrough} onDeselected={tapThrough}>
-                <View style={TEE_DOT} />
-              </Mapbox.PointAnnotation>
-              <Mapbox.PointAnnotation id="teeR" coordinate={toCoord(teeBox[1])} onSelected={tapThrough} onDeselected={tapThrough}>
-                <View style={TEE_DOT} />
-              </Mapbox.PointAnnotation>
-            </>
-          )}
-          {!isPinMode && !pastCrumbs && !teeBox && tee && (
-            <Mapbox.PointAnnotation id="tee" coordinate={toCoord(tee)} onSelected={tapThrough} onDeselected={tapThrough}>
-              <TeeBadge />
-            </Mapbox.PointAnnotation>
-          )}
-
           {/* Single flag at effectivePin (roundPin > pin). Strong tone
               when this round's pin is set, dim when only the stored
               hole pin is known. In PIN mode the annotation is draggable
@@ -834,7 +803,7 @@ export function HoleMap({
                 const c = extractCoord(e)
                 // Rejected, or a press without a move (it would stop GPS following): remount at `ball`, since the
                 // native marker keeps the dragged spot until its coordinate changes (#1111).
-                if (!c || distanceYards(ball, c) < 0.5 || (await onSetBall(c)) === false) setBallKey((k) => k + 1)
+                if (!c || distanceYards(ball, c) < 0.5 || (await onSetBall(c, 'drag')) === false) setBallKey((k) => k + 1)
               }}
             >
               {/* Translucent 44pt grab disc. PointAnnotation hit-tests the

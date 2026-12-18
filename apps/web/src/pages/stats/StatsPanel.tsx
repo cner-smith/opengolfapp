@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { clubDistanceStats, isPartialRound } from '@oga/core'
+import { clubDistanceStats, isWholeRound, wholeRoundsPhrase } from '@oga/core'
 import { useDetailedStats } from '../../hooks/useDetailedStats'
 import { Skeleton } from './components/Section'
 import { StatsPreview } from './components/StatsPreview'
@@ -17,7 +17,10 @@ import './stats.css'
 export function StatsPanel({ n }: { n: number }) {
   const stats = useDetailedStats(n)
   // No rounds, or only partial ones (#1078): the sample page instead (#1076).
-  const wholeCount = stats.rounds.filter((r) => !isPartialRound(r.hole_scores, r.hole_count)).length
+  const whole = stats.rounds.filter(isWholeRound)
+  const wholeCount = whole.length
+  // "14 rounds and 2 nines" (#1926).
+  const covers = wholeRoundsPhrase(whole)
   const preview = !stats.data || wholeCount === 0
   // Per-club total distance, from every tracked shot's start→end across the
   // loaded rounds (same flatten the mobile Stats screen feeds clubDistanceStats).
@@ -38,7 +41,7 @@ export function StatsPanel({ n }: { n: number }) {
           ? 'Per-category strokes vs. the bracket baseline.'
           : preview || !stats.data
             ? 'No full rounds yet. Here’s what this page shows once you have some.'
-            : `Across the last ${wholeCount} round${wholeCount === 1 ? '' : 's'} · ${stats.data.holesPlayed} holes scored.`}
+            : `Across the last ${covers} · ${stats.data.holesPlayed} holes scored.`}
       </p>
 
       {stats.isLoading ? (
@@ -54,7 +57,7 @@ export function StatsPanel({ n }: { n: number }) {
         <StatsPreview />
       ) : (
         <>
-          <StrokesGainedSection data={stats.data} wholeCount={wholeCount} />
+          <StrokesGainedSection data={stats.data} covers={covers} />
           <ScoringSection data={stats.data} />
           <BallStrikingSection data={stats.data} />
           <ShortGameSection data={stats.data} />

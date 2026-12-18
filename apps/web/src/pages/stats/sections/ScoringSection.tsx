@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatPlayedDate, type BestRound, type DetailedStats } from '@oga/core'
+import { formatPlayedDate, type BestRound, type DetailedStats, type ScoringStats } from '@oga/core'
 import { Section } from '../components/Section'
 import { StatRow, StatTile } from '../components/StatTiles'
 import { ScoringDistributionBar } from '../components/PatternLists'
@@ -18,6 +18,7 @@ export function ScoringSection({ data }: { data: DetailedStats }) {
       <div className="grid sm:grid-cols-2" style={{ columnGap: 32 }}>
         <div>
           <StatRow label="Worst round" value={fmtInt(s.worstRound)} />
+          <NineHoleRows nine={s.nine} best={data.bestNine} />
           <StatRow label="Front nine" value={fmtNumber(s.front9Avg, 1)} note="Per hole" />
           <StatRow label="Back nine" value={fmtNumber(s.back9Avg, 1)} note="Per hole" />
         </div>
@@ -30,6 +31,25 @@ export function ScoringSection({ data }: { data: DetailedStats }) {
       </div>
       <ScoringDistributionBar slices={data.scoringDistribution.slices} total={data.scoringDistribution.total} />
     </Section>
+  )
+}
+
+// The 9-hole rounds' own numbers under the 18-hole tiles (#1926), only when
+// there are any: their average, and their best with when and where once
+// there are two to compare. As in the app.
+function NineHoleRows({ nine, best }: { nine: ScoringStats['nine']; best: BestRound | null }) {
+  if (!nine) return null
+  return (
+    <>
+      <StatRow label="9-hole average" value={nine.avgScore.toFixed(1)} note={`${nine.rounds} round${nine.rounds === 1 ? '' : 's'}`} />
+      {best && (
+        <StatRow
+          label="Best 9 holes"
+          value={String(best.score)}
+          note={`${formatPlayedDate(best.playedAt)}${best.course ? `, ${best.course}` : ''}`}
+        />
+      )}
+    </>
   )
 }
 

@@ -17,6 +17,7 @@ import {
   handicapProvenance,
   parseHandicapIndex,
   readHandicapIndexField,
+  handicapIndexStorable,
 } from './handicap'
 
 describe('calculateDifferential', () => {
@@ -320,6 +321,19 @@ describe('handicapIndexField', () => {
     expect(handicapIndexField(13)).toEqual({ text: '13.0', plus: false })
     // -0.04 rounds to scratch: no plus.
     expect(handicapIndexField(-0.04)).toEqual({ text: '0.0', plus: false })
+  })
+})
+
+// #1883: a WHS recompute past the 0012 check failed the profile update and
+// was only warned about, so the stale index stayed.
+describe('handicapIndexStorable', () => {
+  it('is the 0012 range: a plus 10 to 54', () => {
+    expect(handicapIndexStorable(-10)).toBe(true)
+    expect(handicapIndexStorable(54)).toBe(true)
+    expect(handicapIndexStorable(12.4)).toBe(true)
+    expect(handicapIndexStorable(-19.3)).toBe(false)
+    expect(handicapIndexStorable(-10.1)).toBe(false)
+    expect(handicapIndexStorable(54.1)).toBe(false)
   })
 })
 

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { applyCapturedShots, buildInitialRows, clubTypicalDistance, withReplayLies, type Club } from '@oga/core'
+import { applyCapturedShots, buildInitialRows, clubTypicalDistance, withReplays, type Club } from '@oga/core'
 import type { useClubDispersion } from './useClubDispersion'
 import type { useUserBag } from '../../../hooks/useUserBag'
 import type { RoundState } from './types'
@@ -46,15 +46,18 @@ export function useSummaryRows(
       const t = clubTypicalDistance(d?.medianDistanceYards, d?.points.length ?? 0, c.typical_distance_yards)
       return { club_type: c.club_type, typical_distance_yards: t?.yards ?? null }
     })
-    // What the round already stored (a live putt) beats the distance guess.
-    // A re-tee keeps the OB shot's lie (#1098): after the stored lies and the
-    // OB flags are on. Live shots store no lie but a putt's, so the re-tee's
-    // own row has none to lose.
-    return withReplayLies(
-      applyCapturedShots(
-        buildInitialRows(pts, par, pin.lat, pin.lng, userBag),
-        data.shots.map((s) => s.captured),
-      ).map((r, i) => (shotObs[i] ? { ...r, shotResult: 'ob' as const } : r)),
+    // A re-tee keeps the OB shot's lie (#1098) and the OB shot takes the
+    // re-tee's club guess, not one from its ~0 yd (#1908): after the OB flags.
+    // Then what the round already stored (a live putt, a picked club) beats
+    // any guess. Live shots store no lie but a putt's, and an OB shot is
+    // never a putt, so the copied lie has nothing stored to lose to.
+    return applyCapturedShots(
+      withReplays(
+        buildInitialRows(pts, par, pin.lat, pin.lng, userBag).map((r, i) =>
+          shotObs[i] ? { ...r, shotResult: 'ob' as const } : r,
+        ),
+      ),
+      data.shots.map((s) => s.captured),
     )
   }, [
     roundState,

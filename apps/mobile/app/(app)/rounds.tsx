@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, DeviceEventEmitter, SectionList, Text, useWindowDimensions, View } from 'react-native'
+import { AccessibilityInfo, Alert, DeviceEventEmitter, SectionList, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Circle, Polyline, Text as SvgText } from 'react-native-svg'
 import { useFocusEffect, useRouter } from 'expo-router'
 import NetInfo from '@react-native-community/netinfo'
@@ -15,8 +15,16 @@ import {
 } from '@oga/core'
 import { useReducedMotion } from 'react-native-reanimated'
 import { deleteRound, getRoundsList } from '@oga/supabase'
-import { supabase } from '../../lib/supabase'
-import { isNetworkFailure, logReadError, offlineKeys, readCache, writeCache } from '../../lib/offlineCache'
+import { supabase, userMessage } from '../../lib/supabase'
+import {
+  forgetSavedRound,
+  isNetworkFailure,
+  logReadError,
+  noNetwork,
+  offlineKeys,
+  readCache,
+  writeCache,
+} from '../../lib/offlineCache'
 import { useAuth } from '../../hooks/useAuth'
 import { clearScreenCache, getCached, setCached } from '../../lib/screenCache'
 import { AppBar } from '../../components/ui/AppBar'
@@ -90,8 +98,11 @@ export default function RoundsList() {
       })
       const noSignal = () =>
         void saved.then((rows) => {
-          if (active && !rows) setOffline(true)
+          if (active && !fresh && !rows) setOffline(true)
         })
+      void noNetwork().then((none) => {
+        if (none) noSignal()
+      })
       // Signed in from the stored session (#1005): the request would first wait
       // out auth-js's failed refresh (~26 s), so the saved list is all there is.
       // The effect runs again once the refresh lands and `authOffline` clears.
@@ -137,10 +148,9 @@ export default function RoundsList() {
         clearScreenCache()
         // The round screen stays mounted behind this one; tell it (#613).
         DeviceEventEmitter.emit('oga:roundDeleted', id)
-        const kept = rounds.filter((r) => r.id !== id)
-        setRounds(kept)
-        // The saved offline list too, or it would bring the round back offline.
-        writeCache(offlineKeys.roundsList(user.id), kept)
+        setRounds((prev) => prev.filter((r) => r.id !== id))
+        // The saved offline lists too, or they would bring the round back offline.
+        void forgetSavedRound(user.id, id)
         // Delay so VoiceOver doesn't swallow the announce while focus
         // shifts from the dismissing ConfirmDialog.
         setTimeout(() => {
@@ -148,12 +158,15 @@ export default function RoundsList() {
             `Deleted round at ${courseName}`,
           )
         }, 120)
+      } catch (e) {
+        // No signal is the usual cause; the round stays (#1880).
+        Alert.alert('Delete failed', userMessage(e))
       } finally {
         setDeleting(false)
         setPendingDelete(null)
       }
     },
-    [user, rounds],
+    [user],
   )
 
   // The best whole round of the newest 20 carries its pencil ring (#1723).
@@ -301,7 +314,8 @@ export default function RoundsList() {
 // A month's heading: Fraunces italic 15 on an ink hairline, its count and
 // average right; opaque paper, as it sticks over the rows.
 function MonthHead({ month }: { month: RoundMonth<ListedRound> }) {
-  const meta = `${month.count} round${month.count === 1 ? '' : 's'}${month.average != null ? ` · ${month.average.toFixed(1)}` : ''}`
+  // 18-hole average, then the 9s' own (#1926): never one mean of both.
+  const meta = `${month.count} round${month.count === 1 ? '' : 's'}${month.average != null ? ` · ${month.average.toFixed(1)}` : ''}${month.nineAverage != null ? ` · 9 holes ${month.nineAverage.toFixed(1)}` : ''}`
   return (
     <View
       accessibilityRole="header"

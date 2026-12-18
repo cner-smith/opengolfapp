@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
-import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, pencilTick, pencilUnderline } from '@oga/core'
+import { Alert, DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
+import NetInfo from '@react-native-community/netinfo'
+import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, pencilTick, pencilUnderline, wholeRoundsPhrase } from '@oga/core'
 import Svg, { Path } from 'react-native-svg'
 import Animated, {
   cancelAnimation,
@@ -14,10 +15,12 @@ import Animated, {
 } from 'react-native-reanimated'
 import { deleteRound, getProfile, getRecentRounds } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
-import { supabase } from '../../lib/supabase'
+import { supabase, userMessage } from '../../lib/supabase'
 import {
+  forgetSavedRound,
   isNetworkFailure,
   logReadError,
+  noNetwork,
   offlineKeys,
   readCache,
   writeCache,
@@ -134,12 +137,34 @@ export default function Home() {
         // The round screen stays mounted behind this one; tell it (#613).
         DeviceEventEmitter.emit('oga:roundDeleted', id)
         setRounds((prev) => prev.filter((r) => r.id !== id))
+        // The saved offline lists too, or they would bring the round back offline (#1869).
+        void forgetSavedRound(user.id, id)
+      } catch (e) {
+        // No signal is the usual cause; the round stays (#1880).
+        Alert.alert('Delete failed', userMessage(e))
       } finally {
         setDeleting(false)
         setPendingDelete(null)
       }
     },
     [user],
+  )
+
+  // Signal coming back while Home is open: read again, so "No signal." or a
+  // saved list doesn't wait for the next visit (as the Rounds tab, #1856). A
+  // fresh token never sets `authOffline`, so that flag alone can't say it.
+  const [reconnects, setReconnects] = useState(0)
+  useFocusEffect(
+    useCallback(() => {
+      // Reachable, as the shot sync reads it (lib/sync.ts); the first event
+      // only records where we start.
+      let wasOn: boolean | undefined
+      return NetInfo.addEventListener((s) => {
+        const on = s.isConnected === true && s.isInternetReachable === true
+        if (wasOn === false && on) setReconnects((n) => n + 1)
+        wasOn = on
+      })
+    }, []),
   )
 
   // Focus effect, not a mount effect: router.replace('/(app)') after a
@@ -151,26 +176,34 @@ export default function Home() {
     useCallback(() => {
       if (!user) return
       let active = true
-      // No signal: the profile and rounds this phone last saw.
-      const showSavedProfile = () =>
-        readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
-          if (active && saved) setProfile(saved)
+      // Set once the server answers, so a late saved copy never replaces it.
+      let freshProfile = false
+      let freshRounds = false
+      // The profile and rounds this phone last saw, drawn at once so Home is
+      // never blank while a slow or failing read runs (#1869).
+      void readCache<Profile>(offlineKeys.homeProfile(user.id)).then((saved) => {
+        if (active && !freshProfile && saved) setProfile(saved)
+      })
+      const savedRounds = readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
+        if (active && !freshRounds && saved) {
+          setRounds(saved)
+          setRoundsLoading(false)
+        }
+        return saved
+      })
+      const noSignal = () =>
+        void savedRounds.then((saved) => {
+          if (active && !freshRounds && !saved) setOffline(true)
         })
-      const showSavedRounds = () =>
-        readCache<RecentRound[]>(offlineKeys.homeRounds(user.id)).then((saved) => {
-          if (!active) return
-          if (saved) {
-            setRounds(saved)
-            setRoundsLoading(false)
-          } else setOffline(true)
-        })
+      void noNetwork().then((none) => {
+        if (none) noSignal()
+      })
       // Signed in from the stored session (#1005): every request would first
-      // wait out auth-js's failed refresh (~26 s), leaving the name and tiles
-      // blank meanwhile (#1801), so go straight to the cache. The effect runs
-      // again with signal once the refresh lands and `authOffline` clears.
+      // wait out auth-js's failed refresh (~26 s), so the saved copy is all
+      // there is. The effect runs again with signal once the refresh lands
+      // and `authOffline` clears.
       if (authOffline) {
-        void showSavedProfile()
-        void showSavedRounds()
+        noSignal()
         return () => {
           active = false
         }
@@ -179,10 +212,10 @@ export default function Home() {
         if (!active) return
         if (error) {
           logReadError('[home/getProfile]', error)
-          if (isNetworkFailure(error)) void showSavedProfile()
           return
         }
         if (data) {
+          freshProfile = true
           setProfile(data as unknown as Profile)
           setCached('home:profile', data)
           writeCache(offlineKeys.homeProfile(user.id), data)
@@ -193,14 +226,16 @@ export default function Home() {
         if (!active) return
         if (error) {
           logReadError('[home/getRecentRounds]', error)
-          // Deliberately leave roundsLoading=true here — a fetch error means we
-          // don't actually know the round count, so keep the intro-tour gate
-          // suppressed (fail closed) rather than risk a false zero-data trigger.
-          // No signal: show the last rounds this phone saw, never "No rounds yet".
-          if (isNetworkFailure(error)) void showSavedRounds()
+          // Deliberately leave roundsLoading=true here (unless a saved list
+          // drew) — a fetch error means we don't actually know the round
+          // count, so keep the intro-tour gate suppressed (fail closed) rather
+          // than risk a false zero-data trigger. No signal: the saved list
+          // stands, never "No rounds yet".
+          if (isNetworkFailure(error)) noSignal()
           else setOffline(false)
           return
         }
+        freshRounds = true
         setOffline(false)
         if (data) {
           // Old rounds with no scored hole stay off Home (#1055).
@@ -217,7 +252,7 @@ export default function Home() {
       return () => {
         active = false
       }
-    }, [user?.id, authOffline]),
+    }, [user?.id, authOffline, reconnects]),
   )
 
   useFocusEffect(
@@ -299,6 +334,8 @@ export default function Home() {
   // counted, and a round with no SG is not a trend point.
   const summary = useMemo(() => homeSummary(rounds), [rounds])
   const wholeRounds = summary.whole
+  // "14 rounds and 2 nines": 9-hole rounds count, apart from 18s (#1926).
+  const covers = useMemo(() => wholeRoundsPhrase(wholeRounds), [wholeRounds])
   const best = useMemo(() => bestRound(rounds, 20), [rounds])
   // x is an ordinal over the kept rounds, so the points sit evenly spaced.
   const trend = useMemo(() => summary.trend.map((t, i) => ({ x: i + 1, y: t.sg, date: t.date })), [summary])
@@ -358,7 +395,7 @@ export default function Home() {
               : ''
             : wholeRounds.length === 0
               ? 'No full rounds yet'
-              : `Last ${wholeRounds.length} round${wholeRounds.length === 1 ? '' : 's'}`}
+              : `Last ${covers}`}
           {profile?.handicap_index != null ? ` · Handicap ${formatHandicapIndex(profile.handicap_index)}` : ''}
         </Text>
         <Pressable onPress={scrollToLearn} hitSlop={6} style={{ marginBottom: 22 }}>
@@ -401,7 +438,7 @@ export default function Home() {
         <>
         {wholeRounds.length > 0 && (
           <Entrance index={3}>
-            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 28 }}>
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: summary.nine ? 8 : 28 }}>
               <StatTile style={{ flex: 1 }} label="Average score" value={avgShown != null ? avgShown.toFixed(1) : '—'} />
               <StatTile
                 style={{ flex: 1 }}
@@ -410,6 +447,12 @@ export default function Home() {
                 valueColor={summary.totalSG == null ? P.ink : summary.totalSG > 0 ? P.forest : summary.totalSG < 0 ? P.neg : P.ink}
               />
             </View>
+            {/* 18-hole rounds only in the tile; the 9s' own average beside it (#1926). */}
+            {summary.nine && (
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginBottom: 28 }]}>
+                {nineHoleAverageLine(summary.nine)}
+              </Text>
+            )}
           </Entrance>
         )}
 
@@ -470,7 +513,7 @@ export default function Home() {
           </PaperTile>
         ) : (
           <View style={{ marginBottom: 28 }}>
-            <SGBreakdown areas={summary.areas} maxAbs={summary.maxAbs} count={wholeRounds.length} />
+            <SGBreakdown areas={summary.areas} maxAbs={summary.maxAbs} covers={covers} />
             <SGTrendChart data={trend} />
           </View>
         )}

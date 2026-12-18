@@ -142,7 +142,8 @@ function WayfinderKey({ wf }: { wf: Wayfinder | null }) {
     }
     theta.value = withTiming(nearestTurn(theta.value, wf.theta, 2 * Math.PI), TURN)
     turn.value = withTiming(nearestTurn(turn.value, wf.rotate, 360), TURN)
-  }, [wf?.theta, wf?.rotate, wf?.ellipse.cx, wf?.ellipse.cy, wf?.ellipse.rx, wf?.ellipse.ry, wf == null])
+    // The distance too: a ball moved along the arrow's line keeps its angle (#1911).
+  }, [wf?.theta, wf?.rotate, wf?.ellipse.cx, wf?.ellipse.cy, wf?.ellipse.rx, wf?.ellipse.ry, wf?.distance, wf == null])
   const arrowStyle = useAnimatedStyle(() => {
     const [x, y] = onEllipse(theta.value, ellipse.value)
     return {
@@ -171,8 +172,15 @@ function WayfinderKey({ wf }: { wf: Wayfinder | null }) {
   return (
     <View
       pointerEvents="none"
+      // Fading out, it's gone for a screen reader: on Android a non-accessible
+      // view still carries its label, a ball from another hole (#1911). An
+      // empty label, not none: RN Android (BaseViewManager
+      // updateViewContentDescription) skips setContentDescription for a null
+      // label and the old text stays; "" clears it.
       accessible={wf != null}
-      accessibilityLabel={`Your ball, ${shown.distance} from the pin`}
+      accessibilityLabel={wf ? `Your ball, ${wf.distance} from the pin` : ''}
+      accessibilityElementsHidden={wf == null}
+      importantForAccessibility={wf ? 'auto' : 'no-hide-descendants'}
       style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
     >
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: 48, height: 48 }, arrowStyle]}>

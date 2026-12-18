@@ -52,7 +52,18 @@ Where the player aims, set before the shot and never assumed. On the green it is
 _Avoid_: Target
 
 **Miss**:
-A shot's finish measured from its aim point.
+A shot's finish measured from its aim point. A missed putt is the exception: its keys say where it stopped measured from the hole (see Putt miss side).
+
+**Putt miss side**:
+Which side of the hole a missed putt finished, left or right, as the player saw it from where they putted. Not the same as low or high side, which is where it went by.
+
+**Low side**:
+Where a missed putt goes by the hole: on the downhill side, because it broke across the line before it reached the hole.
+_Avoid_: Amateur side
+
+**High side**:
+Where a missed putt goes by the hole: still above it, so the break carries it across only after it passes. It can finish below the hole and still be a high-side miss.
+_Avoid_: Pro side
 
 **Penalty stroke**:
 A stroke added to a hole score by the Rules, with no swing.
@@ -94,9 +105,21 @@ A past round brought in from another app's export. Its shots may carry distances
 A round the player has ended, however many holes they finished.
 _Avoid_: Completed round
 
+**Course stimp**:
+The round's posted reading: the stimpmeter reading in feet the course posts for the day's greens. Optional, entered for the round.
+_Avoid_: Green speed (for the round), green pace
+
+**This green**:
+One green's own stimp, in feet, entered for the hole when it rolled differently from the course. It wins over the course stimp. Older putts carry slow, medium or fast instead.
+_Avoid_: Green speed (for the round's reading)
+
 **Whole round**:
-A round in which every hole of the course is a finished hole.
+A 9-hole round or an 18-hole round in which every hole is a finished hole. Round-level numbers read only whole rounds; a round of 3, 6 or 12 holes, or an 18 ended after 9, is not one.
 _Avoid_: Full round, complete round
+
+**9-hole round**:
+A whole round of nine holes, on any course: a nine-hole course, or a planned nine on an eighteen. Its score has its own numbers (average, best), never averaged with 18-hole rounds; its strokes gained count toward the per-18-holes figures. In captions, "a nine".
+_Avoid_: Half round
 
 ## Strokes gained
 

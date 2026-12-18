@@ -8,11 +8,13 @@ import {
   clubTypicalDistance,
   DEFAULT_HANDICAP,
   haversineYards,
+  holedOutByScore,
   inferHoleStats,
   isPuttShot,
   obCount,
   projectShotMove,
   reviewedRowToShotFields,
+  startSourceAfterMove,
   type CaptureMode,
 } from '@oga/core'
 import type { PlacedPoint } from '../../../components/round/RoundMap'
@@ -102,6 +104,7 @@ export interface UseRoundActionsResult {
   saveReviewedHole: (
     rows: ReviewedShotRow[],
     summary?: { score: number; putts: number; penalties: number },
+    greenStimp?: number | null,
   ) => Promise<void>
   handleDelete: () => Promise<void>
   handleComplete: () => Promise<void>
@@ -337,6 +340,9 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
       // undefined leaves the column alone (no pin, #662).
       const proj = projectShotMove({ newStart: point, pin: effectivePin ?? null, isPutt })
       const newDistance = isPutt ? undefined : proj.distanceToTarget
+      // A start moved after it was recorded was placed by hand.
+      const prevStart = shot.startLat != null && shot.startLng != null ? { lat: shot.startLat, lng: shot.startLng } : null
+      const startSource = startSourceAfterMove(prevStart, point)
       // Stash prev for undo BEFORE the mutation — if the user immediately
       // drags again the second drag's prev should reflect the first
       // drag's end position, not what was on screen before either edit.
@@ -359,6 +365,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           updates: {
             start_lat: point.lat,
             start_lng: point.lng,
+            ...(startSource ? { start_source: startSource } : {}),
             ...(newDistance !== undefined ? { distance_to_target: newDistance } : {}),
             ...(proj.puttDistanceFt !== undefined
               ? { putt_distance_ft: proj.puttDistanceFt }
@@ -472,6 +479,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
     async (
       rows: ReviewedShotRow[],
       summary?: { score: number; putts: number; penalties: number },
+      greenStimp?: number | null,
     ) => {
       if (!user || !activeHole || !round.data) return
       setSavingHole(true)
@@ -503,10 +511,13 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
         // manual entries from HoleScoreCard win via the ?? — re-saving
         // the map review never silently overwrites a value the player
         // explicitly toggled on the scorecard.
-        // holedOut=true: this flow is holed-out by construction — the final
-        // marker's end is the pin and the score term below asserts the
-        // placed shots (+ any OB penalty strokes) ARE the whole hole. Lets
-        // aces / holed approaches count as GIR (#669).
+        // Holed out when the score is exactly the placed shots' strokes (+ OB
+        // and penalty strokes): lets aces / holed approaches count as GIR
+        // (#669). A higher score has strokes the placed shots lack, so the
+        // last one didn't go in (#1909). The sheet's onSave always passes a
+        // summary (RoundDetailPage), so the fallback, which skips Penalty
+        // strokes, is never what holedOutByScore reads.
+        const score = summary?.score ?? rows.length + obCount(rows)
         const inferred = inferHoleStats(
           rows.map((r) => ({
             shot_number: r.shotNumber,
@@ -516,7 +527,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
             shotResult: r.shotResult,
           })),
           resolvedPar ?? activeHole.par,
-          true,
+          holedOutByScore(rows, score),
         )
         const hsResult = await upsertHoleScore.mutateAsync({
           id: existing?.id,
@@ -531,7 +542,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           // applyReviewRowEdit). This fallback term (rows.length +
           // obCount(rows)) only fires when the sheet didn't pass a summary
           // at all.
-          score: summary?.score ?? rows.length + obCount(rows),
+          score,
           putts: summary?.putts ?? puttCount,
           penalties: summary?.penalties ?? 0,
           fairway_hit: existing?.fairway_hit ?? inferred.fairway,
@@ -547,6 +558,8 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           ...(pinOverride
             ? { pin_lat: pinOverride.lat, pin_lng: pinOverride.lng }
             : {}),
+          // This green, typed in the sheet before the hole had a row (#1873).
+          ...(greenStimp !== undefined ? { green_stimp: greenStimp } : {}),
         })
         const hs = hsResult ?? existing
         if (!hs) throw new Error('hole_score upsert returned no row')

@@ -1,3 +1,5 @@
+import type { PuttDirectionResult, PuttDistanceResult } from './types.ts'
+
 // Stand-in handicap when a profile hasn't filled one in yet. Picked as
 // the rough median of US recreational golfers (USGA mid-handicap)
 // so SG baselines and bracket lookups don't degenerate to scratch
@@ -186,7 +188,8 @@ export function formatClubLabel(
 }
 
 // The gap chart's row label where a full name won't fit (both apps' phone
-// widths): "Dr", "3W", "7I", "PW"; a custom wedge reads as its loft.
+// widths), and the past-round map's shot tags: "Dr", "3w", "7i", "PW"; a
+// custom wedge reads as its loft.
 export function shortClubLabel(c: { club_type: string; loft?: number | null }): string {
   if (c.club_type === 'driver') return 'Dr'
   if (c.club_type === 'mini_driver') return 'Mini'
@@ -194,7 +197,17 @@ export function shortClubLabel(c: { club_type: string; loft?: number | null }): 
   if (c.club_type === 'cw' || c.club_type === 'custom_wedge') {
     return c.loft != null && Number.isFinite(c.loft) ? `${c.loft}°` : 'CW'
   }
+  // "7i", not "7I" (reads as 71): the number's letter stays small.
+  if (/^\d/.test(c.club_type)) return c.club_type
   return c.club_type.toUpperCase()
+}
+
+// A formatClubLabel label on a Sentence-case chip: a word gets its capital
+// ("Driver", "Mini driver"), a wedge code reads as one ("PW", "LW (58°)"),
+// a numbered club or a loft stays as it is ("5i", "58°").
+export function clubChipLabel(label: string): string {
+  if (/^[pgaslc]w(?![a-z])/.test(label)) return label.slice(0, 2).toUpperCase() + label.slice(2)
+  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 const WEDGE_NOUNS: Record<string, string> = {
@@ -351,6 +364,21 @@ export const PUTT_RESULT_LABELS: Record<LegacyPuttResultKey, string> = {
   missed_left: 'Missed left',
   missed_right: 'Missed right',
 }
+
+// The putt miss keys (#1873): where a missed putt stopped, from the hole, as
+// the player looked at it from the ball. "Past" is the stored 'long'. Both apps
+// label both rows "Stopped" and show the caption under them.
+export const PUTT_MISS_ROW_LABEL = 'Stopped'
+export const PUTT_MISS_CAPTION =
+  'Where it stopped, as you looked at the hole from your ball. Leave a row blank if that part was good.'
+export const PUTT_MISS_DISTANCE_OPTIONS: readonly { value: PuttDistanceResult; label: string; accessibilityLabel: string }[] = [
+  { value: 'short', label: 'Short', accessibilityLabel: 'Stopped short of the hole' },
+  { value: 'long', label: 'Past', accessibilityLabel: 'Stopped past the hole' },
+]
+export const PUTT_MISS_DIRECTION_OPTIONS: readonly { value: PuttDirectionResult; label: string; accessibilityLabel: string }[] = [
+  { value: 'left', label: 'Left of the hole', accessibilityLabel: 'Stopped left of the hole' },
+  { value: 'right', label: 'Right of the hole', accessibilityLabel: 'Stopped right of the hole' },
+]
 
 export const SHOT_RESULT_LABELS: Record<ShotResult, string> = {
   solid: 'Solid',

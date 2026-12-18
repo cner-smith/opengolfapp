@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -30,19 +29,20 @@ import {
   savedPuttFt,
   isPuttShot,
   shotRowToDraft,
+  summarizePuttParts,
   summarizeShotParts,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
   type DistanceUnit,
   type DraftShot,
-  type GreenSpeed,
   type LieType,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
+  STIMP_DEFAULT,
+  THIS_GREEN_CAPTION,
+  THIS_GREEN_LABEL,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
-import { supabase } from '../../lib/supabase'
+import { supabase, userMessage } from '../../lib/supabase'
 import { useUserBag } from '../../hooks/useUserBag'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TYPE } from '../../lib/typography'
@@ -52,6 +52,7 @@ import {
   PickerField,
   ResultPicker,
   RockerRows,
+  PuttMissRows,
   SlopeGrid,
   useStackedLabels,
   type Opt,
@@ -59,25 +60,12 @@ import {
 } from '../paper/Pickers'
 import { Icon } from '../paper/icons'
 import { GreenDiagram } from './GreenDiagram'
+import { HoleGreenStimp, StimpInput, writeHoleGreenStimp } from './StimpField'
 import { FONT_CAP, GAP, P, R } from '../paper/tokens'
 
 type ShotRow = Database['public']['Tables']['shots']['Row']
 type ShotUpdate = Database['public']['Tables']['shots']['Update']
 
-// Putt vocab mirrors the live hole-review sheet so the two surfaces read alike.
-const PUTT_DISTANCE_OPTIONS: Opt<PuttDistanceResult>[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-const PUTT_DIRECTION_OPTIONS: Opt<PuttDirectionResult>[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
-const SPEED_OPTIONS: Opt<GreenSpeed>[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
-]
 const BREAK_LINE_OPTIONS: Opt<BreakDirectionHorizontal>[] = [
   { value: 'left_to_right', label: 'L → R' },
   { value: 'right_to_left', label: 'R → L' },
@@ -103,7 +91,13 @@ interface PastHoleShotsSheetProps {
   initialShotId?: string | null
   onClose: () => void
   onShotUpdated?: (shot: ShotRow) => void
+  /** The empty list's way to the Map tab on this hole (#1913). */
+  onPlaceOnMap: () => void
+  /** This green (#1873), shown with a putt: the hole's own stimp. */
+  green: HoleGreen | null
 }
+
+type HoleGreen = Parameters<typeof HoleGreenStimp>[0]
 
 // Paper sheet chrome (#611 §19.6): chrome + grain, square top corners, one
 // ink top border. The scrim sits behind it in the Modal.
@@ -123,6 +117,8 @@ export function PastHoleShotsSheet({
   initialShotId,
   onClose,
   onShotUpdated,
+  onPlaceOnMap,
+  green,
 }: PastHoleShotsSheetProps) {
   const { bag } = useUserBag({ seedIfEmpty: false })
   const clubs = bag.length > 0 ? bag : DEFAULT_BAG
@@ -154,8 +150,21 @@ export function PastHoleShotsSheet({
     shotId: string,
     updates: ShotUpdate,
     next?: ShotRow | null,
+    greenStimp?: number | null,
   ) {
     setSaving(true)
+    // This green goes with the shot's Save (Cancel drops it). First, so a
+    // failure leaves the shot's edits unwritten too; a shot failure after it
+    // leaves the stimp written.
+    if (greenStimp !== undefined && green) {
+      const { error } = await writeHoleGreenStimp(green.holeScore, greenStimp)
+      if (error) {
+        setSaving(false)
+        Alert.alert("Could not save this green's stimp", userMessage(error))
+        return
+      }
+      green.onSaved?.(greenStimp)
+    }
     const { data, error } = await supabase
       .from('shots')
       .update(updates)
@@ -190,10 +199,15 @@ export function PastHoleShotsSheet({
       {/* GHRootView required for the swipe-to-dismiss pan: RN Modal is a
           separate native window on Android the app-root can't reach (#496). */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-      {/* iOS: padding lifts the whole bottom sheet (putt Length field + Save
-          footer) above the keyboard. Android pans the window itself. */}
+      {/* Padding lifts the whole bottom sheet (putt Length, This green, the
+          Save footer) above the keyboard. Android too: a Modal is its own
+          window, which the activity's pan never moves (the keyboard covered
+          This green). The modal fills the screen from y=0, so the KAV's frame
+          matches the keyboard's screen coords. The sheet's own bottom inset
+          goes under the keyboard rather than leaving a gap above it. */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={-insets.bottom}
         style={{ flex: 1, backgroundColor: P.scrim }}
       >
         <Pressable
@@ -216,8 +230,9 @@ export function PastHoleShotsSheet({
             unit={unit}
             clubs={clubs}
             saving={saving}
-            onSave={(updates, next) => handleSave(editingShot.id, updates, next)}
+            onSave={(updates, next, greenStimp) => handleSave(editingShot.id, updates, next, greenStimp)}
             onClose={closeEditor}
+            green={green}
           />
         ) : (
           <Animated.View style={[{ maxHeight: '80%' }, cardStyle]}>
@@ -245,15 +260,21 @@ export function PastHoleShotsSheet({
               </GestureDetector>
 
               {sortedShots.length === 0 ? (
-                <Text maxFontSizeMultiplier={FONT_CAP}
-                  style={[
-                    TYPE.body,
-                    { color: P.ink, fontSize: 15, lineHeight: 21, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderColor: P.line },
-                  ]}
-                >
-                  No shots logged for this hole. Place them on the Map tab, then
-                  edit their details here.
-                </Text>
+                <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderColor: P.line }}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 15, lineHeight: 21 }]}>
+                    No shots logged for this hole. Place them on the map, then
+                    edit their details here.
+                  </Text>
+                  <Key
+                    accessibilityLabel="Place on the map"
+                    tone="primary"
+                    onPress={onPlaceOnMap}
+                    style={{ marginTop: 14, alignSelf: 'flex-start' }}
+                    faceStyle={{ minHeight: 48, paddingHorizontal: 18 }}
+                  >
+                    <KeyText tone="primary" bold>Place on the map →</KeyText>
+                  </Key>
+                </View>
               ) : (
                 <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 22 }}>
                   {sortedShots.map((s) => (
@@ -285,7 +306,6 @@ function ShotRowView({
   onPress: () => void
 }) {
   const isPutt = isPuttShot(shot.lie_type)
-  const puttFt = savedPuttFt(shot)
   const clubLabel = isPutt
     ? 'Putt'
     : shot.club
@@ -293,17 +313,8 @@ function ShotRowView({
       : '—'
   const lieLabel = shot.lie_type ? LIE_TYPE_LABELS[shot.lie_type as LieType] : null
   const sub = isPutt
-    ? [
-        // formatPuttDistance: metres mode read "6 ft" here.
-        puttFt != null ? formatPuttDistance(puttFt, unit) : null,
-        shot.putt_result === 'made'
-          ? 'Made'
-          : [shot.putt_distance_result, shot.putt_direction_result]
-              .filter(Boolean)
-              .join(' '),
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    ? // Same core summary as web's shot list: unit-aware length, "Past Left" (#1873).
+      summarizePuttParts(shot, unit).join(' · ')
     : // Distance + the result axes ("Thin · Draw"), same helper as web's list.
       [lieLabel, ...summarizeShotParts(shot, null, unit)].filter(Boolean).join(' · ')
 
@@ -370,8 +381,9 @@ interface EditShotSheetProps {
   unit: DistanceUnit
   clubs: readonly { club_type: string; name?: string | null; loft?: number | null }[]
   saving: boolean
-  onSave: (updates: ShotUpdate, next?: ShotRow | null) => void
+  onSave: (updates: ShotUpdate, next?: ShotRow | null, greenStimp?: number | null) => void
   onClose: () => void
+  green: HoleGreen | null
 }
 
 // Edit-shot sheet (#611 §19.6 as amended by §19.9): P2 grouped rockers for
@@ -387,9 +399,14 @@ function EditShotSheet({
   saving,
   onSave,
   onClose,
+  green,
 }: EditShotSheetProps) {
   const insets = useSafeAreaInsets()
   const stacked = useStackedLabels()
+  // This green as typed: undefined = untouched; 'bad' = outside 5–16, which
+  // refuses Save (and ‹ ›) until fixed. Each refusal bumps `greenRefusals`.
+  const [greenDraft, setGreenDraft] = useState<number | null | undefined | 'bad'>(undefined)
+  const [greenRefusals, setGreenRefusals] = useState(0)
   const [draft, setDraft] = useState<DraftShot>(() => shotRowToDraft(shot))
   const edit = (patch: Partial<DraftShot>) => setDraft((d) => ({ ...d, ...patch }))
   const result: ResultValue = {
@@ -432,8 +449,16 @@ function EditShotSheet({
   const subtitle = [holeNumber != null ? `Hole ${holeNumber}` : null, toPin].filter(Boolean).join(' · ')
 
   const buildUpdates = () => draftToShotUpdate(draft)
+  const save = (next?: ShotRow | null) => {
+    if (greenDraft !== 'bad') return onSave(buildUpdates(), next, greenDraft)
+    // Only while the field shows (a putt); otherwise the bad entry is dropped.
+    if (isPutt) setGreenRefusals((n) => n + 1)
+    else onSave(buildUpdates(), next)
+  }
 
   const { pan, cardStyle } = useSwipeToDismiss(onClose)
+  const scrollRef = useRef<ScrollView>(null)
+  const scrollY = useRef(0)
 
   const lieField = (
     <PickerField title="Lie">
@@ -445,7 +470,7 @@ function EditShotSheet({
     <Key
       accessibilityLabel={dir === 'prev' ? 'Previous shot' : 'Next shot'}
       disabled={!target || saving}
-      onPress={() => onSave(buildUpdates(), target)}
+      onPress={() => save(target)}
       faceStyle={{ width: 44, height: 44 }}
     >
       {dir === 'prev' ? (
@@ -482,9 +507,14 @@ function EditShotSheet({
         </GestureDetector>
 
         <ScrollView
+          ref={scrollRef}
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 8 }}
           showsVerticalScrollIndicator={false}
+          onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={32}
+          // The keyboard shrinks this scroller: bring the focused field back into view.
+          onLayout={() => keepFocusedInView(scrollRef.current, scrollY.current)}
         >
           {isPutt ? (
             <>
@@ -533,14 +563,29 @@ function EditShotSheet({
               {/* Putt miss = two independent axes (CLAUDE.md) — never one picker. */}
               {!draft.puttMade && (
                 <PickerField title="Miss">
-                  <RockerRows label="Distance" options={PUTT_DISTANCE_OPTIONS} value={draft.puttDistanceResult ?? null} onChange={(v) => edit({ puttDistanceResult: v ?? undefined })} stacked={stacked} />
-                  <RockerRows label="Missed" options={PUTT_DIRECTION_OPTIONS} value={draft.puttDirectionResult ?? null} onChange={(v) => edit({ puttDirectionResult: v ?? undefined })} stacked={stacked} />
+                  <PuttMissRows
+                    distance={draft.puttDistanceResult ?? null}
+                    direction={draft.puttDirectionResult ?? null}
+                    onDistance={(v) => edit({ puttDistanceResult: v ?? undefined })}
+                    onDirection={(v) => edit({ puttDirectionResult: v ?? undefined })}
+                    stacked={stacked}
+                  />
                 </PickerField>
               )}
 
-              <PickerField title="Green speed">
-                <RockerRows options={SPEED_OPTIONS} value={draft.greenSpeed ?? null} onChange={(v) => edit({ greenSpeed: v ?? undefined })} />
-              </PickerField>
+              {green && (
+                <PickerField title="This green">
+                  <StimpInput
+                    accessibilityLabel={THIS_GREEN_LABEL}
+                    caption={THIS_GREEN_CAPTION}
+                    stored={green.holeScore.green_stimp}
+                    prefill={green.courseStimp ?? STIMP_DEFAULT}
+                    // After a touch, undefined means "not a stimp".
+                    onChange={(v) => setGreenDraft(v === undefined ? 'bad' : v)}
+                    refusals={greenRefusals}
+                  />
+                </PickerField>
+              )}
               <PickerField title="Break">
                 <RockerRows label="Line" options={BREAK_LINE_OPTIONS} value={draft.breakDirectionHorizontal ?? null} onChange={(v) => edit({ breakDirectionHorizontal: v ?? undefined })} stacked={stacked} />
                 <RockerRows label="Slope" options={BREAK_SLOPE_OPTIONS} value={draft.breakDirectionVertical ?? null} onChange={(v) => edit({ breakDirectionVertical: v ?? undefined })} stacked={stacked} />
@@ -602,7 +647,7 @@ function EditShotSheet({
             accessibilityLabel="Save shot edits"
             tone="primary"
             disabled={saving}
-            onPress={() => onSave(buildUpdates())}
+            onPress={() => save()}
             style={{ flex: 1 }}
             faceStyle={{ minHeight: 49 }}
           >
@@ -614,4 +659,19 @@ function EditShotSheet({
       </PaperSurface>
     </Animated.View>
   )
+}
+
+// Scrolls so the focused text field's bottom (plus a margin) sits inside the
+// scroller, now at `offset`. Both are measured in the window, so the offset
+// only places the scroll. No focused field, or one in view: nothing moves.
+function keepFocusedInView(scroll: ScrollView | null, offset: number) {
+  const input = TextInput.State.currentlyFocusedInput()
+  const host = scroll?.getNativeScrollRef()
+  if (!scroll || !input || !host) return
+  host.measureInWindow((_sx, sy, _sw, sh) => {
+    input.measureInWindow((_x, y, _w, h) => {
+      const over = y + h + 16 - (sy + sh)
+      if (over > 0) scroll.scrollTo({ y: offset + over, animated: false })
+    })
+  })
 }

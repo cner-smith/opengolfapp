@@ -26,7 +26,7 @@ import {
   useSaveFeedback,
   useUpdatePlanProgress,
 } from '../../hooks/useDrills'
-import { useRecentSG } from '../../hooks/useRounds'
+import { useRecentRounds } from '../../hooks/useRounds'
 import { toUserMessage } from '../../lib/errors'
 import { PencilUnderline } from '../../components/layout/MobileTabBar'
 import {
@@ -83,7 +83,7 @@ function asFocusAreas(value: unknown): StoredFocusArea[] {
 // Dashboard's query, so the cache is shared): the plan exists because of that
 // leak, so the leak leads, and the focus areas show the same numbers.
 function useSummary() {
-  const sg = useRecentSG(40)
+  const sg = useRecentRounds(40)
   return useMemo(() => (sg.data ? homeSummary(sg.data) : null), [sg.data])
 }
 

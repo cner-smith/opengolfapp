@@ -258,6 +258,7 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
     return {
       id: overrides.id ?? 'hs',
       round_id: overrides.round_id ?? 'r',
+      green_stimp: null,
       hole_id: overrides.hole_id ?? 'h1',
       score: overrides.score ?? 4,
       par: overrides.par ?? null,
@@ -298,6 +299,7 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
       contact: null,
       shape: null,
       start_line: null,
+      start_source: null,
       penalty: overrides.penalty ?? false,
       ob: overrides.ob ?? false,
       aim_offset_yards: overrides.aim_offset_yards ?? null,
@@ -343,6 +345,42 @@ describe('computeRoundSG (sg.ts) — DB row → result adapter', () => {
     const result = computeRoundSG({ holes, holeScores, shots: [], handicap: 15 })
     expect(result.round.total).toBe(0)
     expect(result.perHoleScore).toEqual({})
+  })
+
+  // #1884: the last row of a hole was booked as holed whatever the score, so a
+  // hole logged without its putts credited the approach with holing out.
+  it('a hole with fewer shot rows than strokes gets no SG (a gap, not a holed finish)', () => {
+    const holes = [holeRow({ id: 'h1', par: 4 })]
+    const holeScores = [holeScoreRow({ id: 'hs1', hole_id: 'h1', score: 4, putts: 2 })]
+    const shots = [
+      shotRow({ shot_number: 1, hole_score_id: 'hs1', lie_type: 'tee', distance_to_target: 380 }),
+      shotRow({ shot_number: 2, hole_score_id: 'hs1', lie_type: 'fairway', distance_to_target: 150 }),
+    ]
+    const result = computeRoundSG({ holes, holeScores, shots, handicap: 15 })
+    // Before: the 150-yd approach "holed", 3.95 − 0 − 1 = +2.95.
+    expect(result.round).toEqual({ offTee: 0, approach: 0, aroundGreen: 0, putting: 0, total: 0 })
+    expect(result.counted).toEqual({ offTee: false, approach: false, aroundGreen: false, putting: false })
+    // Kept as a hole with nothing counted, so the finish writes its SG as nulls
+    // over anything stamped before.
+    expect(result.perHoleCounted.hs1).toEqual({ offTee: false, approach: false, aroundGreen: false, putting: false })
+    expect(result.totals.totalScore).toBe(4)
+  })
+
+  it('OB and penalty rows carry their penalty stroke toward the score', () => {
+    const holes = [holeRow({ id: 'h1', par: 4 })]
+    const holeScores = [holeScoreRow({ id: 'hs1', hole_id: 'h1', score: 5 })]
+    const shots = [
+      shotRow({ shot_number: 1, hole_score_id: 'hs1', lie_type: 'tee', distance_to_target: 380, penalty: true }),
+      shotRow({ shot_number: 2, hole_score_id: 'hs1', lie_type: 'rough', distance_to_target: 150 }),
+      shotRow({ shot_number: 3, hole_score_id: 'hs1', lie_type: 'green', putt_distance_ft: 10 }),
+      shotRow({ shot_number: 4, hole_score_id: 'hs1', lie_type: 'green', putt_distance_ft: 3, putt_result: 'made' }),
+    ]
+    const result = computeRoundSG({ holes, holeScores, shots, handicap: 15 })
+    expect(result.counted).toEqual({ offTee: true, approach: true, aroundGreen: false, putting: true })
+    // The same four rows without the penalty are a stroke short of 5.
+    const unflagged = shots.map((s) => ({ ...s, penalty: false }))
+    const short = computeRoundSG({ holes, holeScores, shots: unflagged, handicap: 15 })
+    expect(short.counted).toEqual({ offTee: false, approach: false, aroundGreen: false, putting: false })
   })
 
   it('par-3 holes do not contribute to fairwaysTotal', () => {

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { haptic } from '../../lib/haptics'
 import { playCup } from '../../lib/sounds'
-import { ActivityIndicator, BackHandler, Dimensions, View } from 'react-native'
+import { ActivityIndicator, BackHandler, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { HoleMap, type LatLng } from './HoleMap'
 import type { KeyColumn, OffscreenArrow } from './HoleMap.types'
 import { HoleReviewSheet } from './HoleReviewSheet'
 import { ShotStepper } from './ShotStepper'
 import {
+  firstShotOrReplay,
   insertedShotStart,
   isTeeLineShot,
-  holeTeeBox,
   liveStrokeNumber,
   playedHoleShotIndex,
   playedHoleStroke,
@@ -55,8 +55,8 @@ import {
 import { LiveRoundHeader, RoundOptionsMenu } from './LiveRoundHeader'
 import { APPR_RULER_FEET, TEE_RULER_YARDS, rulerValueAt } from './HoleMapOverlays'
 import { LiveRoundError } from './LiveRoundError'
-import { PuttDrop, PUTT_DROP_SHEET_DELAY_MS, ROLL_MS } from './markers/PuttDrop'
-import Animated, { useReducedMotion } from 'react-native-reanimated'
+import { PuttDrop, ROLL_MS, usePuttDrop } from './markers/PuttDrop'
+import Animated from 'react-native-reanimated'
 import { P } from '../paper/tokens'
 
 // Aim framing (#611 §13): the ball sits this far above the dock top, so its
@@ -284,30 +284,6 @@ export default function LiveRoundSession({
   const [windBox, setWindBox] = useState<ScreenBox | null>(null)
   const wind = useWind(user?.id, isPastMode ? undefined : roundId, data.tee ?? data.courseCenter ?? null)
 
-  // Tee box: core holeTeeBox, the same rule as web and the past-round map
-  // (#1483). Shot 1 is the saved first shot; before it is saved, the ball and
-  // aim being placed (shotNumber 1). `data.tee` is the stored course tee until
-  // a first shot exists, never the surveyed tee once one does.
-  const teeBox = useMemo<[LatLng, LatLng] | null>(() => {
-    const placing = data.shotNumber === 1 && finalState.ball
-      ? { start: finalState.ball, aim: finalState.aim }
-      : null
-    return holeTeeBox(data.shots[0] ?? null, placing, data.tee, data.roundPin ?? data.storedPin)
-  }, [
-    data.tee?.lat,
-    data.tee?.lng,
-    data.shotNumber,
-    data.shots,
-    finalState.ball?.lat,
-    finalState.ball?.lng,
-    finalState.aim?.lat,
-    finalState.aim?.lng,
-    data.roundPin?.lat,
-    data.roundPin?.lng,
-    data.storedPin?.lat,
-    data.storedPin?.lng,
-  ])
-
   // Per-club dispersion from the player's whole history (one query/session).
   // The overlay shows the club whose median distance best matches the current
   // ball→aim distance; a tee shot with no aim yet falls back to the longest
@@ -331,6 +307,37 @@ export default function LiveRoundSession({
     else setApprRailIdx(i)
   }
 
+  const actions = useShotActions({
+    id: roundId,
+    user,
+    holeNumber,
+    captureMode,
+    data,
+    state: finalState,
+    setPinPlacementOpen,
+    setActiveDialog,
+    // URL sync fires here — only on user-driven navigation (Next /
+    // Prev / Finish), not on every render. A reactive useEffect that
+    // depended on the parent's onHoleChange prop looped because the
+    // prop was a new arrow on every parent render → effect re-fired →
+    // setParams → parent re-render → ...
+    onHoleChange: (next) => {
+      setHoleNumber(next)
+      syncHoleToUrl?.(next)
+    },
+    // Fires ONLY from advanceAfterHole (a genuine finish) — see the prop's
+    // own doc comment in useShotActions.ts. This is the one place
+    // `furthestHoleReached` is allowed to move off a `holeNumber` change;
+    // navigateHole's peeks go through `onHoleChange` above instead, which
+    // never touches it (fix round 2, C1 residual).
+    onAdvanceHole: (next, rewind) => {
+      setFurthestHoleReached((f) => (rewind ? next : Math.max(f, next)))
+      setHoleNumber(next)
+      syncHoleToUrl?.(next)
+    },
+    onRoundCompleted,
+  })
+
   // Each new shot opens on the ruler its shot calls for (#964): the Tee arc
   // only for a par 4/5 drive, the Appr circle for everything else — a par-3
   // tee shot included, which strokes gained counts as an approach. A manual
@@ -341,8 +348,9 @@ export default function LiveRoundSession({
   // is still on its start (marked on the tee = still the tee shot), else the next.
   const atLastStart = finalState.roundState === 'PLACE_BALL' &&
     standsAtLastStart(finalState.ballSource, finalState.ball, data.shots[data.shots.length - 1]?.start ?? null, data.lastShotPutt)
-  // Penalties left out: the shot (row) number, as SG's off-the-tee rule reads it.
-  const teeShot = isTeeLineShot(holePar, editMode ? activeShotIdx === 0 : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) === 1)
+  // That shot by row, not stroke; the first or its replay after an OB is a tee shot, as SG reads it (#1910).
+  const shotIdx = editMode ? activeShotIdx : liveStrokeNumber(data.shotNumber - 1, [], atLastStart) - 1
+  const teeShot = isTeeLineShot(holePar, shotIdx != null && firstShotOrReplay(shotStarts, actions.shotObs, shotIdx, finalState.ball))
   useEffect(() => {
     if (holePar == null) return
     setOverlayMode(teeShot ? 'tee' : 'appr')
@@ -356,25 +364,9 @@ export default function LiveRoundSession({
     editMode, selected: activeShot?.captured, puttingLive: onGreenLive,
   })
 
-  // "Made it" (#611 §15): the ball rolls into the cup over the committed
-  // state; the review sheet waits until 100 ms after the drop. Skipped under
-  // reduce motion or when the ball / cup can't be put on screen.
-  const projectRef = useRef<((pts: LatLng[]) => Promise<[number, number][] | null>) | null>(null)
-  const [puttDrop, setPuttDrop] = useState<{ from: [number, number]; to: [number, number] } | null>(null)
-  const [sheetHeld, setSheetHeld] = useState(false)
-  const reduceMotion = useReducedMotion()
-  const endPuttDrop = useCallback(() => setPuttDrop(null), [])
-  const playPuttDrop = async () => {
-    const cup = data.roundPin ?? data.storedPin
-    if (reduceMotion || !finalState.ball || !cup) return
-    setSheetHeld(true)
-    setTimeout(() => setSheetHeld(false), PUTT_DROP_SHEET_DELAY_MS)
-    const pts = await projectRef.current?.([finalState.ball, cup]).catch(() => null)
-    const { width, height } = Dimensions.get('window')
-    const onScreen = (p?: [number, number]) => !!p && p[0] >= 0 && p[0] <= width && p[1] >= 0 && p[1] <= height
-    if (onScreen(pts?.[0]) && onScreen(pts?.[1])) setPuttDrop({ from: pts![0]!, to: pts![1]! })
-    else setSheetHeld(false)
-  }
+  // "Made it" (#611 §15): the ball rolls into the cup; the review sheet waits for the drop.
+  const { projectRef, puttDrop, sheetHeld, holeOver, reviewOpen, reduceMotion, endPuttDrop, playPuttDrop } =
+    usePuttDrop(finalState.roundState, finalState.ball, data.roundPin ?? data.storedPin)
 
   const totalShotsThisHole = data.shotCount
 
@@ -411,38 +403,7 @@ export default function LiveRoundSession({
 
   // Manual ball placement: the player's spot holds until the shot is saved
   // (liveBall). The map drag/tap goes through here.
-  const placeBallManually = (loc: LatLng) => finalState.dispatchBall({ type: 'placed', at: loc })
-
-  const actions = useShotActions({
-    id: roundId,
-    user,
-    holeNumber,
-    captureMode,
-    data,
-    state: finalState,
-    setPinPlacementOpen,
-    setActiveDialog,
-    // URL sync fires here — only on user-driven navigation (Next /
-    // Prev / Finish), not on every render. A reactive useEffect that
-    // depended on the parent's onHoleChange prop looped because the
-    // prop was a new arrow on every parent render → effect re-fired →
-    // setParams → parent re-render → ...
-    onHoleChange: (next) => {
-      setHoleNumber(next)
-      syncHoleToUrl?.(next)
-    },
-    // Fires ONLY from advanceAfterHole (a genuine finish) — see the prop's
-    // own doc comment in useShotActions.ts. This is the one place
-    // `furthestHoleReached` is allowed to move off a `holeNumber` change;
-    // navigateHole's peeks go through `onHoleChange` above instead, which
-    // never touches it (fix round 2, C1 residual).
-    onAdvanceHole: (next, rewind) => {
-      setFurthestHoleReached((f) => (rewind ? next : Math.max(f, next)))
-      setHoleNumber(next)
-      syncHoleToUrl?.(next)
-    },
-    onRoundCompleted,
-  })
+  const placeBallManually = (loc: LatLng, by: 'tap' | 'drag') => finalState.dispatchBall({ type: 'placed', at: loc, by })
 
   // The green view (#1381): the mini green key, the view, and its map layers.
   const green = useGreenView({
@@ -479,6 +440,8 @@ export default function LiveRoundSession({
     coachSteps === LIVE_PLACE_STEPS ? (nearGreen ? LIVE_PLACE_TOUR_NEAR_GREEN : LIVE_PLACE_TOUR) : coachSteps,
   )
 
+  const roundCovered = reviewOpen || menuOpen || coach.steps != null
+
   const idle = useIdleBlackout({
     paused: activeDialog != null || scorecardOpen || deleteShotId != null,
     reading: rs === 'SET_AIM' || coach.steps != null || green.open,
@@ -500,7 +463,7 @@ export default function LiveRoundSession({
       // The review sheet owns Back while it shows. This effect re-subscribes on
       // most renders, and RN runs the newest listener first, so without this
       // it jumped ahead of the sheet's and asked "Leave round?" (#971).
-      if (finalState.roundState === 'SUMMARY' && !sheetHeld) return false
+      if (reviewOpen) return false
       // Editing a hole that isn't saved yet (review ✕ / Back): Back returns
       // to its review rather than asking to leave the round (#938).
       const editingUnsaved = holeNumber < furthestHoleReached && data.shots.length > 0 &&
@@ -541,10 +504,10 @@ export default function LiveRoundSession({
   // from the shots loaded when it opens, so opening first showed — and saved —
   // the start from before the move.
   const moveInFlightRef = useRef<Promise<boolean> | null>(null)
-  const handleEditModeMove = async (loc: LatLng) => {
+  const handleEditModeMove = async (loc: LatLng, by: 'tap' | 'drag') => {
     const shotId = activeShot?.id
     if (!shotId) return false
-    moveInFlightRef.current = actions.moveShot(shotId, loc)
+    moveInFlightRef.current = actions.moveShot(shotId, loc, by)
     return moveInFlightRef.current
   }
 
@@ -597,6 +560,13 @@ export default function LiveRoundSession({
   return (
     <CoachProvider>
     <View style={{ flex: 1, backgroundColor: P.chrome }} {...bothTouchProps(idle.touchProps, keysIdle.touchProps)}>
+      {/* The review sheet, the options menu and the tips cover the round:
+          screen readers can't reach behind them either (#1881, #1899). */}
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={roundCovered}
+        importantForAccessibility={roundCovered ? 'no-hide-descendants' : 'auto'}
+      >
       <LiveRoundHeader
         onHelp={coach.openHelp}
         holeNumber={holeNumber}
@@ -607,11 +577,14 @@ export default function LiveRoundSession({
         // played-hole mode, the selected shot's stroke. Live, the shot the
         // player stands at; none while a scored hole's shots haven't loaded,
         // which an offline relaunch stretches to ~20 s (#1812).
-        shotNumber={editMode
+        // Behind the hole's review there's no next shot: no "fifth shot", no
+        // distance or strokes to hole out for a ball that is in.
+        holeOver={holeOver}
+        shotNumber={holeOver ? null : editMode
           ? playedHoleStroke(activeShotIdx, actions.shotObs)
           : data.shotsOutOfReach ? null
           : liveStrokeNumber(data.shotNumber - 1, actions.shotObs, atLastStart)}
-        distance={heroDistance}
+        distance={holeOver ? null : heroDistance}
         // LIV-08: the hero rolls over only when a Mark moves the ball (either
         // capture mode), the hole changes or a played shot is picked; never on
         // GPS jitter or the aim's Confirm, which keeps the number. A hole's
@@ -626,7 +599,7 @@ export default function LiveRoundSession({
         noBall={!heroBall && !!(data.roundPin ?? data.storedPin)}
         // A finished hole opened with no shot picked (#1875): its score, no distance.
         score={editMode && activeShotIdx == null ? data.currentHoleScore?.score ?? null : null}
-        expected={hero?.expected ?? null}
+        expected={holeOver ? null : hero?.expected ?? null}
         handicap={handicap}
         onLeave={() => setActiveDialog('leave')}
         onPrev={() => actions.navigateHole(-1)}
@@ -636,14 +609,18 @@ export default function LiveRoundSession({
       />
 
       <View style={{ flex: 1 }}>
+        {/* The green view covers the map and the dock, not the header (#1899). */}
+        <View
+          style={{ flex: 1 }}
+          accessibilityElementsHidden={green.open}
+          importantForAccessibility={green.open ? 'no-hide-descendants' : 'auto'}
+        >
         <HoleMap
           projectRef={projectRef}
           hideBall={puttDrop != null}
           center={center}
           pin={data.storedPin}
           roundPin={data.roundPin}
-          tee={data.tee}
-          teeBox={teeBox}
           aim={finalState.aim}
           ball={heroBall}
           overlayMode={overlayMode}
@@ -760,6 +737,7 @@ export default function LiveRoundSession({
           tapToMark={tapToMark}
           isRevisitingPlayedHole={finalState.isRevisitingPlayedHole}
           totalShotsThisHole={totalShotsThisHole}
+          obShot={actions.lastShotStroke}
           finishesRound={actions.finishesRound}
           lefty={lefty}
           // Played-hole edit surface (Step 3) — in the footer in place of the
@@ -770,6 +748,7 @@ export default function LiveRoundSession({
                 <ShotStepper
                   index={activeShotIdx}
                   count={data.shots.length}
+                  obs={actions.shotObs}
                   onPrev={() => setPickedShotIdx(Math.max(0, (activeShotIdx ?? 0) - 1))}
                   onNext={() => setPickedShotIdx(activeShotIdx == null ? 0 : Math.min(data.shots.length - 1, activeShotIdx + 1))}
                   onDelete={handleDeleteActiveShot}
@@ -876,6 +855,7 @@ export default function LiveRoundSession({
           onKeyColumns={setKeyColumns}
           onRulerDrawer={setRulerDrawer}
         />
+        </View>
         {green.view}
         {backTag && (
           <BackOnlineTag
@@ -889,10 +869,11 @@ export default function LiveRoundSession({
           />
         )}
       </View>
+      </View>
 
       <HoleModals
         scorecardOpen={scorecardOpen}
-        holes={data.holes}
+        holes={data.effectiveHoles}
         holeScores={data.holeScores}
         resolvedHoleByNumber={data.resolvedHoleByNumber}
         holeNumber={holeNumber}
@@ -955,7 +936,7 @@ export default function LiveRoundSession({
         onCancel={() => setDeleteShotId(null)}
       />
       <HoleReviewSheet
-        visible={finalState.roundState === 'SUMMARY' && !sheetHeld}
+        visible={reviewOpen}
         holeNumber={holeNumber}
         isLastHole={actions.finishesRound}
         par={data.resolvedHole?.par ?? data.currentHole.par}
@@ -966,6 +947,7 @@ export default function LiveRoundSession({
         shotIds={shotIds}
         onDeleteShot={actions.deleteShot}
         onUnhole={isPastMode || finalState.isRevisitingPlayedHole ? undefined : actions.unholeLastPutt}
+        green={data.currentHoleScore && { holeScore: data.currentHoleScore, courseStimp: data.round?.green_stimp ?? null, onSaved: (v) => data.setHoleScores((p) => p.map((h) => (h.id === data.currentHoleScore?.id ? { ...h, green_stimp: v } : h))) }}
       />
 
       {menuOpen && (

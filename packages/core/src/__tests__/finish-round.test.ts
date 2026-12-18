@@ -19,13 +19,13 @@ function hs(o: Partial<HoleScoreRow> & { id: string; hole_id: string }): HoleSco
   return {
     round_id: 'r', score: 0, par: null, putts: null, penalties: 0, fairway_hit: null, gir: null, finished_at: null,
     pin_lat: null, pin_lng: null, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null,
-    stroke_index: null, ...o,
+    stroke_index: null, green_stimp: null, ...o,
   }
 }
 
 function shot(o: Partial<ShotRow> & { hole_score_id: string; shot_number: number }): ShotRow {
   return {
-    id: `${o.hole_score_id}-${o.shot_number}`, user_id: 'u', start_lat: null, start_lng: null, end_lat: null,
+    id: `${o.hole_score_id}-${o.shot_number}`, user_id: 'u', start_lat: null, start_lng: null, start_source: null, end_lat: null,
     end_lng: null, aim_lat: null, aim_lng: null, distance_to_target: null, club: null, lie_type: null, lie_slope: null,
     lie_slope_forward: null, lie_slope_side: null, shot_result: null, contact: null, shape: null, start_line: null,
     penalty: false, ob: false, aim_offset_yards: null, break_direction: null, break_direction_vertical: null,
@@ -126,21 +126,21 @@ describe('finishRoundPlan', () => {
     })
   })
 
-  it('rated 9-hole tee: differential from the net-double-bogey gross; no shots → every SG null', () => {
-    // 9 par 4s (par 36), stroke index 1..9, tee found by colour (case-insensitive): rating 35.0, slope 113.
-    // Holes 1–8 score 5, hole 9 (SI 9) scores 9: gross 49.
-    // Handicap 18 over 9 holes → index 9. Course handicap = round(9·113/113 + (35 − 36)) = 8.
-    // 8 strokes over 9 holes: SI 1–8 get 1 (cap par + 2 + 1 = 7), SI 9 gets 0 (cap 6).
-    // Adjusted = 8·5 + min(9, 6) = 46. Differential = (46 − 35)·113/113 = 11.0.
-    const holes = Array.from({ length: 9 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
-    const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: i === 8 ? 9 : 5 }))
+  it('rated 18-hole tee: differential from the net-double-bogey gross; no shots → every SG null', () => {
+    // 18 par 4s (par 72), stroke index 1..18, tee found by colour (case-insensitive): rating 70.0, slope 113.
+    // Holes 1–17 score 5, hole 18 (SI 18) scores 9: gross 94.
+    // Handicap 18. Course handicap = round(18·113/113 + (70 − 72)) = 16.
+    // 16 strokes over 18 holes: SI 1–16 get 1 (cap par + 2 + 1 = 7), SI 17–18 get 0 (cap 6).
+    // Adjusted = 17·5 + min(9, 6) = 91. Differential = (91 − 70)·113/113 = 21.0.
+    const holes = Array.from({ length: 18 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
+    const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: i === 17 ? 9 : 5 }))
     const plan = finishRoundPlan(
       input({
         holes,
         holeScores,
-        tees: [tee({ id: 't1', tee_color: 'white', course_rating: 35, slope_rating: 113 })],
+        tees: [tee({ id: 't1', tee_color: 'white', course_rating: 70, slope_rating: 113 })],
         teeColor: 'White',
-        roundHoleCount: 9,
+        roundHoleCount: 18,
         handicap: 18,
       }),
     )
@@ -149,12 +149,50 @@ describe('finishRoundPlan', () => {
       sgRows: [],
       roundPatch: {
         sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null, sg_total: null,
-        // No fairway or GIR recorded on any hole: null, not 0 of 9.
-        total_score: 49, total_putts: null, fairways_hit: null, fairways_total: null, gir: null,
-        course_tee_id: 't1', score_differential: 11,
+        // No fairway or GIR recorded on any hole: null, not 0 of 18.
+        total_score: 94, total_putts: null, fairways_hit: null, fairways_total: null, gir: null,
+        course_tee_id: 't1', score_differential: 21,
       },
-      differential: 11,
+      differential: 21,
     })
+  })
+
+  // #1883: WHS turns a 9-hole score into an 18-hole differential with the
+  // 9-hole rating plus an expected score (Rule 5.1b, 2024). OGA has neither,
+  // so a 9 gets no differential and never feeds the index.
+  it('a whole 9 on a rated tee: no differential', () => {
+    const holes = Array.from({ length: 9 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
+    const holeScores = holes.map((h) => hs({ id: `s${h.id}`, hole_id: h.id, score: 5 }))
+    const plan = finishRoundPlan(
+      input({ holes, holeScores, tees: [tee({ id: 't1', course_rating: 35, slope_rating: 113 })], courseTeeId: 't1', roundHoleCount: 9 }),
+    )
+    expect(plan.differential).toBeNull()
+    expect(plan.roundPatch).toMatchObject({ total_score: 45, course_tee_id: 't1', score_differential: null })
+  })
+
+  it('a 9-hole course carrying an 18-hole rating gives no runaway plus differential (prod 16d4cb73)', () => {
+    // A beginner's 45 on nine holes against 62.5 / 114 (the 18-hole rating): before #1883 this
+    // stamped (45 − 62.5)·113/114 = −17.3, and three such rounds made a plus-19 index.
+    const holes = Array.from({ length: 9 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, par: i < 7 ? 4 : 3 }))
+    const holeScores = holes.map((h) => hs({ id: `s${h.id}`, hole_id: h.id, score: 5 }))
+    const plan = finishRoundPlan(
+      input({ holes, holeScores, tees: [tee({ id: 't1', course_rating: 62.5, slope_rating: 114 })], courseTeeId: 't1', roundHoleCount: null, handicap: 36 }),
+    )
+    expect(plan.differential).toBeNull()
+  })
+
+  it('a hole short of its score writes null SG over what an earlier finish stamped (#1884)', () => {
+    const holes = [hole({ id: 'h1' })]
+    const holeScores = [hs({ id: 'a', hole_id: 'h1', score: 4, sg_approach: 2.95, sg_off_tee: 0.35 })]
+    const shots = [
+      shot({ hole_score_id: 'a', shot_number: 1, lie_type: 'tee', distance_to_target: 380 }),
+      shot({ hole_score_id: 'a', shot_number: 2, lie_type: 'fairway', distance_to_target: 150 }),
+    ]
+    const plan = finishRoundPlan(input({ holes, holeScores, shots }))
+    expect(plan.sgRows).toEqual([
+      { id: 'a', round_id: 'r', hole_id: 'h1', score: 4, sg_off_tee: null, sg_approach: null, sg_around_green: null, sg_putting: null },
+    ])
+    expect(plan.roundPatch.sg_total).toBeNull()
   })
 
   it('unrated tee: no differential, the round keeps its tee', () => {
@@ -423,49 +461,48 @@ describe("finishRoundPlan: the played tee's par", () => {
   })
 
   it('differential: net double bogey and course handicap use the tee par', () => {
-    // The rated 9-hole test above, with the tee making hole 9 (SI 9) a par 5: par 37.
-    // Handicap 18 → index 9. Course handicap = round(9·113/113 + (35 − 37)) = 7.
-    // 7 strokes over 9 holes: SI 1–7 get 1, SI 8–9 get 0. Holes 1–8 score 5 (all under cap).
-    // Hole 9 scores 9, cap 5 + 2 + 0 = 7. Adjusted 8·5 + 7 = 47. Differential (47 − 35)·113/113 = 12.
-    // (On holes.par alone it is 11.)
-    const holes = Array.from({ length: 9 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
-    const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: i === 8 ? 9 : 5 }))
+    // 18 par 4s, rating 71, slope 113; the tee makes hole 18 (SI 18) a par 5: par 73.
+    // Handicap 9. Course handicap = round(9·113/113 + (71 − 73)) = 7: SI 1–7 get 1, SI 8–18 get 0.
+    // Holes 1–17 score 5 (all under cap). Hole 18 scores 9, cap 5 + 2 + 0 = 7.
+    // Adjusted 17·5 + 7 = 92. Differential (92 − 71)·113/113 = 21.
+    // (On holes.par alone: CH 8, hole 18 cap 6, adjusted 91, differential 20.)
+    const holes = Array.from({ length: 18 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
+    const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: i === 17 ? 9 : 5 }))
     const plan = finishRoundPlan(
       input({
         holes,
         holeScores,
-        tees: [tee({ id: 't1', course_rating: 35, slope_rating: 113 })],
-        holeTees: [holeTee({ hole_id: 'h9', course_tee_id: 't1', par: 5 })],
+        tees: [tee({ id: 't1', course_rating: 71, slope_rating: 113 })],
+        holeTees: [holeTee({ hole_id: 'h18', course_tee_id: 't1', par: 5 })],
         courseTeeId: 't1',
-        roundHoleCount: 9,
-        handicap: 18,
+        roundHoleCount: 18,
+        handicap: 9,
       }),
     )
-    expect(plan.differential).toBe(12)
-    expect(plan.roundPatch).toMatchObject({ total_score: 49, score_differential: 12 })
+    expect(plan.differential).toBe(21)
+    expect(plan.roundPatch).toMatchObject({ total_score: 94, score_differential: 21 })
   })
 
   it("differential: net double bogey allocates strokes by the tee's stroke index", () => {
-    // Nine par 4s, rating 36, slope 113. Handicap 2 → index 1 (9 holes).
-    // Course handicap = round(1·113/113 + (36 − 36)) = 1: one stroke, on the SI-1 hole.
-    // holes.stroke_index: h1 = 1 … h9 = 9. The tee swaps them: h1 = 9, h9 = 1.
-    // Hole 1 scores 8, holes 2–9 score 4.
-    // Tee SI: h1 gets no stroke, cap 4 + 2 = 6. Adjusted 6 + 8·4 = 38. Differential (38 − 36)·113/113 = 2.
-    // (With holes.stroke_index, h1 gets the stroke, cap 7: adjusted 39, differential 3.)
-    const holes = Array.from({ length: 9 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
+    // 18 par 4s, rating 72, slope 113. Handicap 1 → course handicap 1: one stroke, on the SI-1 hole.
+    // holes.stroke_index: h1 = 1 … h18 = 18. The tee swaps them: h1 = 18, h18 = 1.
+    // Hole 1 scores 8, holes 2–18 score 4.
+    // Tee SI: h1 gets no stroke, cap 4 + 2 = 6. Adjusted 6 + 17·4 = 74. Differential (74 − 72)·113/113 = 2.
+    // (With holes.stroke_index, h1 gets the stroke, cap 7: adjusted 75, differential 3.)
+    const holes = Array.from({ length: 18 }, (_, i) => hole({ id: `h${i + 1}`, number: i + 1, stroke_index: i + 1 }))
     const holeScores = holes.map((h, i) => hs({ id: `s${i + 1}`, hole_id: h.id, score: i === 0 ? 8 : 4 }))
     const plan = finishRoundPlan(
       input({
         holes,
         holeScores,
-        tees: [tee({ id: 't1', course_rating: 36, slope_rating: 113 })],
+        tees: [tee({ id: 't1', course_rating: 72, slope_rating: 113 })],
         holeTees: [
-          holeTee({ hole_id: 'h1', course_tee_id: 't1', stroke_index: 9 }),
-          holeTee({ hole_id: 'h9', course_tee_id: 't1', stroke_index: 1 }),
+          holeTee({ hole_id: 'h1', course_tee_id: 't1', stroke_index: 18 }),
+          holeTee({ hole_id: 'h18', course_tee_id: 't1', stroke_index: 1 }),
         ],
         courseTeeId: 't1',
-        roundHoleCount: 9,
-        handicap: 2,
+        roundHoleCount: 18,
+        handicap: 1,
       }),
     )
     expect(plan.differential).toBe(2)

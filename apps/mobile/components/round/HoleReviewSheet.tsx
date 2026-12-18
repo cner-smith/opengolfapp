@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
@@ -26,29 +27,34 @@ import {
   LIE_TYPE_LABELS,
   legacyShotResult,
   combinedBreakDirection,
+  clubChipLabel,
   formatClubLabel,
   horizontalBreakFromAim,
   isPuttEntry,
   lieSlopeLabel,
   applyReviewRowDelete,
   applyReviewRowEdit,
+  reviewScoreMessage,
   holeReviewHeadline,
+  REVIEW_SCORE_CHECK_MESSAGE,
+  reviewNamedScore,
   reviewRowsAfterEdit,
+  reviewScoreUnchecked,
   seedReviewTally,
   PUTTING_BASELINES,
   reviewedPuttLengthFt,
+  reviewedShotStroke,
   reviewedShotYards,
+  scoreBelowShots,
   type BreakDirectionHorizontal,
   type BreakDirectionVertical,
   type Club,
-  type GreenSpeed,
   type LieType,
-  type PuttDirectionResult,
-  type PuttDistanceResult,
   type ReviewTally,
   type ReviewedShotRow,
 } from '@oga/core'
 import { GreenDiagram } from './GreenDiagram'
+import { HoleGreenStimp } from './StimpField'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useUnits } from '../../hooks/useUnits'
 import { useUserBag } from '../../hooks/useUserBag'
@@ -59,6 +65,7 @@ import {
   ClubPicker,
   ResultPicker,
   RockerRows,
+  PuttMissRows,
   SlopeGrid,
   resultSummary,
   useStackedLabels,
@@ -93,18 +100,16 @@ export interface HoleReviewSheetProps {
   /** Live round: the last putt's "Made it" switched off means the hole isn't
    *  done. Resolves false when it couldn't, and the switch stays a plain edit. */
   onUnhole?: (shotId: string) => Promise<boolean>
+  /** This green (#1873): the hole's own stimp, saved as it's typed. */
+  green: {
+    holeScore: { id: string; round_id: string; green_stimp: number | null }
+    courseStimp: number | null
+    onSaved: (v: number | null) => void
+  } | null
 }
 
 type EditableRow = ReviewedShotRow & { _shotId: string | undefined }
 
-const PUTT_DISTANCE_OPTIONS: Opt<PuttDistanceResult>[] = [
-  { value: 'short', label: 'Short' },
-  { value: 'long', label: 'Long' },
-]
-const PUTT_DIRECTION_OPTIONS: Opt<PuttDirectionResult>[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
 // Putt read vocab. Break line = the horizontal read, slope = up/down.
 const BREAK_LINE_OPTIONS: Opt<BreakDirectionHorizontal>[] = [
   { value: 'left_to_right', label: 'L → R' },
@@ -115,11 +120,6 @@ const BREAK_SLOPE_OPTIONS: Opt<BreakDirectionVertical>[] = [
   { value: 'uphill', label: 'Uphill' },
   { value: 'flat', label: 'Level' },
   { value: 'downhill', label: 'Downhill' },
-]
-const SPEED_OPTIONS: Opt<GreenSpeed>[] = [
-  { value: 'slow', label: 'Slow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'fast', label: 'Fast' },
 ]
 
 export function HoleReviewSheet({
@@ -134,14 +134,29 @@ export function HoleReviewSheet({
   shotIds,
   onDeleteShot,
   onUnhole,
+  green,
 }: HoleReviewSheetProps): JSX.Element | null {
   const insets = useSafeAreaInsets()
   const [rows, setRows] = useState<EditableRow[]>([])
   // Score / putts / penalties are editable tickers. Score and putts pre-fill
-  // from the placed shots (shot count, green-lie shots); penalties from the
-  // OB-marked shots. All three become the hole_scores values on save.
+  // from the placed shots (shot count, to be checked when the last isn't a
+  // putt, #1909; green-lie shots); penalties from the OB-marked shots. All
+  // three become the hole_scores values on save.
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
+  const belowShots = scoreBelowShots(score, rows.length)
+  // The Score ticker set by hand: the player has checked a seeded score the
+  // last row doesn't hole.
+  const [scoreSetByHand, setScoreSetByHand] = useState(false)
+  const unchecked = reviewScoreUnchecked(rows, scoreSetByHand)
+  // A score that is unchecked or can't be saved is never named (#1897).
+  const named = reviewNamedScore(score, rows, scoreSetByHand)
+  // This green holds a value that isn't a stimp; each Save refused over it
+  // bumps `greenRefusals` (shake, focus, read out: StimpInput, #1896).
+  const [greenBad, setGreenBad] = useState(false)
+  const [greenRefusals, setGreenRefusals] = useState(0)
+  const win = useWindowDimensions()
+  const stackTickers = tickersStack(win.width, win.fontScale)
   // Which putt row (by shotNumber) has the on-demand aimer open, if any. The
   // read tool is a full-screen overlay — never auto-opens.
   const [aimingShot, setAimingShot] = useState<number | null>(null)
@@ -184,10 +199,12 @@ export function HoleReviewSheet({
     // counts its stroke; without it Save would persist the struck count back
     // over the live chip's bump (#839).
     setTally(seedReviewTally(next))
+    setScoreSetByHand(false)
+    setGreenBad(false)
+    setGreenRefusals(0)
   }
   // A holed birdie or better is marked once, as the sheet opens; a par is not.
-  // Only on a made putt: the seeded score is the shot count, so one Mark on a
-  // par 3 then Finish hole seeds 1 for a ball that may not be in.
+  // Only on a made putt: a last putt that missed still seeds the shot count.
   useEffect(() => {
     if (hydratedHole == null) return
     const rows0 = initialRowsRef.current
@@ -282,8 +299,13 @@ export function HoleReviewSheet({
       style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 40 }}
     >
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: P.scrim }, scrimStyle]} />
-      {/* Hole review sheet (#611 §11): paper, top ≈ 85 % of the screen. */}
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, top: insets.top + 123 }, sheetStyle]}>
+      {/* Hole review sheet (#611 §11): paper, top ≈ 85 % of the screen. Hidden
+          from screen readers while Aim & break covers it (#1881). */}
+      <Animated.View
+        accessibilityElementsHidden={aimingShot != null}
+        importantForAccessibility={aimingShot != null ? 'no-hide-descendants' : 'auto'}
+        style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, top: insets.top + 123 }, sheetStyle]}
+      >
       <PaperSurface
         style={{
           flex: 1,
@@ -297,28 +319,20 @@ export function HoleReviewSheet({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingTop: 16, paddingRight: 8, paddingBottom: 10, paddingLeft: 22 }}>
           <View style={{ flex: 1 }}>
             {/* LIV-02: a measurement of the score, never praise. */}
-            <Swap value={holeReviewHeadline(holeNumber, par, score)} dist={0} duration={160}>
+            <Swap value={holeReviewHeadline(holeNumber, par, named)} dist={0} duration={160}>
               {(v) => (
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>
                   {v}
                 </Text>
               )}
             </Swap>
-            {/* Both lines always take their room (hidden, not dropped), so a
-                score stepping to or from 1 or 0 never moves the steppers. */}
+            {/* Always takes its room (hidden, not dropped), so a score
+                stepping to or from 0 never moves the steppers. */}
             <Text
               maxFontSizeMultiplier={FONT_CAP}
-              accessibilityElementsHidden={score !== 1}
-              importantForAccessibility={score === 1 ? 'auto' : 'no-hide-descendants'}
-              style={[TYPE.serif, { color: P.ink, fontSize: 17, marginTop: 2, opacity: score === 1 ? 1 : 0 }]}
-            >
-              In one.
-            </Text>
-            <Text
-              maxFontSizeMultiplier={FONT_CAP}
-              accessibilityElementsHidden={score <= 0}
-              importantForAccessibility={score > 0 ? 'auto' : 'no-hide-descendants'}
-              style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2, opacity: score > 0 ? 1 : 0 }]}
+              accessibilityElementsHidden={named <= 0}
+              importantForAccessibility={named > 0 ? 'auto' : 'no-hide-descendants'}
+              style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2, opacity: named > 0 ? 1 : 0 }]}
             >
               Hole {holeNumber} · par {par}
             </Text>
@@ -343,19 +357,26 @@ export function HoleReviewSheet({
           <Ticker
             label="Score"
             value={score}
-            onChange={(n) => setTally((t) => ({ ...t, score: n }))}
-            mark={score > 0 ? (w) => <GolfMark toPar={score - par} seed={holeNumber} animate scale={markFit(score - par, w)} /> : null}
+            onChange={(n) => {
+              setScoreSetByHand(true)
+              setTally((t) => ({ ...t, score: n }))
+            }}
+            mark={named > 0 ? (w) => <GolfMark toPar={named - par} seed={holeNumber} animate scale={markFit(named - par, w)} /> : null}
+            stacked={stackTickers}
           />
-          <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} />
+          <Ticker label="Putts" value={putts} onChange={(n) => setTally((t) => ({ ...t, putts: n }))} stacked={stackTickers} />
           <Ticker
             label="Penalties"
             value={penalties}
             onChange={(n) => setTally((t) => ({ ...t, penalties: n }))}
             warn
+            stacked={stackTickers}
           />
         </View>
 
         <ScrollView
+          // iOS: scroll a focused This green above the keyboard (Android pans).
+          automaticallyAdjustKeyboardInsets
           style={{ flex: 1, borderTopWidth: 1, borderColor: P.line }}
           contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 14 }}
         >
@@ -376,6 +397,7 @@ export function HoleReviewSheet({
                   // picker-open state to the wrong shot.
                   key={row._shotId ?? `shot-${row.shotNumber}`}
                   row={row}
+                  stroke={reviewedShotStroke(rows, idx)}
                   shotYards={reviewedShotYards(rows, idx)}
                   onOpenAimer={() => setAimingShot(row.shotNumber)}
                   onChange={(nextRow) => setRow(idx, nextRow)}
@@ -385,21 +407,44 @@ export function HoleReviewSheet({
               ))}
             </>
           )}
+          {green && (
+            <View style={{ paddingTop: 18, gap: 8 }}>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 16 }]}>This green</Text>
+              <HoleGreenStimp key={green.holeScore.id} {...green} refusals={greenRefusals} onBad={setGreenBad} />
+            </View>
+          )}
         </ScrollView>
 
         <View style={{ paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderColor: P.ink }}>
+          {/* The server refuses a score below the hole's shot rows (0065), and
+              the queued save would drop it unseen (#1894): say so here. */}
+          {(belowShots || unchecked) && (
+            <Text
+              accessibilityLiveRegion="polite"
+              maxFontSizeMultiplier={FONT_CAP}
+              // The unchecked line is soft: Save stays on (owner: prefill and warn).
+              style={[TYPE.body, { color: belowShots ? P.neg : P.warn, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }]}
+            >
+              {belowShots ? reviewScoreMessage(score, rows.length) : REVIEW_SCORE_CHECK_MESSAGE}
+            </Text>
+          )}
           <Key
             accessibilityLabel={isLastHole ? 'Save hole and finish round' : 'Save hole and continue to next hole'}
             tone="primary"
-            disabled={saving || rows.length === 0}
+            disabled={saving || rows.length === 0 || belowShots}
             pressHaptic={false}
             onPress={() => {
+              // This green outside 5–16 refuses the save, as the shot editor does.
+              if (green && greenBad) {
+                setGreenRefusals((n) => n + 1)
+                return
+              }
               haptic('confirm')
               onSave(rows, tally)
             }}
             faceStyle={{ minHeight: 50 }}
           >
-            <KeyText tone="primary" bold size={16} disabled={saving || rows.length === 0}>
+            <KeyText tone="primary" bold size={16} disabled={saving || rows.length === 0 || belowShots}>
               {saving ? 'Saving…' : isLastHole ? 'Save & finish round' : 'Save & next hole'}
             </KeyText>
           </Key>
@@ -414,6 +459,7 @@ export function HoleReviewSheet({
           return (
             <AimerOverlay
               row={rows[idx]!}
+              stroke={reviewedShotStroke(rows, idx)}
               onChange={(nextRow) => setRow(idx, nextRow)}
               onClose={() => setAimingShot(null)}
             />
@@ -434,14 +480,26 @@ export function HoleReviewSheet({
   )
 }
 
+// Whether the three plates are too narrow for [− value +] on one line (#1898):
+// the sheet is full width with 22 dp sides and GAP between plates; each plate
+// loses 10 dp to border + padding. The value gets room for two digits
+// (Fraunces 30, ~0.55 em each) at the capped font scale, so a 10 never spills.
+function tickersStack(windowWidth: number, fontScale: number): boolean {
+  const inner = (windowWidth - 44 - 2 * GAP) / 3 - 10
+  return inner < 2 * 36 + 2 * 0.55 * 30 * Math.min(fontScale, FONT_CAP)
+}
+
 // Score / putts / penalties plate (§11): [− value +], paper key steppers
 // (ledge, sink, tick). The value rolls 8 dp the way it changed (140 ms).
+// Stacked (narrow or large text): the value on its own line, the − and + keys
+// sharing the plate's width under it.
 function Ticker({
   label,
   value,
   onChange,
   warn,
   mark,
+  stacked,
 }: {
   label: string
   value: number
@@ -450,6 +508,7 @@ function Ticker({
   /** The scorecard's pencil mark drawn round the number (Score only), given
    *  the room between the keys. */
   mark?: ((width: number) => React.ReactNode) | null
+  stacked: boolean
 }) {
   const lastDir = useRef(1)
   const [midW, setMidW] = useState(0)
@@ -463,12 +522,27 @@ function Ticker({
         lastDir.current = delta
         onChange(Math.max(0, value + delta))
       }}
-      style={{ width: 36, opacity: disabled ? 0.3 : 1 }}
+      style={stacked ? { flex: 1, opacity: disabled ? 0.3 : 1 } : { width: 36, opacity: disabled ? 0.3 : 1 }}
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       faceStyle={{ height: 38, paddingHorizontal: 0 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 22, lineHeight: 26 }]}>{delta < 0 ? '−' : '+'}</Text>
     </Key>
+  )
+  const number = (
+    <View
+      onLayout={(e) => setMidW(e.nativeEvent.layout.width)}
+      style={{ flex: stacked ? undefined : 1, alignItems: 'center', justifyContent: 'center', minWidth: 30 }}
+    >
+      {/* Stacked, the line is wide but short: the mark gets a square's room
+          so it stays off the label and the keys. */}
+      {mark && midW > 0 ? mark(stacked ? Math.min(midW, 44) : midW) : null}
+      <Swap value={value} dist={lastDir.current * 8} duration={140}>
+        {(v) => (
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
+        )}
+      </Swap>
+    </View>
   )
   return (
     <PaperSurface
@@ -476,21 +550,21 @@ function Ticker({
       style={{ flex: 1, borderWidth: 1, borderColor: P.ink, borderRadius: R, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 4 }}
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 12, textAlign: 'center', paddingHorizontal: 8 }]}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {step(-1, value === 0)}
-        <View
-          onLayout={(e) => setMidW(e.nativeEvent.layout.width)}
-          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 30 }}
-        >
-          {mark && midW > 0 ? mark(midW) : null}
-          <Swap value={value} dist={lastDir.current * 8} duration={140}>
-            {(v) => (
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 30, lineHeight: 34, color: warn && v > 0 ? P.warn : P.ink }]}>{v}</Text>
-            )}
-          </Swap>
+      {stacked ? (
+        <>
+          {number}
+          <View style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
+            {step(-1, value === 0)}
+            {step(1, false)}
+          </View>
+        </>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {step(-1, value === 0)}
+          {number}
+          {step(1, false)}
         </View>
-        {step(1, false)}
-      </View>
+      )}
     </PaperSurface>
   )
 }
@@ -551,6 +625,7 @@ function Swap<T extends string | number>({
 
 function ShotRow({
   row,
+  stroke,
   shotYards,
   onChange,
   onOpenAimer,
@@ -558,6 +633,8 @@ function ShotRow({
   deleteDisabled,
 }: {
   row: ReviewedShotRow
+  /** Its label: the stroke, penalties counted, as the header numbers them (#1910). */
+  stroke: number
   /** How far it went; none for the last shot (#1848). */
   shotYards: number | null
   onChange: (next: ReviewedShotRow) => void
@@ -589,11 +666,11 @@ function ShotRow({
     return base
   }, [bag, row.club])
   // Which field's options are unfolded inline. One at a time.
-  const [open, setOpen] = useState<'club' | 'lie' | 'slope' | 'result' | 'break' | 'speed' | 'length' | null>(null)
+  const [open, setOpen] = useState<'club' | 'lie' | 'slope' | 'result' | 'break' | 'length' | null>(null)
   const lengthFt = reviewedPuttLengthFt(row)
   const toggle = (f: NonNullable<typeof open>) => setOpen((o) => (o === f ? null : f))
   const rawClubLabel = clubOptions.find((c) => c.value === row.club)?.label ?? String(row.club)
-  const clubLabel = rawClubLabel.charAt(0).toUpperCase() + rawClubLabel.slice(1)
+  const clubLabel = clubChipLabel(rawClubLabel)
   const slopeSet = row.lieSlopeForward != null || row.lieSlopeSide != null
   const result: ResultValue = {
     contact: row.contact ?? null,
@@ -613,7 +690,6 @@ function ShotRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const speedText = SPEED_OPTIONS.find((o) => o.value === row.greenSpeed)?.label ?? null
   const hasRead = row.aimOffsetInches != null && row.aimOffsetInches !== 0
   const headline = isPutt
     ? lengthFt != null ? `${toDisplayFt(lengthFt)} putt` : 'Putt'
@@ -626,7 +702,7 @@ function ShotRow({
   return (
     <View style={{ paddingVertical: 12, borderBottomWidth: deleteHeld ? 1.5 : 1, borderColor: deleteHeld ? P.lineStrong : P.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 9 }}>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {row.shotNumber}</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13 }]}>Shot {stroke}</Text>
         {headline != null && (
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 20 }]}>
             {headline}
@@ -638,7 +714,7 @@ function ShotRow({
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Delete shot ${row.shotNumber}`}
+          accessibilityLabel={`Delete shot ${stroke}`}
           disabled={deleteDisabled}
           onPress={onDelete}
           onPressIn={() => setDeleteHeld(true)}
@@ -657,7 +733,7 @@ function ShotRow({
             <Chip
               label={row.puttLengthFt != null ? `Length ${toDisplayFt(row.puttLengthFt)}` : '+ length'}
               state={row.puttLengthFt != null ? 'set' : 'empty'}
-              accessibilityLabel={`Putt length, shot ${row.shotNumber}`}
+              accessibilityLabel={`Putt length, shot ${stroke}`}
               onPress={() => toggle('length')}
             />
             <Chip
@@ -675,7 +751,6 @@ function ShotRow({
               }
             />
             <Chip label={breakSet ? breakText : '+ break'} state={breakSet ? 'set' : 'empty'} onPress={() => toggle('break')} />
-            <Chip label={speedText ?? '+ speed'} state={speedText ? 'set' : 'empty'} onPress={() => toggle('speed')} />
             <Chip label="Read ›" state={hasRead ? 'set' : 'empty'} onPress={onOpenAimer} />
           </View>
           {open === 'club' &&
@@ -726,38 +801,16 @@ function ShotRow({
                 />
               </>,
             )}
-          {open === 'speed' &&
-            expand(
-              <RockerRows
-                label="Speed"
-                options={SPEED_OPTIONS}
-                value={row.greenSpeed ?? null}
-                onChange={(v) => {
-                  onChange({ ...row, greenSpeed: v ?? undefined })
-                  setOpen(null)
-                }}
-                stacked={stacked}
-              />,
-            )}
           {/* Putt miss = two independent axes (CLAUDE.md) — never one picker. */}
           {!row.puttMade &&
             expand(
-              <>
-                <RockerRows
-                  label="Distance"
-                  options={PUTT_DISTANCE_OPTIONS}
-                  value={row.puttDistanceResult ?? null}
-                  onChange={(v) => onChange({ ...row, puttDistanceResult: v ?? undefined })}
-                  stacked={stacked}
-                />
-                <RockerRows
-                  label="Missed"
-                  options={PUTT_DIRECTION_OPTIONS}
-                  value={row.puttDirectionResult ?? null}
-                  onChange={(v) => onChange({ ...row, puttDirectionResult: v ?? undefined })}
-                  stacked={stacked}
-                />
-              </>,
+              <PuttMissRows
+                distance={row.puttDistanceResult ?? null}
+                direction={row.puttDirectionResult ?? null}
+                onDistance={(v) => onChange({ ...row, puttDistanceResult: v ?? undefined })}
+                onDirection={(v) => onChange({ ...row, puttDirectionResult: v ?? undefined })}
+                stacked={stacked}
+              />,
             )}
         </>
       ) : (
@@ -831,10 +884,12 @@ function ShotRow({
 // pin = the read), mirroring the putting sheet.
 function AimerOverlay({
   row,
+  stroke,
   onChange,
   onClose,
 }: {
   row: ReviewedShotRow
+  stroke: number
   onChange: (next: ReviewedShotRow) => void
   onClose: () => void
 }) {
@@ -847,10 +902,13 @@ function AimerOverlay({
       horizontal: row.breakDirectionHorizontal ?? null,
     }) ?? 'straight'
   return (
-    <PaperSurface style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, paddingTop: insets.top }}>
+    <PaperSurface
+      accessibilityViewIsModal
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, paddingTop: insets.top }}
+    >
       <View style={{ paddingHorizontal: 22, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderColor: P.ink }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 26, lineHeight: 30 }]}>Aim & break</Text>
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>Shot {row.shotNumber} · read the green</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, marginTop: 2 }]}>Shot {stroke} · read the green</Text>
       </View>
       {/* iOS: padding keeps "Save read" above the break-inches number pad
           (Android pans). The overlay fills the screen from y=0, so the KAV's
