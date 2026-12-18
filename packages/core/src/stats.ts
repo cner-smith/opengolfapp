@@ -2,7 +2,8 @@ import { getShotCategory, perShotSG } from './sg-calculator'
 import { shotRowToShot, shotsCoverScore } from './sg'
 import { NEAR_GREEN_YARDS } from './constants'
 import type { LieSlopeForward, LieSlopeSide, LieType, ShotCategory, ShotResult } from './constants'
-import { isFinishedRound, isPartialRound, isPuttShot } from './round'
+import { isFinishedRound, isPuttShot } from './round'
+import { isWholeRound, type WholeRoundInput } from './whole-round'
 import { bestRound, type BestRound } from './round-lists'
 import { FEET_PER_YARD, METERS_TO_YARDS, YARDS_TO_METERS, haversineYards, toRadians } from './units'
 import { RESULT_QUALITY } from './types'
@@ -22,6 +23,7 @@ export interface DetailedHoleScore extends HoleScoreRow {
 
 export interface DetailedRound extends RoundRow {
   hole_scores?: DetailedHoleScore[] | null
+  courses?: ({ name: string | null } & WholeRoundInput['courses']) | null
 }
 
 // ---------------------------------------------------------------------------
@@ -122,10 +124,10 @@ export interface SGAverages {
 }
 
 // Round-level numbers (avg score, best/worst, SG per round) only compare
-// across whole rounds; a round ended early stays out of them (#911). Its holes
-// still feed the per-hole stats.
+// across whole rounds; a round short of the course stays out of them (#911,
+// #1907). Its holes still feed the per-hole stats.
 function wholeRounds(rounds: DetailedRound[]): DetailedRound[] {
-  return rounds.filter((r) => !isPartialRound(r.hole_scores, r.hole_count))
+  return rounds.filter(isWholeRound)
 }
 
 export function sgAverages(rounds: DetailedRound[]): SGAverages {

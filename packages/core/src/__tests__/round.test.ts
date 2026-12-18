@@ -18,7 +18,6 @@ import {
   roundHolesPlayed,
   scoredTotals,
   isPartialRound,
-  wholeRoundWindow,
   isStaleEmptyRound,
   isFinishedRound,
   partialRoundScore,
@@ -551,12 +550,6 @@ describe('roundHolesPlayed / isPartialRound', () => {
     expect(roundHolesPlayed(rows(Array(9).fill(4)), 18)).toEqual({ played: 9, of: 18 })
   })
 
-  it('wholeRoundWindow counts a played-through 6 as whole', () => {
-    const six = { hole_count: 6, hole_scores: rows(Array(6).fill(4)) }
-    const partial = { hole_count: 18, hole_scores: rows(Array(9).fill(4)) }
-    expect(wholeRoundWindow([partial, six, partial], 1)).toEqual([partial, six])
-  })
-
   it('partialRoundScore sums only the holes played, never a whole-round total', () => {
     const six = rows([...Array(6).fill(5), ...Array(12).fill(0)])
     expect(partialRoundScore({ hole_scores: six })).toEqual({ strokes: 30, thru: 6, ended: false, note: 'in progress' })
@@ -719,22 +712,6 @@ describe('summarizeShotStep', () => {
   it('a yardage to the next shot does not say "to the pin"', () => {
     const parts = summarizeShotStep(step({ start_lat: 35.0, start_lng: -97.0 }), summaryFields({ start_lat: 35.001, start_lng: -97.0 }), 'yards')
     expect(parts[0]).toMatch(/^12[0-3] yd$/)
-  })
-})
-
-describe('wholeRoundWindow', () => {
-  const card = (scores: number[]) => scores.map((score, i) => ({ score, holes: { number: i + 1 } }))
-  const whole = (id: string) => ({ id, hole_scores: card(Array(18).fill(4)) })
-  const partial = (id: string) => ({ id, hole_scores: card([...Array(6).fill(5), ...Array(12).fill(0)]) })
-
-  it('runs back to the n-th whole round, keeping partials inside the span', () => {
-    const rs = [whole('a'), partial('p1'), whole('b'), partial('p2'), whole('c'), whole('d')]
-    expect(wholeRoundWindow(rs, 2).map((r) => r.id)).toEqual(['a', 'p1', 'b'])
-    expect(wholeRoundWindow(rs, 3).map((r) => r.id)).toEqual(['a', 'p1', 'b', 'p2', 'c'])
-  })
-
-  it('returns everything when there are fewer than n whole rounds', () => {
-    expect(wholeRoundWindow([partial('p'), whole('a')], 5).map((r) => r.id)).toEqual(['p', 'a'])
   })
 })
 

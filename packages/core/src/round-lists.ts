@@ -1,22 +1,21 @@
-import { isPartialRound, roundHolesPlayed } from './round'
+import { roundHolesPlayed } from './round'
+import { isWholeRound, type WholeRoundInput } from './whole-round'
 import { parseLocalDate } from './units'
 
 // What the round lists (Home, All rounds, the web Dashboard and Rounds page)
 // print besides the rows themselves.
 
-type ListRound = {
+type ListRound = WholeRoundInput & {
   id: string
   played_at: string
   total_score: number | null
-  hole_scores?: Parameters<typeof isPartialRound>[0]
-  hole_count?: number | null
 }
 
 // A whole round's length: its rows' count, else its stored hole_count, else 18
 // (a bare imported total).
 const holesOf = (r: ListRound) => roundHolesPlayed(r.hole_scores, r.hole_count)?.of ?? r.hole_count ?? 18
 
-const isWholeScored = (r: ListRound) => (r.total_score ?? 0) > 0 && !isPartialRound(r.hole_scores, r.hole_count)
+const isWholeScored = (r: ListRound) => (r.total_score ?? 0) > 0 && isWholeRound(r)
 
 // The best (lowest) whole-round score among the newest `window` whole, scored
 // rounds (passed newest first, as the lists hold them), for the "your best of

@@ -235,7 +235,7 @@ export function formatHoleList(holes: readonly number[]): string {
   return `${runs.slice(0, -1).join(', ')} and ${runs[runs.length - 1]}`
 }
 
-type HoleScoreForCount = { score: number | null; holes?: { number: number } | null }
+export type HoleScoreForCount = { score: number | null; holes?: { number: number } | null }
 
 // How much of a round was played (#911): holes with a score (> 0, the
 // not-played sentinel) against the round's stored hole_count (#727; a 6-hole
@@ -293,28 +293,15 @@ export function liveCardScore(
   return hs?.finished_at ? { score: raw, running: null } : { score: null, running: raw }
 }
 
-// Ended early — kept out of round-level stats (avg / best / SG per round),
-// whose values only compare across whole rounds.
+// Short of the round's own hole_count (ended early, or still going). A 9 or a
+// 3 played through is not partial here; whether it is a Whole round (every
+// hole of the course) is isWholeRound's call (#1907), which round-level stats use.
 export function isPartialRound(
   holeScores: readonly HoleScoreForCount[] | null | undefined,
   holeCount?: number | null,
 ): boolean {
   const c = roundHolesPlayed(holeScores, holeCount)
   return c != null && c.played < c.of
-}
-
-// "Last N rounds" runs back to the n-th most recent WHOLE round (#932):
-// partials inside the span stay (their holes feed per-hole stats), partials
-// past it don't use up a slot. Fewer than n whole rounds = everything.
-export function wholeRoundWindow<
-  T extends { hole_scores?: readonly HoleScoreForCount[] | null; hole_count?: number | null },
->(
-  rounds: readonly T[],
-  n: number,
-): T[] {
-  let whole = 0
-  const end = rounds.findIndex((r) => !isPartialRound(r.hole_scores, r.hole_count) && ++whole === n)
-  return end === -1 ? [...rounds] : rounds.slice(0, end + 1)
 }
 
 // A round with no scored hole (score > 0; a 0 row is a placeholder) started
