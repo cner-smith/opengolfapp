@@ -33,7 +33,7 @@ import {
   lieSlopeLabel,
   applyReviewRowDelete,
   applyReviewRowEdit,
-  belowShotsMessage,
+  reviewScoreMessage,
   holeReviewHeadline,
   nameableScore,
   reviewRowsAfterEdit,
@@ -135,8 +135,9 @@ export function HoleReviewSheet({
   const insets = useSafeAreaInsets()
   const [rows, setRows] = useState<EditableRow[]>([])
   // Score / putts / penalties are editable tickers. Score and putts pre-fill
-  // from the placed shots (shot count, green-lie shots); penalties from the
-  // OB-marked shots. All three become the hole_scores values on save.
+  // from the placed shots (shot count when the last is a putt, else none,
+  // #1909; green-lie shots); penalties from the OB-marked shots. All three
+  // become the hole_scores values on save.
   const [tally, setTally] = useState<ReviewTally>({ score: 0, putts: 0, penalties: 0 })
   const { score, putts, penalties } = tally
   const belowShots = scoreBelowShots(score, rows.length)
@@ -188,8 +189,7 @@ export function HoleReviewSheet({
     setTally(seedReviewTally(next))
   }
   // A holed birdie or better is marked once, as the sheet opens; a par is not.
-  // Only on a made putt: the seeded score is the shot count, so one Mark on a
-  // par 3 then Finish hole seeds 1 for a ball that may not be in.
+  // Only on a made putt: a last putt that missed still seeds the shot count.
   useEffect(() => {
     if (hydratedHole == null) return
     const rows0 = initialRowsRef.current
@@ -413,7 +413,7 @@ export function HoleReviewSheet({
               maxFontSizeMultiplier={FONT_CAP}
               style={[TYPE.body, { color: P.neg, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }]}
             >
-              {belowShotsMessage(rows.length)}
+              {reviewScoreMessage(score, rows.length)}
             </Text>
           )}
           <Key

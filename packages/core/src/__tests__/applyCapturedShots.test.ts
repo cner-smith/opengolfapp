@@ -101,3 +101,26 @@ describe('reviewedShotYards', () => {
     expect(reviewedShotYards(rows, 1)).toBeNull()
   })
 })
+
+describe('reviewedRowToShotFields finish (#1909)', () => {
+  it('a last full shot is saved with no finish, not at the pin', () => {
+    const f = reviewedRowToShotFields(row({ lieType: 'fairway', club: '5w', isLastShot: true }), null)
+    expect(f.end_lat).toBeNull()
+    expect(f.end_lng).toBeNull()
+  })
+
+  it('a last putt keeps its finish at the pin', () => {
+    const f = reviewedRowToShotFields(row({ lieType: 'green', club: 'putter', isLastShot: true }), null)
+    expect(f.end_lat).toBe(43.848005)
+  })
+
+  it('a shot before the last keeps its finish (the next start)', () => {
+    const f = reviewedRowToShotFields(row({ lieType: 'fairway', isLastShot: false }), null)
+    expect(f.end_lat).toBe(43.848005)
+  })
+
+  it('a shot with no known finish (an OB before its replay, #1908) saves none', () => {
+    const f = reviewedRowToShotFields(row({ isLastShot: false, endLat: null, endLng: null, distanceYards: null }), null)
+    expect(f.end_lat).toBeNull()
+  })
+})

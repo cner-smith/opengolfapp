@@ -206,11 +206,21 @@ describe('holeTallyPatch', () => {
     })
   })
 
-  it('counts a hole-out from off the green (the review is holed out)', () => {
-    // Par 5, holed from the fairway with shot 3: no green-start shot, so GIR =
-    // last stroke <= par - 2 → 3 <= 3 → true.
+  it('counts a hole-out from off the green when the score is the rows', () => {
+    // Par 5, holed from the fairway with shot 3 (score 3): no green-start shot,
+    // so GIR = last stroke <= par - 2 → 3 <= 3 → true.
     const rows = [row(1, { lieType: 'tee' }), row(2, { lieType: 'fairway' }), row(3, { lieType: 'fairway' })]
-    expect(holeTallyPatch(rows, 5, summary, unset).gir).toBe(true)
+    expect(holeTallyPatch(rows, 5, { ...summary, score: 3 }, unset).gir).toBe(true)
+  })
+
+  it('Finish hole mid-hole is no hole-out: no GIR from a ball still out (#1909)', () => {
+    // Par 5, two shots logged, ball 329 yd out, 6 typed: the rows are not the hole.
+    const rows = [row(1, { lieType: 'tee' }), row(2, { lieType: 'fairway' })]
+    expect(holeTallyPatch(rows, 5, { ...summary, score: 6 }, unset).gir).toBe(false)
+  })
+
+  it('a lone tee shot with a higher score is no par-4 ace: fairway unknown (#1909)', () => {
+    expect(holeTallyPatch([row(1, { lieType: 'tee' })], 4, { ...summary, score: 4 }, unset).fairway_hit).toBeNull()
   })
 
   it('leaves fairway unset on a par 3', () => {

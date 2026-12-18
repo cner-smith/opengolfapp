@@ -35,3 +35,9 @@ export function belowShotsMessage(shots?: number): string {
   if (shots === undefined) return 'That score is lower than the shots logged on this hole.'
   return `This hole has ${shots} ${shots === 1 ? 'shot' : 'shots'} logged, so its score can't be lower than ${shots}.`
 }
+
+/** The review sheet's line under a score it can't save: none yet (Finish hole
+ *  before the ball was holed seeds none, #1909), or one below the shot rows. */
+export function reviewScoreMessage(score: number, shotRows: number): string {
+  return score <= 0 ? 'Enter your score for this hole.' : belowShotsMessage(shotRows)
+}

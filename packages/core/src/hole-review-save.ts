@@ -1,6 +1,7 @@
 import type { Database } from '@oga/supabase'
 import { inferHoleStats } from './holeInference'
 import { reviewedRowToShotFields, type ReviewedShotRow } from './round'
+import { holedOutByScore } from './review-rows'
 
 type ShotInsert = Database['public']['Tables']['shots']['Insert']
 
@@ -133,13 +134,14 @@ export interface HoleTallyPatch {
 
 /**
  * The hole_scores tallies the review writes. Fairway and GIR are inferred from
- * the reviewed lies; holedOut=true because this flow ends at the pin by
- * construction (as web's saveReviewedHole). A value already on the hole score
+ * the reviewed lies; holed out when the score is exactly the rows' strokes
+ * (holedOutByScore, as web's saveReviewedHole): Finish hole can come with the
+ * ball still out on the hole (#1909). A value already on the hole score
  * (a scorecard toggle) is never overwritten. `par` is the par being played:
  * the round's override, then the tee's, then the course hole's (#1454).
  */
 export function holeTallyPatch(
-  rows: ReadonlyArray<Pick<ReviewedShotRow, 'shotNumber' | 'lieType' | 'shotResult'>>,
+  rows: ReadonlyArray<Pick<ReviewedShotRow, 'shotNumber' | 'lieType' | 'shotResult' | 'penalty'>>,
   par: number,
   summary: { score: number; putts: number; penalties: number },
   current: { fairway_hit: boolean | null; gir: boolean | null },
@@ -153,7 +155,7 @@ export function holeTallyPatch(
       shotResult: r.shotResult,
     })),
     par,
-    true,
+    holedOutByScore(rows, summary.score),
   )
   return {
     score: summary.score,

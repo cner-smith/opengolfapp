@@ -883,7 +883,7 @@ export default function LiveRoundSession({
 
       <HoleModals
         scorecardOpen={scorecardOpen}
-        holes={data.holes}
+        holes={data.effectiveHoles}
         holeScores={data.holeScores}
         resolvedHoleByNumber={data.resolvedHoleByNumber}
         holeNumber={holeNumber}
