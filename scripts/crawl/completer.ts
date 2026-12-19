@@ -7,7 +7,10 @@
 // same polygon (e.g. an OpenGolfAPI ghost) into the real one.
 //
 // --dry-run reports every change without writing. Idempotent: hole geometry is
-// (re)written only when a course lacks it or --force is set.
+// (re)written only when a course lacks it or --force is set. A row merged into
+// another course (merged_into, 0078) is skipped, and a hole whose pin another
+// course already carries is not written again.
+import { unclaimedHoles } from '@oga/core'
 import {
   OSM_DELAY_MS,
   OVERPASS_ENDPOINTS,
@@ -23,6 +26,7 @@ import {
   courseHasUserData,
   fetchCoursesForState,
   fetchCoursesWithHoleGeometry,
+  fetchPinClaims,
   mergeAndDeletePhantom,
   upsertCourse,
   upsertHoleGeometry,
@@ -392,6 +396,7 @@ export async function crawlComplete(
       existing.map((c) => c.id),
       `complete:${state}`,
     )
+    const claims = await fetchPinClaims(existing.map((c) => c.id))
     const skips: string[] = []
     if (relationsSkipped) skips.push(`${relationsSkipped} relations unparseable`)
     if (junkSkipped) skips.push(`${junkSkipped} mistags dropped`)
@@ -613,7 +618,7 @@ export async function crawlComplete(
         continue
       }
 
-      const { id: courseId } = await upsertCourse({
+      const { id: courseId, mergedInto } = await upsertCourse({
         externalId: extId,
         name,
         city: city ?? null,
@@ -621,13 +626,20 @@ export async function crawlComplete(
         lat: poly.centroid.lat,
         lng: poly.centroid.lng,
       })
-      totalCourses++
-      if (willWriteHoles) {
-        await upsertHoleGeometry(courseId, holes)
-        totalHoles += holes.length
+      if (mergedInto) {
+        // A duplicate folded into another course (0078): leave the tombstone alone.
+        console.log(`[complete:${state}] skip ${extId} "${name}" — merged into ${mergedInto}`)
+        continue
       }
-      if (holes.length > 0) {
-        greenHoles.set(courseId, holes)
+      totalCourses++
+      // Never a hole another course already carries (same pin).
+      const ownHoles = unclaimedHoles(holes, courseId, claims)
+      if (willWriteHoles && ownHoles.length > 0) {
+        await upsertHoleGeometry(courseId, ownHoles)
+        totalHoles += ownHoles.length
+      }
+      if (ownHoles.length > 0) {
+        greenHoles.set(courseId, ownHoles)
         if (willWriteHoles) greenWritten.add(courseId)
       }
       for (const c of [...siblings, ...toMerge]) {

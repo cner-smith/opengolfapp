@@ -10,8 +10,10 @@
 // Assignment is nearest-course-centroid within a radius — robust for isolated
 // courses, imperfect for adjacent multi-course facilities (see #267). Runs are
 // idempotent: courses that already have hole geometry are skipped, so it never
-// clobbers hand-curated data and is safe to re-run / resume.
-import { inferParFromYards, osmGreenMap } from '@oga/core'
+// clobbers hand-curated data and is safe to re-run / resume. Rows merged into
+// another course (merged_into) aren't read, and a hole whose pin is already on
+// another course is not written again.
+import { inferParFromYards, osmGreenMap, unclaimedHoles } from '@oga/core'
 import {
   OSM_DELAY_MS,
   OVERPASS_ENDPOINTS,
@@ -26,6 +28,7 @@ import {
   fetchCourseGeoForState,
   fetchGreenMaps,
   fetchHolesForGreens,
+  fetchPinClaims,
   getCrawlState,
   setCrawlState,
   upsertGreenMaps,
@@ -379,7 +382,13 @@ export async function crawlOsmHoles(
       const map = buildHolesForCourses(courses, features)
       // Never clobber courses that already carry hole geometry.
       const skip = await fetchCoursesWithHoleGeometry([...map.keys()], `osm-holes:${state}`)
-      let entries = [...map.entries()].filter(([id]) => !skip.has(id))
+      // Nor hand a course a hole another course already carries (same pin).
+      const claims = await fetchPinClaims(courses.map((c) => c.id))
+      let entries = [...map.entries()]
+        .filter(([id]) => !skip.has(id))
+        .map(([id, holes]): [string, OgaHoleGeo[]] => [id, unclaimedHoles(holes, id, claims)])
+        .filter(([, holes]) => holes.length > 0)
+      for (const [id, holes] of entries) map.set(id, holes)
       if (limit != null) entries = entries.slice(0, limit)
       if (dryRun) {
         const g = await writeGreenMaps(map, new Set(entries.map(([id]) => id)), features, true)
