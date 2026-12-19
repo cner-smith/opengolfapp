@@ -16,7 +16,7 @@ import {
   resultQualityWord,
   isWholeRound,
   wholeRoundWindow,
-  wholeRoundsPhrase,
+  sgCoversPhrase,
   roundHolesPlayed,
   sgBreakdown,
   sgFinding,
@@ -227,7 +227,7 @@ export function StatsBody() {
             <Section title="Strokes gained">
               {stats && <StandoutCallout sg={stats.sg} />}
               <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13, marginBottom: 12 }]}>
-                Per 18 holes, last {wholeRoundsPhrase(wholeRounds)}, against a{' '}
+                Per 18 holes, {sgCoversPhrase(wholeRounds)}, against a{' '}
                 {formatWholeHandicap(handicap ?? DEFAULT_HANDICAP)}-handicap.
               </Text>
               <SgTiles avgs={avgs} focus={focus} onFocus={setPicked} />

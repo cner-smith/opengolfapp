@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, parseLocalDate, wholeRoundsPhrase } from '@oga/core'
+import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, parseLocalDate, sgCoversPhrase, wholeRoundsPhrase } from '@oga/core'
 import { useRecentRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
@@ -47,7 +47,8 @@ export function DashboardPage() {
     date: parseLocalDate(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
     sg: t.sg,
   }))
-  // Masthead and SG caption both count whole rounds, as mobile does (SHL-18).
+  // The masthead counts whole rounds, as mobile does (SHL-18); the SG caption
+  // only those with SG, as the bars read (#1933).
   const subtitle = [
     wholeCount === 0 ? 'No full rounds yet' : `Last ${covers}`,
     handicap != null ? `Handicap ${formatHandicapIndex(handicap)}` : null,
@@ -83,7 +84,7 @@ export function DashboardPage() {
             <EmptyState hasRounds={rounds.length > 0} />
           ) : (
             <section style={{ marginBottom: 36 }}>
-              <SectionHead i={3} title="Strokes gained" caption={`Per 18 holes, last ${covers}.`} />
+              <SectionHead i={3} title="Strokes gained" caption={`Per 18 holes, ${sgCoversPhrase(summary.whole)}.`} />
               <div className="flex flex-col" style={{ gap: 16 }}>
                 {areas.map((a, d) => (
                   <SGBar key={a.key} label={a.label} value={a.value} max={maxAbs} d={d} />

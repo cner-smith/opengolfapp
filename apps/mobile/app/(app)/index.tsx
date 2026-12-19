@@ -3,7 +3,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Alert, DeviceEventEmitter, Pressable, ScrollView, Text, View } from 'react-native'
 import NetInfo from '@react-native-community/netinfo'
-import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, pencilTick, pencilUnderline, wholeRoundsPhrase } from '@oga/core'
+import { bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, pencilTick, pencilUnderline, sgCoversPhrase, wholeRoundsPhrase } from '@oga/core'
 import Svg, { Path } from 'react-native-svg'
 import Animated, {
   cancelAnimation,
@@ -336,6 +336,8 @@ export default function Home() {
   const wholeRounds = summary.whole
   // "14 rounds and 2 nines": 9-hole rounds count, apart from 18s (#1926).
   const covers = useMemo(() => wholeRoundsPhrase(wholeRounds), [wholeRounds])
+  // The SG caption names only the rounds with SG, as the bars read (#1933).
+  const sgCovers = useMemo(() => sgCoversPhrase(wholeRounds), [wholeRounds])
   const best = useMemo(() => bestRound(rounds, 20), [rounds])
   // x is an ordinal over the kept rounds, so the points sit evenly spaced.
   const trend = useMemo(() => summary.trend.map((t, i) => ({ x: i + 1, y: t.sg, date: t.date })), [summary])
@@ -513,7 +515,7 @@ export default function Home() {
           </PaperTile>
         ) : (
           <View style={{ marginBottom: 28 }}>
-            <SGBreakdown areas={summary.areas} maxAbs={summary.maxAbs} covers={covers} />
+            <SGBreakdown areas={summary.areas} maxAbs={summary.maxAbs} covers={sgCovers} />
             <SGTrendChart data={trend} />
           </View>
         )}
