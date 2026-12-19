@@ -32,6 +32,7 @@ import { chromeSurface } from './map/PaperChrome'
 import type { PlacedPoint } from './RoundMap'
 import { ShotRow } from './HoleReviewShotRow'
 import { HoleGreenStimp, StimpInput } from '../rounds/StimpField'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 export type { ReviewedShotRow }
 
 interface HoleReviewSheetProps {
@@ -223,16 +224,23 @@ export function HoleReviewSheet({
     return () => cancelAnimationFrame(a)
   }, [open])
 
+  const sheet = useRef<HTMLDivElement>(null)
+  useDialogFocus(open, sheet, onEditOnMap)
+
   if (!open) return null
 
   const vsPar = named > 0 ? named - par : null
 
   return (
     <div
+      ref={sheet}
       role="dialog"
+      aria-modal="true"
       aria-label={`Hole ${holeNumber} review`}
+      tabIndex={-1}
       className="review-sheet"
       style={{
+        outline: 'none',
         ...chromeSurface,
         position: 'absolute',
         left: 0,
@@ -442,7 +450,7 @@ function Ticker({
   const step = (delta: number, disabled: boolean) => (
     <button
       type="button"
-      aria-label={`${delta < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
+      aria-label={`${label} ${delta < 0 ? 'minus' : 'plus'} 1`}
       onClick={() => onChange(Math.max(0, value + delta))}
       disabled={disabled}
       className="key"
@@ -559,6 +567,8 @@ function AimerOverlay({
 }) {
   // The length Save writes; null with no pin known (#660).
   const distanceFt = reviewedPuttLengthFt(row)
+  const root = useRef<HTMLDivElement>(null)
+  useDialogFocus(true, root, onClose)
   const breakDirection =
     combinedBreakDirection({
       vertical: row.breakDirectionVertical ?? null,
@@ -566,9 +576,13 @@ function AimerOverlay({
     }) ?? 'straight'
   return (
     <div
+      ref={root}
       role="dialog"
+      aria-modal="true"
       aria-label={`Read the green, shot ${stroke}`}
+      tabIndex={-1}
       style={{
+        outline: 'none',
         position: 'absolute',
         top: 0,
         left: 0,

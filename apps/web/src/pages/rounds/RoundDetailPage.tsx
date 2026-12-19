@@ -56,9 +56,9 @@ export function RoundDetailPage() {
   // capture aim through the putting sheet's break/aim-offset fields).
   const [aimPromptOpen, setAimPromptOpen] = useState(false)
   // First-use hint shown the first time the player ever places an aim
-  // point: aim where you want the ball to finish (#1076). Gated by
-  // localStorage so it appears once per device and auto-dismisses after
-  // 3s or on tap.
+  // point (#1076). Gated by localStorage so it appears once per device; it
+  // sits in the map chrome's instruction line and stays until dismissed or
+  // the next shot is placed (#1937).
   const [aimHintVisible, setAimHintVisible] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [shotsModalFor, setShotsModalFor] = useState<{
@@ -113,6 +113,8 @@ export function RoundDetailPage() {
     }
   }, [shotDragUndo])
 
+  // Before the effect that shows it: a live tap places a shot and its aim at once.
+  useEffect(() => setAimHintVisible(false), [placedPoints.length])
   const placedAimsHaveAny = placedAims.some((a) => a != null)
   useEffect(() => {
     if (!placedAimsHaveAny) return
@@ -120,8 +122,6 @@ export function RoundDetailPage() {
     if (window.localStorage.getItem('oga.aim-hint-shown')) return
     window.localStorage.setItem('oga.aim-hint-shown', '1')
     setAimHintVisible(true)
-    const t = window.setTimeout(() => setAimHintVisible(false), 3000)
-    return () => window.clearTimeout(t)
   }, [placedAimsHaveAny])
 
   const data = useRoundData({
@@ -359,7 +359,7 @@ export function RoundDetailPage() {
       <ConfirmDialog
         open={aimPromptOpen}
         title="Set an aim point?"
-        message="Put your aim point where you want the ball to finish. That’s what builds your shot pattern."
+        message={`Mark where you aimed shot ${placedPoints.length}. Aim points build your shot pattern.`}
         confirmLabel="Set aim point →"
         cancelLabel="Skip"
         onConfirm={() => {
@@ -368,31 +368,6 @@ export function RoundDetailPage() {
         }}
         onCancel={() => setAimPromptOpen(false)}
       />
-
-      {/* Not over the hole review: it drew on the sheet's footer (#1904). */}
-      {aimHintVisible && !reviewOpen && (
-        <button
-          type="button"
-          onClick={() => setAimHintVisible(false)}
-          aria-label="Dismiss aim point hint"
-          style={{
-            position: 'fixed',
-            bottom: 24,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: '#1C211C',
-            color: '#F2EEE5',
-            borderRadius: 4,
-            padding: '12px 18px',
-            fontSize: 13,
-            zIndex: 100,
-            border: '1px solid #9F9580',
-            cursor: 'pointer',
-          }}
-        >
-          Aim where you want it to finish — drag to adjust.
-        </button>
-      )}
 
       {completeError && (
         <div
@@ -458,6 +433,8 @@ export function RoundDetailPage() {
           placedPoints={placedPoints}
           placedAims={placedAims}
           aimMode={aimMode}
+          aimHint={aimHintVisible}
+          onDismissAimHint={() => setAimHintVisible(false)}
           missingHoleLayout={missingHoleLayout}
           isLiveEntry={isLiveEntry}
           pinOverride={pinOverride}
