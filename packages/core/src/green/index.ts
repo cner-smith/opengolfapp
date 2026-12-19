@@ -76,8 +76,11 @@ export { greenWeekSummary, type GreenWeekInput, type WeekGreen } from './week-su
 export {
   bunkerSpan,
   bunkerTagSpot,
+  BUNKER_TOUCH_M,
+  drawnBunkers,
   GREENSIDE_M,
   greensideBunkers,
+  mergeTouchingBunkers,
   PIN_BUNKER_MAX_PACES,
   pinToBunkers,
   ringGapM,

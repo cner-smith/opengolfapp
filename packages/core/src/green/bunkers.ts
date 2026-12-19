@@ -82,6 +82,149 @@ export function softRing(ring: GeoPoint[]): GeoPoint[] {
   return r
 }
 
+/**
+ * Rings whose edges come this close are one bunker. One bunker split into OSM
+ * ways that share nodes, or mapped twice, sits at 0; the stored precision-6
+ * points move ≤ 0.08 m. Satellite checks (2026-12-18) of pairs 0.47–0.83 m
+ * apart found real separate bunkers with grass between, so the bar stays low.
+ */
+export const BUNKER_TOUCH_M = 0.2
+/** Raster cell for the merged outline (finest; coarser for sand over 100 m across, so a grid stays ≤ 500 cells a side). */
+const UNION_CELL_M = 0.2
+/** A raster loop smaller than this is a sliver of a spiky OSM way, not sand. */
+const MIN_LOOP_M2 = 1
+
+/** Bunkers as every drawing shows them: touching or overlapping rings merged into one, then softened. */
+export function drawnBunkers(rings: GeoPoint[][]): GeoPoint[][] {
+  return mergeTouchingBunkers(rings).map(softRing)
+}
+
+/** Touching or overlapping rings merged into one outline (A touches B touches C → one); the rest unchanged. */
+export function mergeTouchingBunkers(rings: GeoPoint[][]): GeoPoint[][] {
+  return touchGroups(rings).flatMap((g) => {
+    const distinct = [...new Map(g.map((i) => [JSON.stringify(rings[i]), rings[i]!])).values()]
+    if (distinct.length === 1) return distinct
+    const union = unionOutline(distinct)
+    // Rings that only nearly touch rasterise apart: keep them as they are.
+    return union.length === 1 ? union : distinct
+  })
+}
+
+/** Ring indices grouped by touching, transitively (union-find). */
+function touchGroups(rings: GeoPoint[][]): number[][] {
+  const up = rings.map((_, i) => i)
+  const root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i]!)))
+  for (let i = 0; i < rings.length; i++) {
+    for (let j = i + 1; j < rings.length; j++) {
+      if (root(i) !== root(j) && ringGapM(rings[i]!, rings[j]!) <= BUNKER_TOUCH_M) up[root(j)] = root(i)
+    }
+  }
+  const groups = new Map<number, number[]>()
+  rings.forEach((_, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), i]))
+  return [...groups.values()]
+}
+
+/**
+ * The outer outline(s) of the rings' union: fill a fine grid row by row (a cell
+ * is sand when its centre is inside any ring), walk the sand's edge, then drop
+ * the grid's stair steps. Follows every ring's own edge to within a cell;
+ * never a hull. Holes are dropped: bunkers are drawn solid.
+ */
+function unionOutline(rings: GeoPoint[][]): GeoPoint[][] {
+  const m = metresAbout(rings[0]![0]!)
+  const xy = rings.map((r) => r.map(m.to))
+  const all = xy.flat()
+  const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])]
+  const cell = Math.max(UNION_CELL_M, (Math.max(...xs) - Math.min(...xs)) / 500, (Math.max(...ys) - Math.min(...ys)) / 500)
+  const x0 = Math.min(...xs) - cell
+  const y0 = Math.min(...ys) - cell
+  const w = Math.ceil((Math.max(...xs) - x0) / cell) + 2
+  const h = Math.ceil((Math.max(...ys) - y0) / cell) + 2
+  const sand = fillRows(xy, x0, y0, cell, w, h)
+  const at = (i: number, j: number) => i >= 0 && j >= 0 && i < w && j < h && sand[j * w + i] === 1
+  return sandEdgeLoops(at, w, h)
+    .filter((loop) => ringArea(loop) * cell * cell >= MIN_LOOP_M2)
+    .map((loop) => simplifyRing(loop, 1))
+    .map((loop) => loop.map(([i, j]) => m.from([x0 + i * cell, y0 + j * cell])))
+}
+
+/** Even-odd scanline fill of each ring, OR-ed together: 1 where a cell's centre is inside any ring. */
+function fillRows(rings: Xy[][], x0: number, y0: number, cell: number, w: number, h: number): Uint8Array {
+  const sand = new Uint8Array(w * h)
+  for (let j = 0; j < h; j++) {
+    const y = y0 + (j + 0.5) * cell
+    for (const ring of rings) {
+      const xs: number[] = []
+      for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+        const [xa, ya] = ring[a]!
+        const [xb, yb] = ring[b]!
+        if (ya > y !== yb > y) xs.push(xa + ((y - ya) * (xb - xa)) / (yb - ya))
+      }
+      xs.sort((p, q) => p - q)
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const from = Math.max(0, Math.ceil((xs[k]! - x0) / cell - 0.5))
+        const to = Math.min(w - 1, Math.floor((xs[k + 1]! - x0) / cell - 0.5))
+        for (let i = from; i <= to; i++) sand[j * w + i] = 1
+      }
+    }
+  }
+  return sand
+}
+
+/** The sand's edge as closed loops of grid corners (cell units), sand on the left; outer loops only (anticlockwise). */
+function sandEdgeLoops(at: (i: number, j: number) => boolean, w: number, h: number): Xy[][] {
+  const next = new Map<string, Xy[]>()
+  const add = (a: Xy, b: Xy) => next.set(`${a[0]},${a[1]}`, [...(next.get(`${a[0]},${a[1]}`) ?? []), b])
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      if (!at(i, j)) continue
+      if (!at(i, j - 1)) add([i, j], [i + 1, j])
+      if (!at(i + 1, j)) add([i + 1, j], [i + 1, j + 1])
+      if (!at(i, j + 1)) add([i + 1, j + 1], [i, j + 1])
+      if (!at(i - 1, j)) add([i, j + 1], [i, j])
+    }
+  }
+  const loops: Xy[][] = []
+  for (const [start, ends] of next) {
+    while (ends.length > 0) {
+      const loop: Xy[] = [start.split(',').map(Number) as Xy]
+      let to = ends.pop()!
+      while (`${to[0]},${to[1]}` !== start) {
+        loop.push(to)
+        to = next.get(`${to[0]},${to[1]}`)!.pop()!
+      }
+      if (ringArea(loop) > 0) loops.push(loop)
+    }
+  }
+  return loops
+}
+
+function ringArea(r: Xy[]): number {
+  let s = 0
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j]![0] * r[i]![1] - r[i]![0] * r[j]![1]
+  return s / 2
+}
+
+/** Douglas–Peucker on a closed ring (tolerance in the ring's units: here one cell, the stair-step height). */
+function simplifyRing(ring: Xy[], tol: number): Xy[] {
+  const far = ring.reduce((best, p, i) => (Math.hypot(p[0] - ring[0]![0], p[1] - ring[0]![1]) > Math.hypot(ring[best]![0] - ring[0]![0], ring[best]![1] - ring[0]![1]) ? i : best), 0)
+  return [...simplifyLine(ring.slice(0, far + 1), tol).slice(0, -1), ...simplifyLine([...ring.slice(far), ring[0]!], tol).slice(0, -1)]
+}
+
+function simplifyLine(pts: Xy[], tol: number): Xy[] {
+  if (pts.length < 3) return pts
+  const [a, b] = [pts[0]!, pts[pts.length - 1]!]
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  let worst = 0
+  let at = 0
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = Math.abs((b[0] - a[0]) * (a[1] - pts[i]![1]) - (a[0] - pts[i]![0]) * (b[1] - a[1])) / len
+    if (d > worst) [worst, at] = [d, i]
+  }
+  if (worst <= tol) return [a, b]
+  return [...simplifyLine(pts.slice(0, at + 1), tol).slice(0, -1), ...simplifyLine(pts.slice(at), tol)]
+}
+
 function insideXy([x, y]: Xy, ring: Xy[]): boolean {
   let c = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
