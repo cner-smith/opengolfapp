@@ -130,6 +130,7 @@ export type Database = {
           id: string
           lat: number | null
           lng: number | null
+          merged_into: string | null
           name: string
           needs_remap: boolean
           state: string | null
@@ -154,6 +155,7 @@ export type Database = {
           id?: string
           lat?: number | null
           lng?: number | null
+          merged_into?: string | null
           name: string
           needs_remap?: boolean
           state?: string | null
@@ -178,6 +180,7 @@ export type Database = {
           id?: string
           lat?: number | null
           lng?: number | null
+          merged_into?: string | null
           name?: string
           needs_remap?: boolean
           state?: string | null
@@ -200,6 +203,13 @@ export type Database = {
             columns: ["facility_id"]
             isOneToOne: false
             referencedRelation: "facilities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "courses_merged_into_fkey"
+            columns: ["merged_into"]
+            isOneToOne: false
+            referencedRelation: "courses"
             referencedColumns: ["id"]
           },
         ]
@@ -1053,6 +1063,7 @@ export type Database = {
         }
         Returns: string
       }
+      merge_duplicate_courses: { Args: { p_plan: Json }; Returns: Json }
       plan_generations_this_month: { Args: never; Returns: number }
       search_courses: {
         Args: {
@@ -1075,6 +1086,7 @@ export type Database = {
           id: string
           lat: number | null
           lng: number | null
+          merged_into: string | null
           name: string
           needs_remap: boolean
           state: string | null

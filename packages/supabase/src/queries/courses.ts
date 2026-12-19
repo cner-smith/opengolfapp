@@ -14,9 +14,11 @@ type FacilityUpdate = Database['public']['Tables']['facilities']['Update']
 
 // Cards / pickers only ever render name + city/state and need lat/lng for
 // the hole-map fallback; external_id keeps the OpenGolfAPI link reachable;
-// closed_reason drives the "May be closed" line (#1508, 0073).
+// closed_reason drives the "May be closed" line (#1508, 0073). merged_into: a
+// duplicate folded into another course (0078); lists leave these rows out and
+// the by-id / by-external-id reads follow it to the course kept.
 const COURSE_COLUMNS =
-  'id, name, city, state, lat, lng, external_id, facility_id, unit_name, unit_order, closed_reason'
+  'id, name, city, state, lat, lng, external_id, facility_id, unit_name, unit_order, closed_reason, merged_into'
 
 const FACILITY_COLUMNS = 'id, name, city, state, lat, lng'
 
@@ -33,6 +35,7 @@ export function searchCourses(
     const builder = client
       .from('courses')
       .select(COURSE_COLUMNS)
+      .is('merged_into', null)
       .order('name')
       .limit(limit)
     return signal ? builder.abortSignal(signal) : builder
@@ -73,6 +76,7 @@ export async function coursesAround(
       .gte('lng', near.lng - dLng)
       .lte('lng', near.lng + dLng)
       .is('closed_reason', null)
+      .is('merged_into', null)
       .limit(1000)
     if (signal) builder = builder.abortSignal(signal)
     const { data, error } = await builder
@@ -103,6 +107,7 @@ export function getFacilityUnits(client: OgaSupabaseClient, facilityId: string) 
     .from('courses')
     .select(COURSE_COLUMNS)
     .eq('facility_id', facilityId)
+    .is('merged_into', null)
     .order('unit_order', { ascending: true, nullsFirst: false })
     .order('name')
 }
@@ -125,12 +130,14 @@ export function updateFacility(client: OgaSupabaseClient, id: string, patch: Fac
   return client.from('facilities').update(patch).eq('id', id).select().single()
 }
 
-export function getCourseById(client: OgaSupabaseClient, courseId: string) {
-  return client
-    .from('courses')
-    .select(COURSE_COLUMNS)
-    .eq('id', courseId)
-    .maybeSingle()
+const courseRow = (client: OgaSupabaseClient, id: string) =>
+  client.from('courses').select(COURSE_COLUMNS).eq('id', id).maybeSingle()
+
+// A merged row (0078) answers with the course it was folded into, so an old
+// link or a stale id still opens the course.
+export async function getCourseById(client: OgaSupabaseClient, courseId: string) {
+  const res = await courseRow(client, courseId)
+  return res.data?.merged_into ? courseRow(client, res.data.merged_into) : res
 }
 
 export function getHolesForCourse(client: OgaSupabaseClient, courseId: string) {
@@ -215,15 +222,18 @@ export function defaultHolesForCourse(courseId: string): HoleInsert[] {
   }))
 }
 
-export function getCourseByExternalId(
+// The import paths reuse this row instead of inserting a copy; a merged row
+// (0078) hands back the course it was folded into.
+export async function getCourseByExternalId(
   client: OgaSupabaseClient,
   externalId: string,
 ) {
-  return client
+  const res = await client
     .from('courses')
     .select(COURSE_COLUMNS)
     .eq('external_id', externalId)
     .maybeSingle()
+  return res.data?.merged_into ? courseRow(client, res.data.merged_into) : res
 }
 
 type CourseTeeInsert = Database['public']['Tables']['course_tees']['Insert']

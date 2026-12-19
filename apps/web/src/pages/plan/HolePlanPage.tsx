@@ -40,6 +40,10 @@ export default function HolePlanPage() {
   const navigate = useNavigate()
   const { holes, loading, isMapped, dispersion } = useCoursePlanData(courseId)
   const { data: course } = useCourse(courseId)
+  // A duplicate course merged into another (0078): open the course it was kept as.
+  useEffect(() => {
+    if (course && course.id !== courseId) navigate(`/plan/${course.id}/${holeNumber}`, { replace: true })
+  }, [course, courseId, holeNumber, navigate])
   const { data: profileData } = useProfile()
   const handicap = profileData?.handicap_index ?? DEFAULT_HANDICAP
 
