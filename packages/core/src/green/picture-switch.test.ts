@@ -14,6 +14,8 @@ function view(start: M) {
   // The fadeN each picture last started or was turned to, as PictureSlot keeps it.
   const started = new Map<number, number>()
   let topId: number | null = null
+  // The bottom React last committed: until the next commit, it is what shows under the top.
+  let drawnBottom = pics.bottom.id
 
   const commit = () => {
     for (const id of [...opacity.keys()]) {
@@ -31,6 +33,7 @@ function view(start: M) {
       started.set(pics.top.id, pics.fadeN)
     }
     topId = pics.top?.id ?? null
+    drawnBottom = pics.bottom.id
     // The rule under test: whatever the order, the bottom is drawn at full.
     expect(opacity.get(pics.bottom.id)).toBe(1)
   }
@@ -40,8 +43,11 @@ function view(start: M) {
     const top = pics.top && pics.top.id === topId ? pics.top : null
     const { pics: next, turn } = switchPictures(pics, to, top ? opacity.get(top.id)! : 1, reduce)
     if (turn && top) {
-      fades.set(top.id, turn)
-      started.set(top.id, turn.fadeN)
+      if (turn.to === 'hold') fades.delete(top.id)
+      else {
+        fades.set(top.id, { to: turn.to, fadeN: turn.fadeN })
+        started.set(top.id, turn.fadeN)
+      }
     }
     pics = next
   }
@@ -54,6 +60,10 @@ function view(start: M) {
       const next = fade.to > at ? Math.min(1, at + by) : Math.max(0, at - by)
       // A dropped picture is on its way out: it never shows more (fast8b).
       if (id !== pics.bottom.id && id !== pics.top?.id) expect(next).toBeLessThanOrEqual(at)
+      // Nothing fades to show a bottom the switch has dropped and not yet replaced (chain9d).
+      if (next < at && drawnBottom !== pics.bottom.id && drawnBottom !== pics.top?.id) {
+        throw new Error(`picture ${id} fades over dropped bottom ${drawnBottom}`)
+      }
       opacity.set(id, next)
       if (next === fade.to) {
         fades.delete(id)
@@ -122,11 +132,12 @@ describe('switchPictures', () => {
     expect(pics.bottom).toEqual(c.bottom)
   })
 
-  it('a top coming back, a third mode picked: the top turns out over the new one', () => {
+  it('a top coming back, a third mode picked: the top holds, then fades out over the new one', () => {
     let c = switchPictures(firstPictures<M>('slope'), 'height', 0, false).pics
     c = switchPictures(c, 'slope', 0.8, false).pics
     const { pics, turn } = switchPictures(c, 'plain', 0.85, false)
-    expect(turn).toEqual({ to: 0, fadeN: pics.fadeN })
+    expect(turn).toEqual({ to: 'hold', fadeN: pics.fadeN })
+    expect(pics.topIn).toBe(false)
     expect(pics.top?.mode).toBe('slope')
     expect(pics.bottom.mode).toBe('plain')
   })
@@ -150,6 +161,34 @@ describe('switchPictures', () => {
 })
 
 describe('the bottom is always at full, whatever the order of a fade end and a tap', () => {
+  it('chain9d: a third mode while the top fades out shows most: the top holds until the new bottom is drawn', () => {
+    const v = view('height')
+    v.tap('slope')
+    v.commit()
+    v.run(0.3)
+    // Plain while Height (0.7) still shows most: Slope, drawn under it, is dropped.
+    v.tap('plain')
+    // JS is late: the frames before the commit must not fade Height over Slope.
+    v.run(0.3)
+    v.commit()
+    v.settle()
+    expect(v.pics.bottom.mode).toBe('plain')
+  })
+
+  it('chain9d: a top coming back, then a third mode: it holds until the new bottom is drawn', () => {
+    const v = view('height')
+    v.tap('slope')
+    v.commit()
+    v.run(0.2)
+    v.tap('height')
+    v.commit()
+    v.tap('plain')
+    v.run(0.3)
+    v.commit()
+    v.settle()
+    expect(v.pics.bottom.mode).toBe('plain')
+  })
+
   it('fast8b: a top coming back, then a third mode while it is faint: the dropped top stops rising', () => {
     const v = view('slope')
     v.tap('height')
