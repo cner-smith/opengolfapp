@@ -3,7 +3,7 @@ import { isWholeRound, roundSGPer18, sgPer18, wholeRoundLength, wholeRoundWindow
 import { homeSummary, nineHoleAverageLine } from '../home-summary'
 import { bestRound, roundsByMonth, scoreTrend } from '../round-lists'
 import { computeDetailedStats, scoringStats, sgAverages, sgTrend, shortGameStats, type DetailedRound } from '../stats'
-import { sgBreakdown } from '../sg-breakdown'
+import { sgBreakdown, sgCoversPhrase } from '../sg-breakdown'
 
 const card = (scores: number[]) => scores.map((score, i) => ({ score, holes: { number: (i % 18) + 1 } }))
 const nineCard = (scores: number[]) => scores.map((score, i) => ({ score, holes: { number: (i % 9) + 1 } }))
@@ -77,6 +77,27 @@ describe('wholeRoundsPhrase (#1926)', () => {
     expect(wholeRoundsPhrase([r18])).toBe('1 round')
     expect(wholeRoundsPhrase([r18, r9, r18, r9])).toBe('2 rounds and 2 nines')
     expect(wholeRoundsPhrase([r9])).toBe('1 nine')
+  })
+})
+
+describe('sgCoversPhrase (#1933)', () => {
+  const sg = (v: number | null) => ({ sg_off_tee: v, sg_approach: v, sg_around_green: v, sg_putting: v })
+  const r18 = (v: number | null) => ({ hole_count: 18, hole_scores: card(Array(18).fill(4)), ...sg(v) })
+  const r9 = (v: number | null) => ({ hole_count: 9, hole_scores: card(Array(9).fill(4)), ...sg(v) })
+
+  it('names only the whole rounds with strokes gained, as the numbers read', () => {
+    // Two scores-only nines: in the window, out of the SG numbers and caption.
+    expect(sgCoversPhrase([r18(1), r9(null), r18(-1), r9(null), r9(0.5)])).toBe('last 2 rounds and 1 nine')
+  })
+
+  it('counts a round with any one category, skips a short round', () => {
+    const putts = { ...r18(null), sg_putting: 0.4 }
+    const short = { hole_count: 3, hole_scores: card([4, 4, 4]), ...sg(1) }
+    expect(sgCoversPhrase([putts, short])).toBe('last 1 round')
+  })
+
+  it('says so when no whole round has strokes gained', () => {
+    expect(sgCoversPhrase([r18(null), r9(null)])).toBe('no rounds with tracked shots yet')
   })
 })
 

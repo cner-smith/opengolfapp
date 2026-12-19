@@ -29,19 +29,30 @@ export function picturesTarget<M extends string>(c: GreenPictures<M>): M {
 }
 
 /**
+ * What a switch does, at the tap, to the fade of the top on screen: head back
+ * in (1) or out (0) from where it is, its end reporting `fadeN`; or `hold`:
+ * stop where it is. A hold is for a top over a bottom that the switch
+ * replaces: the old bottom stays drawn until React commits the new one, so a
+ * top fading meanwhile showed the old picture through it, then the new one
+ * cut in under it (#1862 chain9d). The top starts its fade out, `fadeN`, once
+ * the new bottom is drawn, as a new top does.
+ */
+export type PictureTurn = { to: 0 | 1 | 'hold'; fadeN: number }
+
+/**
  * A switch to `to`. `topAt` is the top's opacity now (unused without a top).
- * `turn` is where the running fade of the top at the tap must now head (1 back
- * in, 0 out) and the `fadeN` its end reports, or null when it keeps its way or
- * the top is new (its fade starts once the bottom under it is drawn). A top the
- * switch drops is turned out too: it stays drawn until the commit that removes
- * it, and a fade back in left running showed it rising over the rest (fast8b).
+ * `turn` is what the top at the tap must do now (PictureTurn), or null when it
+ * keeps its way or the top is new (its fade starts once the bottom under it is
+ * drawn). A top the switch drops is turned out too: it stays drawn until the
+ * commit that removes it, and a fade back in left running showed it rising
+ * over the rest (fast8b).
  */
 export function switchPictures<M extends string>(
   c: GreenPictures<M>,
   to: M,
   topAt: number,
   reduce: boolean,
-): { pics: GreenPictures<M>; turn: { to: 0 | 1; fadeN: number } | null } {
+): { pics: GreenPictures<M>; turn: PictureTurn | null } {
   if (picturesTarget(c) === to) return { pics: c, turn: null }
   const n = c.n + 1
   const fresh = { mode: to, id: n }
@@ -50,12 +61,14 @@ export function switchPictures<M extends string>(
   // The top is picked again: it fades back in, from where it is, over the
   // bottom, which stays until the top is at full.
   if (c.top && c.top.mode === to) return { pics: { ...c, topIn: true, n, fadeN: n }, turn: { to: 1, fadeN: n } }
-  // The top fades out: over the bottom picked again, or, while it is what
-  // shows most, over the new mode, which replaces the bottom under it.
-  if (c.top && (c.bottom.mode === to || topAt >= 0.5)) {
+  // The top fades out over the bottom picked again.
+  if (c.top && c.bottom.mode === to) {
     const pics = { bottom, top: c.top, topIn: false, n, fadeN: c.topIn ? n : c.fadeN }
     return { pics, turn: c.topIn ? { to: 0, fadeN: n } : null }
   }
+  // While the top is what shows most, the new mode replaces the bottom under
+  // it: the top holds until that is drawn, then fades out over it.
+  if (c.top && topAt >= 0.5) return { pics: { bottom, top: c.top, topIn: false, n, fadeN: n }, turn: { to: 'hold', fadeN: n } }
   // The bottom is what shows (most): it becomes the top, at full, over the new
   // one; a faint top is dropped. A dropped top coming back in turns out; its
   // end reports a fadeN that is no longer current, so it ends nothing.

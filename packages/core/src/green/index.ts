@@ -76,8 +76,11 @@ export { greenWeekSummary, type GreenWeekInput, type WeekGreen } from './week-su
 export {
   bunkerSpan,
   bunkerTagSpot,
+  BUNKER_TOUCH_M,
+  drawnBunkers,
   GREENSIDE_M,
   greensideBunkers,
+  mergeTouchingBunkers,
   PIN_BUNKER_MAX_PACES,
   pinToBunkers,
   ringGapM,
@@ -85,4 +88,4 @@ export {
   softRing,
   type TagSide,
 } from './bunkers'
-export { endPictures, firstPictures, picturesTarget, switchPictures, type GreenPicture, type GreenPictures } from './picture-switch'
+export { endPictures, firstPictures, picturesTarget, switchPictures, type GreenPicture, type GreenPictures, type PictureTurn } from './picture-switch'

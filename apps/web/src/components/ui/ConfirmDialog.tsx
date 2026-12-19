@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -34,23 +35,23 @@ export function ConfirmDialog({
   onCancel,
   onDismiss = onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onDismiss()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onDismiss])
+  const root = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const messageId = useId()
+  useDialogFocus(open, root, onDismiss)
 
   if (!open) return null
 
   return (
     <div
+      ref={root}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={message ? messageId : undefined}
+      tabIndex={-1}
       className="fixed inset-0 z-[60] flex items-center justify-center"
-      style={{ background: 'rgba(28,33,28,0.55)', padding: 16 }}
+      style={{ background: 'rgba(28,33,28,0.55)', padding: 16, outline: 'none' }}
       onClick={onDismiss}
     >
       <div
@@ -58,7 +59,8 @@ export function ConfirmDialog({
         style={{ maxWidth: 420, padding: 22, boxShadow: '3px 3px 0 rgba(28,33,28,0.55)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
+        <h2
+          id={titleId}
           className="font-serif text-caddie-ink"
           style={{
             fontSize: 22,
@@ -69,9 +71,10 @@ export function ConfirmDialog({
           }}
         >
           {title}
-        </div>
+        </h2>
         {message && (
           <p
+            id={messageId}
             className="text-caddie-ink-dim"
             style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 22 }}
           >

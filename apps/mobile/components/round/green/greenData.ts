@@ -3,12 +3,12 @@ import { InteractionManager } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import {
   decodeOutline,
+  drawnBunkers,
   encodePolyline,
   greenGridWanted,
   greenIdleOrder,
   greenSurvey,
   MIN_OUTLINE_POINTS,
-  softRing,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -57,7 +57,7 @@ export interface PreparedGreen {
   gridNote: string | null
   /** 'pending' until the idle pass reaches it; 'none' with no usable grid. */
   lidar: GreenLidar | 'pending' | 'none'
-  /** Greenside OSM bunkers (#457), softened once here: every drawing of them uses the soft ring. */
+  /** Greenside OSM bunkers (#457), merged where they touch and softened once here: every drawing uses these rings. */
   bunkers: GeoPoint[][]
 }
 
@@ -188,10 +188,12 @@ function greenFrom(row: OutlineRow, ours: GeoPoint[], mine: GeoPoint[] | null, s
     gridSource: row.grid_source,
     gridNote: !usable && row.grid_flagged ? NOTE_SUSPECT : null,
     lidar: usable ? 'pending' : 'none',
-    bunkers: (row.bunkers ?? []).flatMap((b) => {
-      const ring = decodeOutline(b)
-      return ring ? [softRing(ring)] : []
-    }),
+    bunkers: drawnBunkers(
+      (row.bunkers ?? []).flatMap((b) => {
+        const ring = decodeOutline(b)
+        return ring ? [ring] : []
+      }),
+    ),
   }
 }
 

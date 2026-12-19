@@ -131,7 +131,7 @@ export function ScorecardView({
           style={{ margin: '10px 0 4px', gap: 14, fontSize: 13, lineHeight: 1.45 }}
         >
           <p className="text-caddie-ink-dim" style={{ flex: 1 }}>
-            We don’t have this course’s layout, so every par starts at 4. Click a par to change it.
+            We don’t have this course’s layout, so every par starts at 4. Select a par to change it.
           </p>
           <button
             type="button"

@@ -17,6 +17,10 @@ interface MapBottomChromeProps {
   pinAvailable?: boolean
   /** Aim mode: next tap sets aim for the latest placed shot. */
   aimMode?: boolean
+  /** First-use hint after the first aim point, in place of the count line,
+   *  until dismissed (#1937). */
+  aimHint?: boolean
+  onDismissAimHint?: () => void
   /** Number of placed shots that already have an aim point. */
   aimsSet?: number
   /** Active hole number — surfaced in the manual-placement instruction
@@ -82,6 +86,7 @@ const kickerStyle = {
 }
 const bodyStyle = { fontSize: 13, lineHeight: '17px' }
 const bodyDimStyle = { fontSize: 13, lineHeight: '17px', color: '#5C6356' }
+const hintRowStyle = { ...bodyStyle, display: 'flex' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 6 }
 
 const buttonRowStyle = {
   pointerEvents: 'auto' as const,
@@ -104,6 +109,8 @@ export function MapBottomChrome({
   remainingToPin,
   pinAvailable = true,
   aimMode = false,
+  aimHint = false,
+  onDismissAimHint,
   aimsSet = 0,
   holeNumber,
   needsTee = false,
@@ -186,11 +193,10 @@ export function MapBottomChrome({
         ) : aimMode ? (
           <>
             <div style={kickerStyle}>
-              Aim line — shot {shotsPlaced}
+              Aim point — shot {shotsPlaced}
             </div>
             <div style={bodyStyle}>
-              Tap your aim line — where you started shot {shotsPlaced}, not
-              where it finished.
+              Tap where you aimed shot {shotsPlaced}.
             </div>
           </>
         ) : (
@@ -198,8 +204,11 @@ export function MapBottomChrome({
             <div style={kickerStyle}>
               Tap where you hit shot {placingNumber} from
             </div>
-            <div style={bodyDimStyle}>
-              {shotsPlaced === 0
+            <div style={aimHint ? hintRowStyle : bodyDimStyle}>
+              <AimHintText on={aimHint} />
+              {aimHint ? (
+                <DismissHint onClick={onDismissAimHint} size={24} />
+              ) : shotsPlaced === 0
                 ? 'Start at the tee box.'
                 : `${shotsPlaced} shot${shotsPlaced === 1 ? '' : 's'} placed${
                     aimsSet > 0 ? ` · ${aimsSet} aim${aimsSet === 1 ? '' : 's'} set` : ''
@@ -316,6 +325,25 @@ function Voice({ children, trailing }: { children: ReactNode; trailing?: ReactNo
   )
 }
 
+// The first-aim hint (#1076) lives in the instruction line, not over the keys
+// (#1937). The status region stays mounted so the hint is read when it fills.
+function AimHintText({ on }: { on: boolean }) {
+  return <span role="status">{on ? 'Aim point set. Drag it to adjust.' : null}</span>
+}
+
+function DismissHint({ onClick, size }: { onClick?: () => void; size: number }) {
+  return (
+    <button
+      type="button"
+      aria-label="Dismiss hint"
+      onClick={onClick}
+      style={{ pointerEvents: 'auto', width: size, height: size, flexShrink: 0, background: 'none', border: 'none', fontSize: 20, lineHeight: 1, color: '#1C211C', cursor: 'pointer' }}
+    >
+      <span aria-hidden>×</span>
+    </button>
+  )
+}
+
 type PhoneFootProps = MapBottomChromeProps & { lastHasAim: boolean }
 
 export function PhoneFoot(p: PhoneFootProps) {
@@ -331,6 +359,8 @@ function FootBody({
   editing,
   shotsPlaced,
   aimMode = false,
+  aimHint = false,
+  onDismissAimHint,
   lastHasAim,
   placementMode = null,
   shotDragUndoLabel = null,
@@ -414,12 +444,17 @@ function FootBody({
             )
           }
         >
-          <span style={emStyle}>Tap your start line</span> for shot {shotsPlaced}.
+          <span style={emStyle}>Tap where you aimed</span> shot {shotsPlaced}.
         </Voice>
       ) : (
-        <Voice>
-          <span style={emStyle}>Tap where you hit shot {shotsPlaced + 1} from.</span>
-          {shotsPlaced === 0 && ' Start at the tee box.'}
+        <Voice trailing={aimHint && <DismissHint onClick={onDismissAimHint} size={44} />}>
+          <AimHintText on={aimHint} />
+          {!aimHint && (
+            <>
+              <span style={emStyle}>Tap where you hit shot {shotsPlaced + 1} from.</span>
+              {shotsPlaced === 0 && ' Start at the tee box.'}
+            </>
+          )}
         </Voice>
       )}
       {shotsPlaced > 0 && (

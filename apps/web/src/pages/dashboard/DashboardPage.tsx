@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, parseLocalDate, wholeRoundsPhrase } from '@oga/core'
+import { barScale, bestRound, formatHandicapIndex, formatSG, homeSummary, isStaleEmptyRound, nineHoleAverageLine, parseLocalDate, sgCoversPhrase, wholeRoundsPhrase } from '@oga/core'
 import { useRecentRounds } from '../../hooks/useRounds'
 import { useProfile } from '../../hooks/useProfile'
 import { useCountUp } from '../../hooks/useCountUp'
@@ -47,9 +47,11 @@ export function DashboardPage() {
     date: parseLocalDate(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
     sg: t.sg,
   }))
-  // Masthead and SG caption both count whole rounds, as mobile does (SHL-18).
+  // The masthead counts whole rounds, as mobile does (SHL-18); the SG caption
+  // only those with SG, as the bars read (#1933).
   const subtitle = [
-    wholeCount === 0 ? 'No full rounds yet' : `Last ${covers}`,
+    // No full rounds: the empty card says it (#1937).
+    wholeCount === 0 ? null : `Last ${covers}`,
     handicap != null ? `Handicap ${formatHandicapIndex(handicap)}` : null,
   ]
     .filter(Boolean)
@@ -67,23 +69,16 @@ export function DashboardPage() {
         <Block order={1} i={0}>
           <Masthead greeting={firstName} subtitle={subtitle} />
         </Block>
+        {/* With no full rounds the card below says so once (#1937). */}
         <Block order={2} i={1}>
-          {finding ? (
-            <Lede text={finding} />
-          ) : wholeCount > 0 ? null : (
-            <p className="text-caddie-ink-dim" style={{ fontSize: 15, marginBottom: 24, maxWidth: 520 }}>
-              {rounds.length === 0
-                ? 'Log a round to start tracking your strokes gained.'
-                : 'Finish a full round to see your strokes gained.'}
-            </p>
-          )}
+          {finding && <Lede text={finding} />}
         </Block>
         <Block order={5} i={3}>
           {wholeCount === 0 ? (
             <EmptyState hasRounds={rounds.length > 0} />
           ) : (
             <section style={{ marginBottom: 36 }}>
-              <SectionHead i={3} title="Strokes gained" caption={`Per 18 holes, last ${covers}.`} />
+              <SectionHead i={3} title="Strokes gained" caption={`Per 18 holes, ${sgCoversPhrase(summary.whole)}.`} />
               <div className="flex flex-col" style={{ gap: 16 }}>
                 {areas.map((a, d) => (
                   <SGBar key={a.key} label={a.label} value={a.value} max={maxAbs} d={d} />
@@ -336,15 +331,16 @@ function EmptyState({ hasRounds }: { hasRounds: boolean }) {
           ? 'Finish a full round to see your strokes gained.'
           : 'Log your first round, or bring your history from another app, to start tracking strokes gained.'}
       </div>
+      {/* The start-round keys sit beside this card; the import is the other
+          way in for a player switching apps, as on mobile (#1937). */}
       {!hasRounds && (
-        <div className="flex flex-wrap" style={{ gap: 8, marginTop: 18 }}>
-          <Link to="/rounds/new" className="key key-primary">
-            Log a round <span className="font-serif" style={{ fontStyle: 'italic' }}>→</span>
-          </Link>
-          <Link to="/rounds/import" className="key">
-            Import your history
-          </Link>
-        </div>
+        <Link
+          to="/rounds/import"
+          className="inline-flex items-center text-caddie-accent hover:underline underline-offset-4"
+          style={{ minHeight: 44, marginTop: 6, fontSize: 15, fontWeight: 700 }}
+        >
+          Import your history
+        </Link>
       )}
     </div>
   )

@@ -97,7 +97,7 @@ function TrendTip({
   )
 }
 
-// covers: the whole rounds it reads, "14 rounds and 2 nines" (wholeRoundsPhrase).
+// covers: the rounds it reads, "last 14 rounds and 2 nines" (sgCoversPhrase).
 export function StrokesGainedSection({ data, covers }: { data: DetailedStats; covers: string }) {
   const { data: profile } = useProfile()
   const { unit, toDisplay } = useUnits()
@@ -138,7 +138,7 @@ export function StrokesGainedSection({ data, covers }: { data: DetailedStats; co
         </p>
       )}
       <div className="text-caddie-ink-dim" style={{ fontSize: 14, marginBottom: 20 }}>
-        Per 18 holes, last {covers}, against a {handicap}-handicap.
+        Per 18 holes, {covers}, against a {handicap}-handicap.
       </div>
 
       <div

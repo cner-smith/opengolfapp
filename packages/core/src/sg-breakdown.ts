@@ -1,4 +1,4 @@
-import { sgPer18, type WholeRoundInput } from './whole-round'
+import { isWholeRound, sgPer18, wholeRoundsPhrase, type WholeRoundInput } from './whole-round'
 
 export type SGBreakdownKey =
   | 'sg_off_tee'
@@ -43,6 +43,15 @@ export function sgBreakdown(rounds: readonly SGRoundLike[]): SGBreakdownResult {
   })
   const maxAbs = Math.max(...breakdown.map((b) => Math.abs(b.value ?? 0)), 0)
   return { breakdown, maxAbs }
+}
+
+// The strokes-gained captions' "last 14 rounds and 2 nines": only the whole
+// rounds sgBreakdown reads, those with a value in any category. A round of
+// scores with no shots has none, so it stays out of the caption as it does
+// out of the numbers (#1933).
+export function sgCoversPhrase(rounds: readonly SGRoundLike[]): string {
+  const read = rounds.filter((r) => isWholeRound(r) && SG_BREAKDOWN_KEYS.some((key) => r[key] != null))
+  return read.length > 0 ? `last ${wholeRoundsPhrase(read)}` : 'no rounds with tracked shots yet'
 }
 
 // Presentation-only: floors maxAbs at 0.5 so a diverging-bar chart keeps a
