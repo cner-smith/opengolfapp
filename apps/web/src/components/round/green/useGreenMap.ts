@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import {
   decodeOutline,
   decodePolyline,
+  drawnBunkers,
   greenGridWanted,
   greenSurvey,
-  softRing,
   type GeoPoint,
   type GreenContours,
   type GreenGrid,
@@ -55,7 +55,7 @@ export interface GreenData {
   /** Set when the survey exists but was hidden as suspect; replaces "no survey" (matches mobile). */
   gridNote: string | null
   survey: GreenSurvey | null
-  /** Greenside OSM bunkers (#457), softened (core softRing); [] when none. */
+  /** Greenside OSM bunkers (#457), merged where they touch and softened (core drawnBunkers); [] when none. */
   bunkers: GeoPoint[][]
 }
 
@@ -124,14 +124,16 @@ export function useGreenMap(holes: HoleRow[], holeId: string | undefined) {
   const shared = useMemo(() => decodeOutline(sharedRow?.outline), [sharedRow?.outline])
   const bunkers = useMemo(
     () =>
-      (row?.bunkers ?? []).flatMap((s) => {
-        try {
-          const r = decodePolyline(s)
-          return r.length >= 3 ? [softRing(r)] : []
-        } catch {
-          return []
-        }
-      }),
+      drawnBunkers(
+        (row?.bunkers ?? []).flatMap((s) => {
+          try {
+            const r = decodePolyline(s)
+            return r.length >= 3 ? [r] : []
+          } catch {
+            return []
+          }
+        }),
+      ),
     [row?.bunkers],
   )
   const players = shared ? (sharedRow?.players ?? null) : null

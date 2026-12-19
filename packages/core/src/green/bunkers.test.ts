@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GeoPoint } from '../shot-dispersion-geo'
-import { bunkerSpan, bunkerTagSpot, greensideBunkers, pinToBunkers, ringGapM, sandStipple, softRing } from './bunkers'
+import { bunkerSpan, bunkerTagSpot, greensideBunkers, mergeTouchingBunkers, pinToBunkers, ringGapM, sandStipple, softRing } from './bunkers'
+import { pointInRing } from '../green-outline'
+import { decodePolyline } from './polyline'
 
 // Rings built in metres about a point near Oklahoma City (same metres-per-degree as the module).
 const LAT0 = 35.5
@@ -86,5 +88,58 @@ describe('sandStipple', () => {
     const centres = [...d.matchAll(/M(-?[\d.]+) (-?[\d.]+)a([\d.]+)/g)].map((m) => [Number(m[1]) + Number(m[3]), Number(m[2])])
     expect(centres.length).toBeGreaterThan(20)
     expect(centres.every(([x, y]) => x! >= 0 && y! >= 0 && x! + y! <= 20)).toBe(true)
+  })
+})
+
+describe('mergeTouchingBunkers', () => {
+  const areaM2 = (r: GeoPoint[]) => {
+    let a = 0
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      a += (r[j]!.lng - LNG0) * M_LNG * (r[i]!.lat - LAT0) * M_LAT - (r[i]!.lng - LNG0) * M_LNG * (r[j]!.lat - LAT0) * M_LAT
+    }
+    return Math.abs(a / 2)
+  }
+
+  it('one bunker split into two ways that share an edge becomes one, the size of both', () => {
+    const out = mergeTouchingBunkers([rect(0, 0, 6, 4), rect(6, 0, 5, 4)])
+    expect(out).toHaveLength(1)
+    expect(areaM2(out[0]!)).toBeCloseTo(44, -0.5)
+  })
+
+  it('merges transitively: A touches B touches C, A and C apart', () => {
+    expect(mergeTouchingBunkers([rect(0, 0, 4, 4), rect(4, 0, 4, 4), rect(8, 0, 4, 4)])).toHaveLength(1)
+  })
+
+  it('follows both shapes, never a hull: an L keeps its inside corner as grass', () => {
+    const [l] = mergeTouchingBunkers([rect(0, 0, 10, 3), rect(0, 3, 3, 7)])
+    expect(pointInRing(at(1.5, 8), l!)).toBe(true)
+    expect(pointInRing(at(8.5, 1.5), l!)).toBe(true)
+    expect(pointInRing(at(7, 7), l!)).toBe(false)
+  })
+
+  it('a bunker stored twice is drawn once, unchanged', () => {
+    const b = rect(0, 0, 5, 5)
+    expect(mergeTouchingBunkers([b, [...b]])).toEqual([b])
+  })
+
+  it('leaves bunkers half a metre apart as two (real pot bunkers sit this close)', () => {
+    const pair = [rect(0, 0, 4, 4), rect(4.5, 0, 4, 4)]
+    expect(mergeTouchingBunkers(pair)).toEqual(pair)
+  })
+
+  // Prod hole 03dc428b: one bunker traced twice in OSM, the two ways overlapping.
+  it('merges a real OSM bunker mapped as two overlapping ways', () => {
+    const ways = ['_axxcAnfd_vDJ]SMGSBKJKTCRNTi@K?MKKGKGKDMDIH?NCHGDEHCP@RHRPL', 'i}wxcAzgd_vDPGDK@GB[AMCGGMGKMOEICIEKOEOCUh@HJ@NCLKBMBKCK\\H@FDFBDHDJH@HAJCJEHBHN'].map(decodePolyline)
+    const out = mergeTouchingBunkers(ways)
+    expect(out).toHaveLength(1)
+    for (const w of ways) for (const p of w) expect(ringGapM([p, p, p], out[0]!)).toBeLessThan(0.3)
+  })
+
+  // Quail Creek G&CC hole 1 (OSM ways 467551668 + 467551669): the satellite shows one bunker, but the ways are
+  // 3.0 m apart, as far as many real pairs of separate bunkers; merging can't fix it without merging those too.
+  it('keeps the Quail Creek hole 1 pair as two: they do not touch', () => {
+    const ways = ['}r{{bAvetbyDh@AXe@VmA@e@Yo@Uo@YSe@TKPA`@Lh@?VW?YTCb@H`@TPTL', 'wl{{bAtctbyDTCXcAEiAB]Ys@O_@Uk@MGUA[NMRNh@X\\GPETDPJ\\?z@HZNT'].map(decodePolyline)
+    expect(ringGapM(ways[0]!, ways[1]!)).toBeCloseTo(3, 1)
+    expect(mergeTouchingBunkers(ways)).toEqual(ways)
   })
 })
