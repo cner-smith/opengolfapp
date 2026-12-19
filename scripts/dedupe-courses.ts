@@ -12,8 +12,8 @@
 // two rows the pair test calls different courses (joined through a third row),
 // a loser with a player-made tee, a loser hole with scores whose same-number
 // keeper hole is a different hole (pins over 50 m apart, or a loop repeat), and
-// more than MAX_CONFLICTS such holes in all. A group whose losers have rounds or
-// scores runs only when named with --group.
+// more than MAX_CONFLICTS such holes in all. A group with player rounds or scores
+// on any of its rows runs only when named with --group.
 //
 // Dry run by default. --apply needs --only and/or --group. It first writes every
 // row the chosen groups touch (courses, holes, green_maps, hole_tees,
@@ -256,7 +256,7 @@ async function buildGroups(): Promise<Group[]> {
       losers,
       plan,
       refused,
-      needsName: losers.some((c) => c.rounds > 0 || c.holeScores > 0),
+      needsName: [keeper, ...losers].some((c) => c.rounds > 0 || c.holeScores > 0),
       holes,
     }
   })
@@ -270,15 +270,20 @@ const pinMetres = (a: MergeHole | undefined, b: MergeHole | undefined) =>
 function report(g: Group, selected: boolean) {
   const p = g.plan
   const scored = p.remapHoles.reduce((n, r) => n + (g.holes.get(r.from)?.scores ?? 0), 0)
+  // The keeper's hole takes the loser's pin (and tee, yardage) where it has none (0078).
+  const pinFills = p.remapHoles.filter((r) => g.holes.get(r.to)?.pinLat == null && g.holes.get(r.from)?.pinLat != null).length
   const tag = g.refused.length ? `REFUSED ${g.refused.join(',')}` : g.needsName && !named.has(g.id) ? 'NEEDS --group' : selected ? 'SELECTED' : 'ok'
   console.log(
     `${g.id} ${g.kind} ${tag}\n  keep ${label(g.keeper)}\n` +
       g.losers.map((c) => `  fold ${label(c)}`).join('\n') +
-      `\n  holes: ${p.moveHoles.length} move, ${p.remapHoles.length} by number (${scored} scores, ${p.remapHoles.filter((r) => r.greenMap).length} green maps); ` +
+      `\n  holes: ${p.moveHoles.length} move, ${p.remapHoles.length} by number (${scored} scores, ${p.remapHoles.filter((r) => r.greenMap).length} green maps, ${pinFills} pins filled); ` +
       `tees: ${p.moveTees.length} move, ${p.remapTees.length} by colour; conflicts ${p.conflicts.length}`,
   )
   for (const c of p.conflicts) console.log(`    conflict hole ${c.number} ${c.reason}${c.metres != null ? ` ${c.metres} m` : ''}${c.scores ? ` ${c.scores} scores` : ''}`)
   if (g.needsName) {
+    const kept = [...g.holes.values()].filter((h) => h.courseId === g.keeper.id && h.scores > 0)
+    if (kept.length)
+      console.log(`    keeper's ${kept.length} scored holes (${kept.reduce((n, h) => n + h.scores, 0)} scores) stay as they are`)
     for (const r of p.remapHoles) {
       const from = g.holes.get(r.from)
       const to = g.holes.get(r.to)
@@ -356,7 +361,11 @@ async function main() {
   }
   const reasons = countBy(groups.flatMap((g) => g.refused), (r) => r)
   console.log(`refused: ${[...reasons].map(([r, n]) => `${r} ${n}`).join(', ') || 'none'}`)
-  console.log(`conflicts (no scores, loser hole dropped): ${groups.reduce((n, g) => n + g.plan.conflicts.filter((c) => !c.scores).length, 0)}`)
+  const open = groups.filter((g) => !g.refused.length)
+  console.log(
+    `loser holes dropped as strays (number taken by a different keeper hole), in groups not refused: ` +
+      `${open.reduce((n, g) => n + g.plan.conflicts.length, 0)} in ${open.filter((g) => g.plan.conflicts.length).length} groups`,
+  )
   for (const id of named) if (!groups.some((g) => g.id === id || g.keeper.id === id)) console.log(`--group ${id}: no such group`)
   console.log(`\n${chosen.length} groups selected (${chosen.reduce((n, g) => n + g.losers.length, 0)} rows to fold)`)
   if (!apply || chosen.length === 0) return

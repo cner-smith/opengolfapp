@@ -142,6 +142,14 @@ begin
     update hole_tees p set hole_id = r.t where p.hole_id = r.f
        and not exists (select 1 from hole_tees q where q.hole_id = r.t and q.course_tee_id = p.course_tee_id);
     update holes set loop_of = r.t where loop_of = r.f;
+    -- The keeper's hole takes the loser's tee, pin or yardage where it has none
+    -- (a player's hand-made copy beside the OSM row). Par and stroke index stay.
+    update holes k set tee_lat = l.tee_lat, tee_lng = l.tee_lng from holes l
+     where k.id = r.t and l.id = r.f and k.tee_lat is null and l.tee_lat is not null;
+    update holes k set pin_lat = l.pin_lat, pin_lng = l.pin_lng from holes l
+     where k.id = r.t and l.id = r.f and k.pin_lat is null and l.pin_lat is not null;
+    update holes k set yards = l.yards from holes l
+     where k.id = r.t and l.id = r.f and k.yards is null and l.yards is not null;
     delete from holes h where h.id = r.f and not exists (select 1 from hole_scores s where s.hole_id = h.id);
     get diagnostics v_n = row_count;
     if v_n <> 1 then raise exception 'remap: hole % still has scores', r.f; end if;
