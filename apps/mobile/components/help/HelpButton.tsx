@@ -9,7 +9,8 @@ import { FONT_CAP, P, R } from '../paper/tokens'
 // Pull-only contextual help. A "?" key opens a centered fade Modal with the
 // topic body + optional Learn link. Never auto-opens; dismiss via backdrop or
 // Close. topicId is the HelpTopicId union (compile-checked, not a bare string).
-export function HelpButton({ topicId }: { topicId: HelpTopicId }) {
+// `from` names the screen, so the article's back returns to it.
+export function HelpButton({ topicId, from }: { topicId: HelpTopicId; from: 'insights' }) {
   const [open, setOpen] = useState(false)
   const router = useRouter()
   const topic = getHelpTopic(topicId)
@@ -45,7 +46,8 @@ export function HelpButton({ topicId }: { topicId: HelpTopicId }) {
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { fontSize: 14, lineHeight: 21, color: P.ink }]}>
                   {topic.body}
                 </Text>
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                {/* Wraps at a large font on a narrow phone rather than pushing a key off the card. */}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
                   {topic.articleId && (
                     <Key
                       accessibilityLabel={`Read more: ${topic.title}`}
@@ -53,7 +55,7 @@ export function HelpButton({ topicId }: { topicId: HelpTopicId }) {
                         setOpen(false)
                         router.push({
                           pathname: '/(app)/learn/[article]',
-                          params: { article: topic.articleId! },
+                          params: { article: topic.articleId!, from },
                         })
                       }}
                       faceStyle={{ minHeight: 42, paddingHorizontal: 14 }}

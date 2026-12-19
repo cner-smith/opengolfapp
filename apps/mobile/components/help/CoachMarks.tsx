@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { BackHandler, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
 import { useAuth } from '../../hooks/useAuth'
@@ -23,6 +24,41 @@ type Rect = { x: number; y: number; w: number; h: number }
 type Measure = () => Promise<Rect | null>
 
 const Ctx = createContext<Map<string, Measure> | null>(null)
+// The scroll view a target sits in, if any: a target scrolled under the
+// header is still inside the window but can't be seen.
+const ClipCtx = createContext<RefObject<View | null> | null>(null)
+
+/** Wraps a scroll view, so tips skip targets scrolled out of it. */
+export function CoachClip({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const ref = useRef<View>(null)
+  return (
+    <ClipCtx.Provider value={ref}>
+      <View ref={ref} collapsable={false} style={style}>
+        {children}
+      </View>
+    </ClipCtx.Provider>
+  )
+}
+
+function rectOf(v: View | null | undefined): Promise<Rect | null> {
+  return new Promise((resolve) => {
+    if (!v) return resolve(null)
+    v.measureInWindow((x, y, w, h) => resolve(w > 0 && h > 0 ? { x, y, w, h } : null))
+  })
+}
+
+// A tall target (the whole card) counts once this much of it shows.
+const MIN_SHOWN = 120
+
+/** The part of `r` inside `box`, or null when too little of it shows to point at. */
+export function shownPart(r: Rect, box: Rect): Rect | null {
+  const x = Math.max(r.x, box.x)
+  const y = Math.max(r.y, box.y)
+  const w = Math.min(r.x + r.w, box.x + box.w) - x
+  const h = Math.min(r.y + r.h, box.y + box.h) - y
+  if (w < Math.min(r.w, MIN_SHOWN) - 1 || h < Math.min(r.h, MIN_SHOWN) - 1) return null
+  return { x, y, w, h }
+}
 
 export function CoachProvider({ children }: { children: ReactNode }) {
   const registry = useRef(new Map<string, Measure>()).current
@@ -32,20 +68,19 @@ export function CoachProvider({ children }: { children: ReactNode }) {
 /** Wraps a control so the overlay can find it on screen. */
 export function CoachTarget({ id, children, style }: { id: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const registry = useContext(Ctx)
+  const clip = useContext(ClipCtx)
   const ref = useRef<View>(null)
   useEffect(() => {
     if (!registry) return
-    const measure: Measure = () =>
-      new Promise((resolve) => {
-        const v = ref.current
-        if (!v) return resolve(null)
-        v.measureInWindow((x, y, w, h) => resolve(w > 0 && h > 0 ? { x, y, w, h } : null))
-      })
+    const measure: Measure = async () => {
+      const [r, box] = await Promise.all([rectOf(ref.current), clip ? rectOf(clip.current) : null])
+      return r && box ? shownPart(r, box) : r
+    }
     registry.set(id, measure)
     return () => {
       if (registry.get(id) === measure) registry.delete(id)
     }
-  }, [registry, id])
+  }, [registry, clip, id])
   return (
     <View ref={ref} collapsable={false} style={style}>
       {children}
@@ -81,13 +116,14 @@ export function CoachOverlay({ steps, onClose }: { steps: CoachStep[] | null; on
   const [shown, setShown] = useState<{ step: CoachStep; rect: Rect }[] | null>(null)
   const [i, setI] = useState(0)
 
-  // A target's rect relative to this overlay's own window origin.
+  // A target's rect relative to this overlay's own window origin; null when
+  // it's off screen (a scrolled card), so that step is skipped.
   const measureRel = useCallback(async (id: string): Promise<Rect | null> => {
-    const origin = await new Promise<{ x: number; y: number }>((res) =>
-      rootRef.current ? rootRef.current.measureInWindow((x, y) => res({ x, y })) : res({ x: 0, y: 0 }),
-    )
+    const root = await rectOf(rootRef.current)
     const r = await registry?.get(id)?.()
-    return r ? { ...r, x: r.x - origin.x, y: r.y - origin.y } : null
+    if (!r) return null
+    if (!root) return r
+    return shownPart({ ...r, x: r.x - root.x, y: r.y - root.y }, { x: 0, y: 0, w: root.w, h: root.h })
   }, [registry])
 
   // Measure every target on open to drop the ones not on screen (the dock and
@@ -151,12 +187,15 @@ export function CoachOverlay({ steps, onClose }: { steps: CoachStep[] | null; on
   const cur = shown?.[i]
   const next = () => (shown && i < shown.length - 1 ? setI(i + 1) : close())
   // The root renders as soon as it's open so it can be measured; the scrim
-  // waits for the first measurement.
+  // waits for the first measurement. The screen behind hides itself from
+  // screen readers while tips are open (Android); accessibilityViewIsModal
+  // does it on iOS. The scrim's tap is for sighted players only: the note's
+  // own keys are the screen reader's way through.
   return (
-    <View ref={rootRef} collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 }}>
+    <View ref={rootRef} collapsable={false} accessibilityViewIsModal style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 }}>
       {cur && shown && (
         <>
-          <Pressable accessibilityLabel="Next tip" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={next}>
+          <Pressable accessible={false} importantForAccessibility="no" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={next}>
             <Scrim W={W} H={H} rect={cur.rect} />
           </Pressable>
           <View
@@ -229,11 +268,23 @@ function Note(p: {
   onSkip: () => void
 }) {
   const [h, setH] = useState(0)
+  const insets = useSafeAreaInsets()
   const w = Math.min(NOTE_W, p.W - 32)
   const left = Math.max(16, Math.min(p.W - 16 - w, p.rect.x + p.rect.w / 2 - w / 2))
-  // Below the target when it sits in the top half, above it otherwise.
-  const below = p.rect.y + p.rect.h / 2 < p.H / 2
-  const top = below ? p.rect.y + p.rect.h + PAD + 14 : p.rect.y - PAD - 14 - h
+  // Below the target when it sits in the top half, above it otherwise, unless
+  // only the other side fits (or, neither fitting, has more room); then kept
+  // inside the safe area, over the target if it must be (a large font).
+  const minTop = insets.top + 8
+  const maxTop = p.H - insets.bottom - 8 - h
+  const belowTop = p.rect.y + p.rect.h + PAD + 14
+  const aboveTop = p.rect.y - PAD - 14 - h
+  const fitsBelow = belowTop <= maxTop
+  const fitsAbove = aboveTop >= minTop
+  const below =
+    fitsBelow === fitsAbove
+      ? fitsBelow ? p.rect.y + p.rect.h / 2 < p.H / 2 : maxTop - belowTop > aboveTop - minTop
+      : fitsBelow
+  const top = Math.max(minTop, Math.min(maxTop, below ? belowTop : aboveTop))
   const last = p.index === p.count - 1
   return (
     <HardShadow dx={3} dy={3} style={{ position: 'absolute', left, top, width: w, opacity: h ? 1 : 0 }}>
@@ -297,6 +348,8 @@ export function useCoach(steps: CoachStep[] | null, tour: CoachStep[] | null = s
   }, [steps, tour, userId])
   return {
     steps: open,
+    /** False while the screen has no tips to show (a sheet or view covers it). */
+    available: steps != null,
     openHelp: () => steps && setOpen(steps),
     close: () => setOpen(null),
   }

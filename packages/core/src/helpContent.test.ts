@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { HELP_TOPICS, getHelpTopic } from './helpContent'
+import { HELP_TOPICS, getHelpTopic, type HelpTopic } from './helpContent'
 import { findLearnArticle } from './learn'
 
 describe('helpContent', () => {
@@ -19,7 +19,7 @@ describe('helpContent', () => {
   // articleId must resolve to a real, PUBLISHED Learn article, so a future
   // Learn rename/unpublish trips CI here instead of dead-linking "Learn more".
   it('every articleId resolves to a published Learn article', () => {
-    for (const t of Object.values(HELP_TOPICS)) {
+    for (const t of Object.values(HELP_TOPICS) as HelpTopic[]) {
       if (!t.articleId) continue
       const found = findLearnArticle(t.articleId)
       expect(found, `help topic '${t.id}' -> unknown article '${t.articleId}'`).not.toBeNull()

@@ -23,11 +23,11 @@ const CARDS = [
   },
   {
     title: 'On the course, keep it light',
-    body: 'At each shot: mark your ball, then set your aim — or just let GPS follow you. Details like club and lie come later, in a quick end-of-hole summary — always optional.',
+    body: 'At each shot: mark your ball, then set your aim — or skip the aim. Details like club and lie come later, in a quick end-of-hole review — always optional.',
   },
   {
     title: "Then see where you're losing strokes",
-    body: 'Stats, shot patterns, and a practice plan build up as you log. Start with one round.',
+    body: 'Stats, shot patterns, and a practice plan build up with every round you log.',
   },
 ] as const
 
@@ -136,13 +136,13 @@ export function IntroTour({ visible, onDismiss, onStartRound }: IntroTourProps) 
             <>
               <Key
                 tone="primary"
-                accessibilityLabel="Start my first round"
+                accessibilityLabel="Start a round"
                 onPress={onStartRound}
                 style={{ marginBottom: 12 }}
                 faceStyle={{ minHeight: 52 }}
               >
                 <KeyText tone="primary" bold size={15}>
-                  Start my first round
+                  Start a round
                 </KeyText>
               </Key>
               <Key accessibilityLabel="Skip — I'll explore first" onPress={onDismiss} faceStyle={{ minHeight: 46 }}>

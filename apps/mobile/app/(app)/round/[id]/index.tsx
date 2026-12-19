@@ -203,8 +203,10 @@ function RoundScreen() {
   // One paper confirm at a time — iOS presents one modal per presenter (#293).
   const [dialog, setDialog] = useState<'leave' | 'delete' | 'share' | null>(null)
   // Coach marks (#900), one set per tab: first-time tips open on their own,
-  // "?" shows them all. Nothing while the shot sheet or a dialog is up.
-  const coach = useCoach(shotsForHole || dialog ? null : view === 'map' ? PAST_STEPS : PAST_CARD_STEPS)
+  // "?" shows them all. Nothing while the shot sheet, a dialog or the map's
+  // green view is up: the map tips' controls sit under the green view.
+  const [greenOpen, setGreenOpen] = useState(false)
+  const coach = useCoach(shotsForHole || dialog || greenOpen ? null : view === 'map' ? PAST_STEPS : PAST_CARD_STEPS)
 
   useEffect(() => {
     if (!id) return
@@ -717,6 +719,12 @@ function RoundScreen() {
   return (
     <CoachProvider>
     <PaperSurface style={{ flex: 1 }}>
+      {/* Tips cover the round: screen readers can't reach behind them either. */}
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={coach.steps != null}
+        importantForAccessibility={coach.steps != null ? 'no-hide-descendants' : 'auto'}
+      >
       {/* Round header (#611 §19.1), above both tabs. On the Map tab it runs
           on into PastRoundMap's hole block, which draws the rule under both. */}
       <View
@@ -773,7 +781,7 @@ function RoundScreen() {
               <KeyText>Share</KeyText>
             </Key>
           )}
-          <Key accessibilityLabel="What's on this screen" onPress={coach.openHelp} style={{ marginLeft: 8 }} faceStyle={{ width: 44, minHeight: 44 }}>
+          <Key accessibilityLabel="What's on this screen" onPress={coach.openHelp} disabled={!coach.available} style={{ marginLeft: 8 }} faceStyle={{ width: 44, minHeight: 44 }}>
             <Text maxFontSizeMultiplier={1} style={[TYPE.serif, { fontSize: 20, lineHeight: 24, color: P.ink }]}>{'?\u2009'}</Text>
           </Key>
         </View>
@@ -885,6 +893,7 @@ function RoundScreen() {
           // As delete_shot leaves them: the later shots renumbered.
           onShotRemoved={(shotId) => setShots((prev) => withoutShot(prev, shotId))}
           onHoleScoreChanged={applyMapHoleScore}
+          onGreenOpen={setGreenOpen}
         />
         </TabBody>
       )}
@@ -935,6 +944,7 @@ function RoundScreen() {
         onCancel={() => setDialog(null)}
       />
       {shareModel && <ShareChooser model={shareModel} visible={dialog === 'share'} onClose={() => setDialog(null)} />}
+      </View>
       <CoachOverlay steps={coach.steps} onClose={coach.close} />
     </PaperSurface>
     </CoachProvider>
