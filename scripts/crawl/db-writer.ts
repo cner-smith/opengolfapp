@@ -1,6 +1,7 @@
 // All Supabase writes go through this module. Keeping the surface
 // narrow makes it easier to audit when migrating to a different
 // backend or wrapping in retries.
+import { pinClaimKey } from '@oga/core'
 import { supabase } from './client'
 import type {
   CrawlStateRow,
@@ -34,6 +35,10 @@ export async function findCourseByExternalId(externalId: string): Promise<string
 // can't fire. Manual user-created courses (no external_id) NEVER come
 // through here — they go through createCourse() in the web hooks and
 // stay plain inserts.
+//
+// A row merged into another course (courses.merged_into, 0078) is a tombstone:
+// it is left as it is and its mergedInto comes back, so the caller writes no
+// holes, tees or greens to it.
 export async function upsertCourse(args: {
   externalId: string
   name: string
@@ -41,7 +46,7 @@ export async function upsertCourse(args: {
   state: string | null
   lat: number | null
   lng: number | null
-}): Promise<{ id: string }> {
+}): Promise<{ id: string; mergedInto: string | null }> {
   const row = {
     external_id: args.externalId,
     name: args.name,
@@ -50,20 +55,26 @@ export async function upsertCourse(args: {
     lat: args.lat,
     lng: args.lng,
   }
-  const existingId = await findCourseByExternalId(args.externalId)
-  if (existingId) {
+  const found = await supabase
+    .from('courses')
+    .select('id, merged_into')
+    .eq('external_id', args.externalId)
+    .maybeSingle()
+  if (found.error) throw found.error
+  if (found.data?.merged_into) return { id: found.data.id, mergedInto: found.data.merged_into }
+  if (found.data) {
     const { data, error } = await supabase
       .from('courses')
       .update(row)
-      .eq('id', existingId)
+      .eq('id', found.data.id)
       .select('id')
       .single()
     if (error || !data) throw error ?? new Error('course update failed')
-    return { id: data.id }
+    return { id: data.id, mergedInto: null }
   }
   const { data, error } = await supabase.from('courses').insert(row).select('id').single()
   if (error || !data) throw error ?? new Error('course insert failed')
-  return { id: data.id }
+  return { id: data.id, mergedInto: null }
 }
 
 export async function upsertHoles(courseId: string, holes: OgaHole[]): Promise<void> {
@@ -112,6 +123,7 @@ export async function fetchCourseGeoForState(state: string): Promise<CourseGeo[]
       .eq('state', state)
       .not('lat', 'is', null)
       .not('lng', 'is', null)
+      .is('merged_into', null)
       .range(from, from + PAGE_SIZE - 1)
     if (error) {
       throw new Error(
@@ -201,6 +213,7 @@ export async function fetchCoursesForState(state: string): Promise<CourseFull[]>
       .eq('state', state)
       .not('lat', 'is', null)
       .not('lng', 'is', null)
+      .is('merged_into', null)
       .range(from, from + PAGE_SIZE - 1)
     if (error) {
       throw new Error(
@@ -300,6 +313,10 @@ export async function mergeAndDeletePhantom(phantomId: string, realId: string): 
   const holes = await supabase.from('holes').delete().eq('course_id', phantomId)
   if (holes.error)
     throw new Error(`merge: delete dup holes ${phantomId} failed: ${holes.error.message}`)
+  // Tombstones merged into the phantom (0078) now point at the real course.
+  const tomb = await supabase.from('courses').update({ merged_into: realId }).eq('merged_into', phantomId)
+  if (tomb.error)
+    throw new Error(`merge: repoint merged rows ${phantomId}->${realId} failed: ${tomb.error.message}`)
   const course = await supabase.from('courses').delete().eq('id', phantomId)
   if (course.error)
     throw new Error(`merge: delete dup course ${phantomId} failed: ${course.error.message}`)
@@ -339,6 +356,33 @@ export async function fetchCoursesWithHoleGeometry(
     }
   }
   return have
+}
+
+// Every pin already on one of these courses' holes, as pinClaimKey -> course id.
+// The hole passes drop a hole whose pin another course already carries, so two
+// overlapping polygons (or a listing inside one) don't both get the same holes
+// (prod dedupe 2026-12-18). Chunked and paged like fetchCoursesWithHoleGeometry.
+export async function fetchPinClaims(courseIds: string[]): Promise<Map<string, string>> {
+  const claims = new Map<string, string>()
+  const CHUNK = 200
+  const PAGE = 1000
+  for (let i = 0; i < courseIds.length; i += CHUNK) {
+    const chunk = courseIds.slice(i, i + CHUNK)
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('holes')
+        .select('course_id, pin_lat, pin_lng')
+        .in('course_id', chunk)
+        .not('pin_lat', 'is', null)
+        .not('pin_lng', 'is', null)
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(`pin claims fetch failed: ${error.message ?? JSON.stringify(error)}`)
+      for (const h of data ?? []) claims.set(pinClaimKey(h.pin_lat, h.pin_lng), h.course_id)
+      if ((data?.length ?? 0) < PAGE) break
+    }
+  }
+  return claims
 }
 
 export async function upsertTees(courseId: string, tees: OgaTee[]): Promise<void> {
@@ -398,6 +442,7 @@ export async function fetchOsmCoursesForState(state: string): Promise<CourseRowM
       .select('id, name, external_id')
       .eq('state', state)
       .like('external_id', 'osm_%')
+      .is('merged_into', null)
       .range(from, from + PAGE_SIZE - 1)
     if (error) {
       throw new Error(

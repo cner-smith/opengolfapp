@@ -381,7 +381,7 @@ export async function crawlOpenGolfApi(
           }
           const city = (detail.city ?? item.city ?? '').trim() || null
           const stateCode = (detail.state ?? item.state ?? state).trim() || null
-          const { id: courseId } = await upsertCourse({
+          const { id: courseId, mergedInto } = await upsertCourse({
             externalId,
             name: detail.name,
             city,
@@ -389,6 +389,11 @@ export async function crawlOpenGolfApi(
             lat: detail.lat ?? item.lat ?? null,
             lng: detail.lng ?? item.lng ?? null,
           })
+          if (mergedInto) {
+            // A duplicate folded into another course (0078): no holes or tees on it.
+            await sleep(OPENGOLFAPI_DELAY_MS)
+            continue
+          }
           // Holes + tees always re-upserted from the freshly-fetched
           // detail. Their own upsert keys (course_id,number /
           // course_id,tee_color) keep this idempotent.
