@@ -84,6 +84,9 @@ interface MapViewProps {
   placedPoints: PlacedPoint[]
   placedAims: (PlacedPoint | null)[]
   aimMode: boolean
+  /** First-use aim hint, shown in the chrome's instruction line. */
+  aimHint: boolean
+  onDismissAimHint: () => void
   /** True when the active hole has neither tee nor pin coordinates in
    *  the DB — drives the dismissable notice banner above the map. */
   missingHoleLayout: boolean
@@ -161,6 +164,8 @@ export function MapView({
   placedPoints,
   placedAims,
   aimMode,
+  aimHint,
+  onDismissAimHint,
   missingHoleLayout,
   isLiveEntry,
   pinOverride,
@@ -442,6 +447,8 @@ export function MapView({
     remainingToPin,
     pinAvailable: effectivePin != null,
     aimMode,
+    aimHint,
+    onDismissAimHint,
     aimsSet: placedAims.filter((a) => a != null).length,
     holeNumber: activeHoleNumber,
     needsTee,

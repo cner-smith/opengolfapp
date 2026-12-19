@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { P } from '../map/PaperChrome'
+import { keepTabIn } from '../../../hooks/useDialogFocus'
 
 // The phone's green sheet (#1489): a modal over the round. The caller makes
 // the round behind it inert; this takes focus in on open, keeps Tab inside
@@ -55,20 +56,4 @@ export function GreenSheet({ holeNumber, onClose, children }: { holeNumber: numb
       {children}
     </div>
   )
-}
-
-// Tab past the sheet's last control comes round to its first (Shift+Tab the other way).
-function keepTabIn(root: HTMLElement | null, e: KeyboardEvent) {
-  if (!root) return
-  const els = [...root.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
-    (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
-  )
-  const first = els[0]
-  const last = els[els.length - 1]
-  if (!first || !last) return
-  const at = document.activeElement
-  if (e.shiftKey ? at === first || !root.contains(at) : at === last || !root.contains(at)) {
-    e.preventDefault()
-    ;(e.shiftKey ? last : first).focus()
-  }
 }

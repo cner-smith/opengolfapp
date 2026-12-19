@@ -51,3 +51,24 @@ test.describe('Phone tab bar (signed in)', () => {
     await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Profile', exact: true })).toBeVisible()
   })
 })
+
+// #1937: the "?" opens a named panel under it that never covers the "?",
+// and Escape closes it with focus back on the "?".
+test.describe('Insights help (signed in, phone)', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('the help panel sits under its "?" and Escape hands focus back', async ({ page }) => {
+    await page.goto('/insights?view=scoring')
+    const help = page.getByRole('button', { name: /^Help:/ })
+    await help.click()
+    const panel = page.getByRole('region', { name: 'Reading your stats' })
+    await expect(panel).toBeVisible()
+    const [b, p] = [await help.boundingBox(), await panel.boundingBox()]
+    expect(p!.y).toBeGreaterThanOrEqual(b!.y + b!.height)
+    expect(p!.x).toBeGreaterThanOrEqual(0)
+    expect(p!.x + p!.width).toBeLessThanOrEqual(360)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    expect(await help.evaluate((el) => el === document.activeElement)).toBe(true)
+  })
+})

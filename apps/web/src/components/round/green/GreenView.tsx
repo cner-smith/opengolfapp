@@ -200,6 +200,16 @@ const linkStyle: CSSProperties = { ...sans, alignSelf: 'flex-start', justifySelf
 function LookOff({ greenId, holeNumber, onRedraw }: { greenId: string; holeNumber: number; onRedraw: () => void }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  // The trigger and the choices swap places, so focus would fall to the page
+  // each way: it goes to the choices on open and back to the trigger after.
+  const trigger = useRef<HTMLButtonElement>(null)
+  const choices = useRef<HTMLDivElement>(null)
+  const opened = useRef(false)
+  useEffect(() => {
+    if (open) choices.current?.querySelector('button')?.focus()
+    else if (opened.current) trigger.current?.focus()
+    opened.current ||= open
+  }, [open])
   const report = async (reason: 'slopes' | 'rebuilt') => {
     setOpen(false)
     const { error } = await reportGreen(supabase, greenId, reason)
@@ -207,9 +217,9 @@ function LookOff({ greenId, holeNumber, onRedraw }: { greenId: string; holeNumbe
   }
   if (!open)
     return (
-      <div style={{ display: 'grid', gap: 6 }}>
-        {note && <div style={{ ...sans, fontSize: 13, color: P.ink }}>{note}</div>}
-        <button type="button" onClick={() => { setNote(null); setOpen(true) }} style={linkStyle}>
+      <div>
+        <div role="status" style={{ ...sans, fontSize: 13, color: P.ink, marginBottom: note ? 6 : 0 }}>{note}</div>
+        <button ref={trigger} type="button" onClick={() => { setNote(null); setOpen(true) }} style={linkStyle}>
           Look off? Fix it ›
         </button>
       </div>
@@ -225,9 +235,9 @@ function LookOff({ greenId, holeNumber, onRedraw }: { greenId: string; holeNumbe
     </button>
   )
   return (
-    <div role="group" aria-label={`What looks off on hole ${holeNumber}?`} style={{ display: 'grid', gap: 8 }}>
+    <div ref={choices} role="group" aria-label={`What looks off on hole ${holeNumber}?`} style={{ display: 'grid', gap: 8 }}>
       <div style={{ ...serif, fontSize: 18, color: P.ink }}>What looks off on hole {holeNumber}?</div>
-      {row('The outline', 'Redraw it', () => { setOpen(false); onRedraw() })}
+      {row('The outline', 'Redraw it', () => { opened.current = false; setOpen(false); onRedraw() })}
       {row('The slopes', 'They don’t match the green you see', () => void report('slopes'))}
       {row('The green’s been rebuilt', 'New shape or new slopes since the survey', () => void report('rebuilt'))}
       <button type="button" onClick={() => setOpen(false)} style={{ ...linkStyle, fontWeight: 400, color: P.inkDim }}>
