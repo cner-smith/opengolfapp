@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { clubDistanceStats, isWholeRound, wholeRoundsPhrase } from '@oga/core'
+import { clubDistanceStats, isWholeRound, sgCoversPhrase, wholeRoundsPhrase } from '@oga/core'
 import { useDetailedStats } from '../../hooks/useDetailedStats'
 import { Skeleton } from './components/Section'
 import { StatsPreview } from './components/StatsPreview'
@@ -57,7 +57,7 @@ export function StatsPanel({ n }: { n: number }) {
         <StatsPreview />
       ) : (
         <>
-          <StrokesGainedSection data={stats.data} covers={covers} />
+          <StrokesGainedSection data={stats.data} covers={sgCoversPhrase(whole)} />
           <ScoringSection data={stats.data} />
           <BallStrikingSection data={stats.data} />
           <ShortGameSection data={stats.data} />
