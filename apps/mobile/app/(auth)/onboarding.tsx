@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -229,6 +229,7 @@ export default function MobileOnboarding() {
       style={{ flex: 1 }}
       contentContainerStyle={{ padding: 16, paddingTop: 14, paddingBottom: insets.bottom + 32 }}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
     >
       <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginBottom: 6 }]}>
         Welcome to OGA
@@ -428,8 +429,14 @@ function Chip({
   active: boolean
   onPress: () => void
 }) {
+  // The iOS decimal pad has no return key, and a tap a key handles doesn't
+  // close the keyboard under keyboardShouldPersistTaps="handled" (#1421).
+  const press = () => {
+    Keyboard.dismiss()
+    onPress()
+  }
   return (
-    <Key accessibilityLabel={label} latched={active} onPress={onPress} faceStyle={{ minHeight: 40, paddingHorizontal: 12 }}>
+    <Key accessibilityLabel={label} latched={active} onPress={press} faceStyle={{ minHeight: 40, paddingHorizontal: 12 }}>
       <KeyText size={13} bold={active}>
         {label}
       </KeyText>
@@ -461,8 +468,12 @@ function HandicapStepper({
   const stepKey = (delta: number, glyph: string, label: string) => (
     <Key
       accessibilityLabel={label}
-      onPress={() => onStep(delta)}
+      onPress={() => {
+        Keyboard.dismiss()
+        onStep(delta)
+      }}
       onLongPress={() => {
+        Keyboard.dismiss()
         stop()
         repeat.current = setInterval(() => {
           haptic('tick')
