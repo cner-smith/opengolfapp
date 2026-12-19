@@ -1,6 +1,7 @@
-import { Text, View } from 'react-native'
+import { useCallback } from 'react'
+import { BackHandler, Text, View } from 'react-native'
 import Animated, { useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { findLearnArticle, learnNeighbours, readingTimeMinutes, type LearnArticle } from '@oga/core'
 import { AppBar } from '../../../components/ui/AppBar'
 import { ArticleTop, BODY, C, KICKER, NudgeArrow, TITLE, usePressNudge } from '../../../components/learn/primitives'
@@ -20,6 +21,15 @@ export default function ArticleScreen() {
   const reduce = useReducedMotion()
   const { article: slug, from } = useLocalSearchParams<{ article: string; from?: string }>()
   const found = slug ? findLearnArticle(slug) : null
+  // From Insights' "?", Android Back goes back there too, not to Home.
+  useFocusEffect(useCallback(() => {
+    if (from !== 'insights') return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.navigate('/(app)/insights')
+      return true
+    })
+    return () => sub.remove()
+  }, [from, router]))
 
   // The bar reads 'Learn' until the article's title scrolls up under it, then
   // the title crossfades in over its last 24 dp; Reduce Motion swaps at the line.
@@ -42,8 +52,13 @@ export default function ArticleScreen() {
         progress={found ? progress : undefined}
         // To the list, popping to it when it's below (#1773). An article
         // opened straight from Home or Practice is alone in the Learn stack,
-        // and router.back() would leave the tab for Home.
-        back={{ label: 'Learn', onPress: () => router.dismissTo({ pathname: '/(app)/learn', params: { from } }) }}
+        // and router.back() would leave the tab for Home. Insights' "?" Learn
+        // more goes back to Insights.
+        back={
+          from === 'insights'
+            ? { label: 'Insights', onPress: () => router.navigate('/(app)/insights') }
+            : { label: 'Learn', onPress: () => router.dismissTo({ pathname: '/(app)/learn', params: { from } }) }
+        }
       />
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 18, paddingBottom: 64 }}>
         {!found ? (

@@ -32,7 +32,7 @@ import { HardShadow, Key, KeyText } from '../../paper/Paper'
 import { GolfMark, PencilDash, PencilTick } from '../../paper/GolfMark'
 import { Icon } from '../../paper/icons'
 import { FONT_CAP, P } from '../../paper/tokens'
-import { CoachTarget } from '../../help/CoachMarks'
+import { CoachClip, CoachTarget } from '../../help/CoachMarks'
 import { useCountUp } from '../../../hooks/useCountUp'
 import { getCached } from '../../../lib/screenCache'
 import { PencilDraw } from '../../paper/PencilDraw'
@@ -154,6 +154,8 @@ export function RoundScorecardTab({
   useEffect(() => seeCard(0), [cardY, viewH]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    // Tips skip what's scrolled out of this view (under the round header).
+    <CoachClip style={{ flex: 1 }}>
     <ScrollView
       ref={scroll}
       // iOS: scroll a focused score or Course stimp above the keyboard (Android pans).
@@ -236,6 +238,7 @@ export function RoundScorecardTab({
 
       {children}
     </ScrollView>
+    </CoachClip>
   )
 }
 
@@ -542,6 +545,7 @@ function HoleTable({
 
   return (
     <View style={{ marginTop: 28 }} onLayout={(e) => onLayoutY(e.nativeEvent.layout.y)}>
+      {/* The tip is about the whole card, so it spotlights all of it. */}
       <CoachTarget id="past.card">
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { fontSize: 24, color: P.ink }]}>Your card</Text>
@@ -554,7 +558,6 @@ function HoleTable({
           ))}
         </Text>
       </View>
-      </CoachTarget>
       <View
         style={{
           flexDirection: 'row',
@@ -678,6 +681,7 @@ function HoleTable({
           </View>
         )
       })}
+      </CoachTarget>
     </View>
   )
 }

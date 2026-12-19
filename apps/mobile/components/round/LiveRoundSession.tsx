@@ -442,6 +442,16 @@ export default function LiveRoundSession({
 
   const roundCovered = reviewOpen || menuOpen || coach.steps != null
 
+  // The first-aim hint shows for 3 s of dock time: held back while the aim
+  // tips cover the dock, and gone 3 s after it shows whatever the aim does.
+  const aimHintShown = finalState.aimHintVisible && coach.steps == null
+  const { setAimHintVisible } = finalState
+  useEffect(() => {
+    if (!aimHintShown) return
+    const t = setTimeout(() => setAimHintVisible(false), 3000)
+    return () => clearTimeout(t)
+  }, [aimHintShown, setAimHintVisible])
+
   const idle = useIdleBlackout({
     paused: activeDialog != null || scorecardOpen || deleteShotId != null,
     reading: rs === 'SET_AIM' || coach.steps != null || green.open,
@@ -791,7 +801,7 @@ export default function LiveRoundSession({
           onScrubRuler={setScrubPos}
           showRecenter={!editMode}
           onRecenter={() => recenterRef.current?.()}
-          aimHintVisible={finalState.aimHintVisible}
+          aimHintVisible={aimHintShown}
           onDismissAimHint={() => finalState.setAimHintVisible(false)}
           aimDragHint={finalState.aimDragHint}
           puttDistanceFt={puttDistanceFt}

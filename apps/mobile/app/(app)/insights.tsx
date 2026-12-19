@@ -72,7 +72,7 @@ export default function Insights() {
     <PaperSurface style={{ flex: 1 }}>
       {/* The same header on both sides, nothing to fade (#1640): the rounds
           window lives in the Scoring body, as on the web phone layout. */}
-      <AppBar title="Insights" right={<HelpButton topicId="stats" />} />
+      <AppBar title="Insights" right={<HelpButton topicId={view === 'patterns' ? 'patterns' : 'stats'} from="insights" />} />
       <View style={{ backgroundColor: BAND, paddingHorizontal: 18, paddingBottom: 12 }}>
         <Rocker
           options={[

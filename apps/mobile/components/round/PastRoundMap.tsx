@@ -114,6 +114,8 @@ interface PastRoundMapProps {
   onShotUpserted: (shot: ShotRow) => void
   onShotRemoved: (shotId: string) => void
   onHoleScoreChanged: (holeScore: HoleScoreRow) => void
+  /** The green view opened or closed (the round's tips wait while it's up). */
+  onGreenOpen: (open: boolean) => void
   /** Player handicap index for the hero's expected strokes; null = none set
    *  (or not loaded yet), so DEFAULT_HANDICAP. */
   handicap: number | null
@@ -138,6 +140,7 @@ export function PastRoundMap({
   onShotUpserted,
   onShotRemoved,
   onHoleScoreChanged,
+  onGreenOpen,
   handicap,
 }: PastRoundMapProps) {
 
@@ -842,6 +845,10 @@ export function PastRoundMap({
     })
     return () => sub.remove()
   }, [green.open, closeGreen])
+  useEffect(() => {
+    onGreenOpen(green.open)
+    return () => onGreenOpen(false)
+  }, [green.open, onGreenOpen])
   // Bottom-left over the map: the rocker while logging, the green key above it.
   const keyBottom = completed ? ROCKER_BOTTOM : ROCKER_BOTTOM + 47 + 8
   const cornerH = green.hasGreens ? keyBottom + 103 : ROCKER_BOTTOM + 47
