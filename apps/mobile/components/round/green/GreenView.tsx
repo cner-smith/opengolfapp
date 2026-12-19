@@ -103,6 +103,20 @@ export function useGreenView(i: GreenViewInput): {
   const { loaded, greens, saveMine } = useGreenMaps(i.courseId, i.holes, i.holeNumber, i.userId, i.offline)
   const greenId = i.hole ? i.hole.loop_of ?? i.hole.id : null
   const green = greenId ? greens.get(greenId) ?? null : null
+  // #1851: on Android, react-native-svg draws an <Image> only from Fresco's
+  // decoded-bitmap cache; on a miss it decodes in the background and draws the
+  // picture without it, then again when the decode lands (ImageView.java draw).
+  // So the first Slope or Height of a session drew its marks over a bare fill,
+  // then redrew. Image.getSize decodes the same request into that cache
+  // (ImageLoaderModule.getSize, fetchDecodedImage), off the UI thread. It runs
+  // for the hole on screen, not when the view opens: opened straight into
+  // Slope, the decode raced the first draw and lost (#1862).
+  // iOS loads the picture through its own async path either way.
+  const onScreen = green && typeof green.lidar === 'object' ? green.lidar : null
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    for (const uri of [onScreen?.slopeUri, onScreen?.heightUri]) if (uri) Image.getSize(uri).catch(() => {})
+  }, [onScreen?.slopeUri, onScreen?.heightUri])
   // Fix this green (#1504): "Look off?" asks what's off (#1415). The outline asks
   // when (the round keeps going), then the redraw; the slopes are reported.
   const [fix, setFix] = useState<'what' | 'when' | 'redraw' | null>(null)
@@ -429,8 +443,11 @@ function GreenDetail(p: {
   const noOutline = p.loaded && !p.green
   const panel = { x: 10, y: 10, w: W - 20, h: noOutline ? 240 : H - 20 - insets.bottom }
   // Room under the green for the read, the checks and Done, as laid out (it
-  // runs taller in Slope or Height, with bunkers, or with big text). The
-  // tallest seen so far holds, so the green doesn't jump between modes.
+  // runs taller in Slope or Height, with bunkers, or with big text; Detail
+  // measures Slope's read unseen from the start). The tallest seen so far
+  // holds, so the green doesn't jump between modes. A growth under 1 dp is
+  // layout rounding (the foot measured 83.8 or 84.2 by where it sat): taken,
+  // it resized the green and drew both pictures again (#1851).
   const [below, setBelow] = useState(0)
   const room = below ? 92 + 6 + below + 12 : 340 + (p.green?.bunkers.length ? 76 : 0)
   const G0 = Math.max(120, Math.min(panel.w - 28, panel.h - room))
@@ -497,7 +514,7 @@ function GreenDetail(p: {
               gsq={gsq}
               greenStyle={greenStyle}
               controlsStyle={controlsStyle}
-              onBelow={(h) => setBelow((b) => Math.max(b, Math.ceil(h)))}
+              onBelow={(h) => setBelow((b) => (h > b + 1 ? Math.ceil(h) : b))}
             />
           )}
           {p.ask === 'what' && <WhatsOff holeNumber={p.holeNumber} bottom={insets.bottom} onFix={p.onFix} onReport={p.onReport} />}
@@ -558,24 +575,13 @@ function Detail(
   },
 ) {
   const { green, frame, panel, G0, gsq } = p
-  const heights = useRef({ read: 0, foot: 0 })
-  const measure = (part: 'read' | 'foot', h: number) => {
+  const heights = useRef({ read: 0, unseen: 0, foot: 0 })
+  const measure = (part: 'read' | 'unseen' | 'foot', h: number) => {
     heights.current[part] = h
-    const { read, foot } = heights.current
-    if (read && foot) p.onBelow(read + foot)
+    const { read, unseen, foot } = heights.current
+    if (read && foot) p.onBelow(Math.max(read, unseen) + foot)
   }
   const lidar = typeof green.lidar === 'object' ? green.lidar : null
-  // #1851: on Android, react-native-svg draws an <Image> only from Fresco's
-  // decoded-bitmap cache; on a miss it decodes in the background and draws the
-  // picture without it, then again when the decode lands (ImageView.java draw).
-  // So the first Slope or Height of a session drew its marks over a bare fill,
-  // then redrew. Image.getSize decodes the same request into that cache
-  // (ImageLoaderModule.getSize, fetchDecodedImage), off the UI thread, while
-  // the view opens. iOS loads the picture through its own async path either way.
-  useEffect(() => {
-    if (Platform.OS !== 'android') return
-    for (const uri of [lidar?.slopeUri, lidar?.heightUri]) if (uri) Image.getSize(uri).catch(() => {})
-  }, [lidar?.slopeUri, lidar?.heightUri])
   const [pin, setPin] = useState<GeoPoint | null>(p.pin)
   const [dragging, setDragging] = useState(false)
   const { onHold } = p
@@ -628,7 +634,11 @@ function Detail(
     const top = c.top && topRef.current?.id === c.top.id ? topRef.current : null
     const { pics: next, turn } = switchPictures(c, to, top ? top.o.value : 1, reduce)
     // A dropped top is turned out too: it is drawn until the commit that removes it.
-    if (turn && top) fadeTop(top, turn.to, turn.fadeN, fadeEnded)
+    // A held top starts its fade out itself once the new bottom is drawn (PictureSlot).
+    if (turn && top) {
+      if (turn.to === 'hold') top.hold()
+      else fadeTop(top, turn.to, turn.fadeN, fadeEnded)
+    }
     setPictures(next)
   }
   // Anything else that changes the mode shown (Reduce Motion, a mode loaded
@@ -689,6 +699,54 @@ function Detail(
   const noMapState = green.lidar === 'pending' ? 'loading' : 'none'
   const [noMapHead, noMapLine] = outlineOnlyWords(noMapState, green.gridNote ?? null)
 
+  // The read under the green, the checks with it, for `mode`.
+  const read = (mode: GreenMode) => (
+    <>
+      <Text style={[TYPE.serif, { fontSize: 19, color: P.ink }]}>
+        {sheet
+          ? `Pin ${Math.round(sheet.onPaces)} paces on · ${Math.round(sheet.sidePaces)} from the ${sheet.side} edge`
+          : 'Set pin'}
+      </Text>
+      {!sheet && <Small style={{ marginTop: 2 }}>Drag the flag to where the cup is.</Small>}
+      {lidar && tilt && ends ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 8, gap: 6 }}>
+            {ends !== 'Level' && <Text style={[TYPE.body, { fontSize: 15, color: P.ink }]}>{ends} ·</Text>}
+            <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
+          </View>
+          {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
+          <RollSwap swapKey={mode} outMs={180} inMs={180}>
+            {mode !== 'plain' ? <PictureKey mode={mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} /> : null}
+          </RollSwap>
+        </>
+      ) : (
+        <>
+          <Text style={[TYPE.body, { fontSize: 15, color: P.ink, marginTop: 8 }]}>{noMapHead}</Text>
+          <Small style={{ marginTop: 3, fontSize: 13 }}>{noMapLine}</Small>
+          {greenDataHelpShown(noMapState, green.gridNote ?? null) && (
+            <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(GREEN_DATA_URL)} hitSlop={8}>
+              <Small style={{ marginTop: 3, fontSize: 13, textDecorationLine: 'underline' }}>{GREEN_DATA_HELP_LINE}</Small>
+            </Pressable>
+          )}
+          {/* Our check hid the heat map: the fix is one button here (#1504). */}
+          {green.lidar === 'none' && green.gridNote && !green.mine && (
+            <View style={{ flexDirection: 'row', marginTop: 10 }}>
+              <Primary label="Redraw the green" sub="about 30 seconds" onPress={() => p.onFix('redraw')} />
+            </View>
+          )}
+        </>
+      )}
+      <View style={{ marginTop: 12, gap: 8 }}>
+        {lidar && mode !== 'plain' && (
+          <Check label={`${mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.mapOn} onChange={p.onMapOn} />
+        )}
+        <Check label="Pace lines on the map" on={p.paceOn} onChange={p.onPaceOn} />
+        {sand && <Check label="Bunkers on the map" on={p.sandMapOn} onChange={p.onSandMapOn} />}
+        {sand && <Check label="Paces to bunkers" on={p.sandPacesOn} onChange={p.onSandPacesOn} />}
+      </View>
+    </>
+  )
+
   return (
     <>
       <Animated.View style={[{ position: 'absolute', left: panel.x + 14, top: panel.y + 12, width: panel.w - 28 }, p.controlsStyle]}>
@@ -741,50 +799,22 @@ function Detail(
       <Animated.View
         style={[{ position: 'absolute', left: panel.x + 14, width: panel.w - 28, top: gsq.y + G0 + 6, height: panel.y + panel.h - (gsq.y + G0 + 6) - 12 }, p.controlsStyle]}
       >
-        <View onLayout={(e) => measure('read', e.nativeEvent.layout.height)}>
-          <Text style={[TYPE.serif, { fontSize: 19, color: P.ink }]}>
-            {sheet
-              ? `Pin ${Math.round(sheet.onPaces)} paces on · ${Math.round(sheet.sidePaces)} from the ${sheet.side} edge`
-              : 'Set pin'}
-          </Text>
-          {!sheet && <Small style={{ marginTop: 2 }}>Drag the flag to where the cup is.</Small>}
-          {lidar && tilt && ends ? (
-            <>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 8, gap: 6 }}>
-                {ends !== 'Level' && <Text style={[TYPE.body, { fontSize: 15, color: P.ink }]}>{ends} ·</Text>}
-                <TermWord pct={tilt.tiltPct} flipped={p.flipped} onFlip={p.onFlip} />
-              </View>
-              {lines.map((l) => l && <Small key={l} style={{ marginTop: 3, fontSize: 13 }}>{l}</Small>)}
-              <RollSwap swapKey={p.mode} outMs={180} inMs={180}>
-                {p.mode !== 'plain' ? <PictureKey mode={p.mode} reliefCm={lidar.contours.reliefCm} unit={p.unit} /> : null}
-              </RollSwap>
-            </>
-          ) : (
-            <>
-              <Text style={[TYPE.body, { fontSize: 15, color: P.ink, marginTop: 8 }]}>{noMapHead}</Text>
-              <Small style={{ marginTop: 3, fontSize: 13 }}>{noMapLine}</Small>
-              {greenDataHelpShown(noMapState, green.gridNote ?? null) && (
-                <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(GREEN_DATA_URL)} hitSlop={8}>
-                  <Small style={{ marginTop: 3, fontSize: 13, textDecorationLine: 'underline' }}>{GREEN_DATA_HELP_LINE}</Small>
-                </Pressable>
-              )}
-              {/* Our check hid the heat map: the fix is one button here (#1504). */}
-              {green.lidar === 'none' && green.gridNote && !green.mine && (
-                <View style={{ flexDirection: 'row', marginTop: 10 }}>
-                  <Primary label="Redraw the green" sub="about 30 seconds" onPress={() => p.onFix('redraw')} />
-                </View>
-              )}
-            </>
-          )}
-          <View style={{ marginTop: 12, gap: 8 }}>
-            {lidar && p.mode !== 'plain' && (
-              <Check label={`${p.mode === 'slope' ? 'Slope' : 'Height'} on the map`} on={p.mapOn} onChange={p.onMapOn} />
-            )}
-            <Check label="Pace lines on the map" on={p.paceOn} onChange={p.onPaceOn} />
-            {sand && <Check label="Bunkers on the map" on={p.sandMapOn} onChange={p.onSandMapOn} />}
-            {sand && <Check label="Paces to bunkers" on={p.sandPacesOn} onChange={p.onSandPacesOn} />}
+        <View onLayout={(e) => measure('read', e.nativeEvent.layout.height)}>{read(p.mode)}</View>
+        {/* Slope's read, unseen, so the room under the green is the tallest
+            mode's from the start: the first switch to Slope grew the read,
+            the green shrank, and both pictures were drawn again at the new
+            size, a freeze of a few hundred ms, then a cut (#1851). */}
+        {lidar && p.mode !== 'slope' && (
+          <View
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
+            onLayout={(e) => measure('unseen', e.nativeEvent.layout.height)}
+          >
+            {read('slope')}
           </View>
-        </View>
+        )}
         <View style={{ flex: 1 }} />
         <View onLayout={(e) => measure('foot', e.nativeEvent.layout.height)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
