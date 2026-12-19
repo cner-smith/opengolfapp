@@ -285,7 +285,7 @@ export default function Home() {
   // Home with zero rounds and no active round. Gating on the flag alone would
   // show the tour to the entire existing base (the flag is brand-new); and an
   // activeRound is excluded from the rounds list, so check it explicitly —
-  // otherwise a mid-round user sees "Start my first round" and orphans their
+  // otherwise a mid-round user sees "Start a round" and orphans their
   // live round into a duplicate. Do NOT trigger before rounds load
   // (empty-initial-state != zero rounds), so require the loading flag false.
   const autoShow =
@@ -391,14 +391,13 @@ export default function Home() {
           {firstName ? `${hello}, ${firstName}.` : `${hello}.`}
         </Text>
         <Text style={[TYPE.body, { color: '#5C6356', fontSize: 14, marginBottom: 10 }]}>
-          {roundsLoading
-            ? offline
-              ? 'Offline'
-              : ''
-            : wholeRounds.length === 0
-              ? 'No full rounds yet'
-              : `Last ${covers}`}
-          {profile?.handicap_index != null ? ` · Handicap ${formatHandicapIndex(profile.handicap_index)}` : ''}
+          {/* No full rounds: the empty card says it, so it's said once (as web, #1937). */}
+          {[
+            roundsLoading ? (offline ? 'Offline' : null) : wholeRounds.length === 0 ? null : `Last ${covers}`,
+            profile?.handicap_index != null ? `Handicap ${formatHandicapIndex(profile.handicap_index)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </Text>
         <Pressable onPress={scrollToLearn} hitSlop={6} style={{ marginBottom: 22 }}>
           <Text style={[TYPE.bodyItalic, { color: P.inkDim, fontSize: 13 }]}>

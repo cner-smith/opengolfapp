@@ -514,7 +514,7 @@ function Ticker({
   const [midW, setMidW] = useState(0)
   const step = (delta: number, disabled: boolean) => (
     <Key
-      accessibilityLabel={`${delta < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
+      accessibilityLabel={`${label} ${delta < 0 ? 'minus' : 'plus'} 1`}
       disabled={disabled}
       pressHaptic={false}
       onPress={() => {

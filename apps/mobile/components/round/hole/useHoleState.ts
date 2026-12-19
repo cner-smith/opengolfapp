@@ -137,26 +137,24 @@ export function useHoleState({
   const isRevisitingPlayedHole = hasPriorShots && !appendEngaged
 
   // First-aim hint: when `aim` first transitions to non-null, check the
-  // flag. If the hint hasn't been shown to this account, mark
-  // it shown and surface the toast for 3s.
+  // flag. If the hint hasn't been shown to this account, mark it shown and
+  // surface it. The session hides it after 3 s on screen (not while the tips
+  // cover the dock), so moving the aim no longer strands it.
+  const hasAim = aim != null
   useEffect(() => {
-    if (!aim || !userId) return
+    if (!hasAim || !userId) return
     let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
     void seenFlags(userId, [AIM_HINT_KEY]).then(([seen]) => {
       if (cancelled || seen) return
       void markSeenFlags(userId, [AIM_HINT_KEY])
       setAimHintVisible(true)
-      timer = setTimeout(() => setAimHintVisible(false), 3000)
     })
     return () => {
       cancelled = true
-      if (timer) clearTimeout(timer)
     }
-  }, [aim?.lat, aim?.lng, userId])
+  }, [hasAim, userId])
 
   const [aimDragHint, setAimDragHint] = useState(false)
-  const hasAim = aim != null
   useEffect(() => {
     if (!hasAim || !roundId || isPastMode) return
     let cancelled = false

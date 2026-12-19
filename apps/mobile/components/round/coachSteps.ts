@@ -39,7 +39,7 @@ const recenter: CoachStep = {
 const place: CoachStep = {
   id: 'live.row.place',
   title: 'Mark your ball',
-  body: 'Stand at your ball and tap Mark my ball, or hold the map on your ball and let go. Near the pin, tap the map where your ball is. On the green switches to putting; Finish hole opens the hole review.',
+  body: 'Stand at your ball and tap Mark my ball. Not there yet? Tap or hold the map where your ball is to put it there, then Mark my ball. After your first shot, On the green switches to putting and Finish hole opens the hole review.',
 }
 
 // "?" shows every tip for the state; the first-time tour is shorter (LIV-14).
@@ -63,7 +63,7 @@ export const LIVE_AIM_STEPS: CoachStep[] = [
   {
     id: 'live.ruler',
     title: 'Aim guide',
-    body: 'Off the tee it draws the width you land in; on approaches, a circle round your aim. Tap it to change the size, or hold and drag.',
+    body: 'Off the tee on a par 4 or 5 it draws the width you land in; on a par 3 tee shot and on approaches, a circle round your aim. Tap it to change the size, or hold and drag.',
   },
   wheel,
   pattern,
@@ -137,6 +137,11 @@ export const PLAYED_HOLE_STEPS: CoachStep[] = [
     title: 'Fix a played hole',
     body: 'Drag a shot’s start on the map to move it. ‹ and › pick the shot; Add puts a new one after it; Delete removes it.',
   },
-  hero,
+  // The hero reads "pick a shot" here until one is picked.
+  {
+    id: hero.id,
+    title: 'The picked shot',
+    body: 'Pick a shot with ‹ and › to see its distance to the pin, and how many strokes a player at your handicap usually takes from there.',
+  },
   card,
 ]

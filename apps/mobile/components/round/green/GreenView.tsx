@@ -934,6 +934,7 @@ function PictureKey({ mode, reliefCm, unit }: { mode: GreenMode; reliefCm: numbe
     return (
       <View
         style={{ marginTop: 10, flexDirection: 'row', borderWidth: 1, borderColor: P.ink, height: 18 }}
+        accessible
         accessibilityLabel="Slope key: Flat under 1 percent, Gentle 1 to 2, Moderate 2 to 3, Steep 3 to 4, Severe 4 and up"
       >
         {slopeKey(SLOPE_FULL_PCT).map((b, i) => (
@@ -949,7 +950,7 @@ function PictureKey({ mode, reliefCm, unit }: { mode: GreenMode; reliefCm: numbe
   }
   const stops = [0, 0.2, 0.4, 0.6, 0.8, 1]
   return (
-    <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityLabel={`Height key: low to ${greenHeightWords(reliefCm, unit)} higher`}>
+    <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }} accessible accessibilityLabel={`Height key: low to ${greenHeightWords(reliefCm, unit)} higher`}>
       <Small style={{ fontSize: 11 }}>Low</Small>
       <Svg width={140} height={10}>
         <Defs>
