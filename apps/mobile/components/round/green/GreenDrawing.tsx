@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo } from 'react'
 import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { View } from 'react-native'
-import Svg, { G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import { gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, placeHeightPlates, slideToShow, type GeoPoint, type PinSheet } from '@oga/core'
+import Svg, { Circle, G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
+import { ballOnCard, gridCorners, gridPointGeo, greenFrame, greenMiddle, hachureTriangle, placeHeightPlates, slideToShow, type GeoPoint, type PinSheet } from '@oga/core'
 import { FONT } from '../../../lib/typography'
 import { P } from '../../paper/tokens'
 import { FlagSvg } from '../markers/FlagMarker'
@@ -142,6 +142,8 @@ export const GreenDrawing = memo(function GreenDrawing({
   dashed = false,
   rails = false,
   pinToSand = false,
+  ball = null,
+  ballLabel,
 }: {
   green: PreparedGreen
   frame: ScreenFrame
@@ -160,6 +162,10 @@ export const GreenDrawing = memo(function GreenDrawing({
   rails?: boolean
   /** C (#457): paces from the pin to each bunker. Never on the mini. */
   pinToSand?: boolean
+  /** The ball the card is read from (the selected shot's start, or the live ball). */
+  ball?: GeoPoint | null
+  /** Its distance to the pin, shown when it sits off the card. Never on the mini. */
+  ballLabel?: string
 }) {
   const { s, vx, vy } = layout
   const u = 1 / s
@@ -208,6 +214,7 @@ export const GreenDrawing = memo(function GreenDrawing({
   }, [lidar, frame, shown])
 
   const pinXY = pin ? frame.to(pin) : null
+  const ballAt = ball ? ballOnCard(frame.to(ball), { x: vx, y: vy, w: width / s, h: height / s }, (mini ? 5 : 12) * u) : null
   const flagPx = pinXY ? [(pinXY[0] - vx) * s, (pinXY[1] - vy) * s] : null
   const flagW = (38 * flagHeight) / 48
 
@@ -271,6 +278,7 @@ export const GreenDrawing = memo(function GreenDrawing({
         {pinToSand && !mini && pin && green.bunkers.length > 0 && <PinToSand frame={frame} bunkers={green.bunkers} pin={pin} u={u} />}
         {!mini && pinXY && sheet && <MarginBars frame={frame} pin={pinXY} sheet={sheet} u={u} />}
         {rails && !mini && pinXY && sheet && <Rails pin={pinXY} sheet={sheet} u={u} />}
+        {ballAt && <BallMark at={ballAt} label={mini ? undefined : ballLabel} view={{ x: vx, y: vy, w: width / s, h: height / s }} u={u} r={mini ? 2.5 : 4.5} />}
       </Svg>
       {flagPx && (
         <FlagSvg
@@ -288,6 +296,33 @@ export const GreenDrawing = memo(function GreenDrawing({
     </View>
   )
 })
+
+// The ball: white with an ink ring, like the map's ball. Off the card it
+// sits hollow on the edge with its distance to the pin under it (above it at
+// the bottom), kept inside the card.
+function BallMark({ at, label, view, u, r }: { at: { x: number; y: number; off: boolean }; label?: string; view: { x: number; y: number; w: number; h: number }; u: number; r: number }) {
+  const cx = view.x + view.w / 2
+  const right = at.x > cx + view.w * 0.3
+  const left = at.x < cx - view.w * 0.3
+  const below = at.y > view.y + view.h / 2
+  return (
+    <G>
+      <Circle cx={at.x} cy={at.y} r={r * u} fill={at.off ? P.raised : '#FFFFFF'} stroke={P.ink} strokeWidth={1.3 * u} strokeDasharray={at.off ? `${r3(2 * u)} ${r3(1.5 * u)}` : undefined} />
+      {at.off && label && (
+        <SvgText
+          x={at.x + (right ? r : left ? -r : 0) * u}
+          y={at.y + (below ? -9 : 18) * u}
+          textAnchor={right ? 'end' : left ? 'start' : 'middle'}
+          fontSize={13 * u}
+          fill={P.ink}
+          fontFamily={FONT.serifItalic}
+        >
+          {label}
+        </SvgText>
+      )}
+    </G>
+  )
+}
 
 // The rails (#1385): while the flag is held, dashed cream lines with an ink
 // halo from the pin to the front edge along the player's line and to the

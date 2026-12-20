@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import {
+  ballOnCard,
   bothEndsWords,
   falseFront,
+  formatDistance,
   greenFrame,
   greenHeightWords,
   greenMiddle,
@@ -9,6 +11,7 @@ import {
   greenLayersVisible,
   gridPointGeo,
   hachureTriangle,
+  haversineYards,
   pinSheet,
   placeHeightPlates,
   shapePhrase,
@@ -65,6 +68,8 @@ export interface GreenViewProps {
   green: GreenData | null
   holeNumber: number
   pin: GeoPoint | null
+  /** The ball the green is read from: the selected shot's start, or the ball being placed. */
+  ball: GeoPoint | null
   /** Compass bearing the player travels toward the green. */
   approachDeg: number
   unit: DistanceUnit
@@ -135,6 +140,8 @@ export function GreenView(p: GreenViewProps) {
           mode={mode}
           holeNumber={p.holeNumber}
           pin={pin}
+          ball={p.ball}
+          ballLabel={p.ball && pin ? formatDistance(haversineYards(p.ball.lat, p.ball.lng, pin.lat, pin.lng), p.unit) : undefined}
           sheet={sheet}
           held={held}
           bunkerPaces={p.bunkerPaces}
@@ -358,6 +365,8 @@ function GreenDrawing({
   mode,
   holeNumber,
   pin,
+  ball,
+  ballLabel,
   sheet,
   held,
   bunkerPaces,
@@ -371,6 +380,9 @@ function GreenDrawing({
   mode: GreenViewMode
   holeNumber: number
   pin: GeoPoint | null
+  ball: GeoPoint | null
+  /** The ball's distance to the pin, shown when it sits off the drawing. */
+  ballLabel?: string
   sheet: PinSheet | null
   /** The flag is held: everything but the outline, the pin, the rails and the bars is set aside (#1385). */
   held: boolean
@@ -466,6 +478,10 @@ function GreenDrawing({
   const shownIf = (on: boolean) => (on ? undefined : 'none')
 
   const pinXY = pin ? svg(pin) : null
+  const ballAt = ball ? ballOnCard(svg(ball), { x: vbx, y: vby, w: span, h: span }, 4 * u) : null
+  const ballRight = ballAt != null && ballAt.x > vbx + span * 0.8
+  const ballLeft = ballAt != null && ballAt.x < vbx + span * 0.2
+  const ballBelow = ballAt != null && ballAt.y > vby + span / 2
   const barX = minX - 7 * u
   const barY = minY - 7 * u
   const flagHtml = useMemo(() => makeFlagMarker({ hole: holeNumber, strong: true }).content.innerHTML, [holeNumber])
@@ -600,6 +616,31 @@ function GreenDrawing({
           strokeWidth={0.3 * u}
           fill="none"
         />
+        {ballAt && (
+          // The ball: white with an ink ring; off the drawing, hollow on its edge with its distance.
+          <g data-testid="green-ball" data-off={ballAt.off ? 'true' : 'false'}>
+            <circle
+              cx={ballAt.x}
+              cy={ballAt.y}
+              r={1.6 * u}
+              fill={ballAt.off ? P.raised : '#FFFFFF'}
+              stroke={P.ink}
+              strokeWidth={0.4 * u}
+              strokeDasharray={ballAt.off ? `${0.7 * u} ${0.5 * u}` : undefined}
+            />
+            {ballAt.off && ballLabel && (
+              <text
+                x={ballAt.x + (ballRight ? 1.6 : ballLeft ? -1.6 : 0) * u}
+                y={ballAt.y + (ballBelow ? -3 : 6) * u}
+                textAnchor={ballRight ? 'end' : ballLeft ? 'start' : 'middle'}
+                style={{ ...serif, fontStyle: 'italic', fontSize: 4.2 * u }}
+                fill={P.ink}
+              >
+                {ballLabel}
+              </text>
+            )}
+          </g>
+        )}
         {pinXY && (
           <circle
             cx={pinXY[0]}
