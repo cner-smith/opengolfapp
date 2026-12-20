@@ -413,6 +413,7 @@ export function attachDragFx(opts: {
 }) {
   const { outer, content, marker, tooltip, onDragColor } = opts
   outer.title = tooltip
+  outer.setAttribute('aria-label', tooltip)
   outer.style.cursor = 'grab'
   let dragging = false
   outer.addEventListener('mouseenter', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import {
   bothEndsWords,
   falseFront,
@@ -249,6 +249,7 @@ function LookOff({ greenId, holeNumber, onRedraw }: { greenId: string; holeNumbe
 
 function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; approachDeg: number; unit: DistanceUnit; onRedraw: () => void }) {
   const [pct, setPct] = useState(false)
+  const pctHintId = useId()
   const s = green.survey
   if (green.lidar !== 'ready' || !s || !s.tilt) {
     const state = green.lidar === 'ready' ? 'none' : green.lidar
@@ -283,6 +284,7 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
           type="button"
           onClick={() => setPct((v) => !v)}
           title="Show the word or the %"
+          aria-describedby={pctHintId}
           style={{
             ...sans,
             fontSize: 15,
@@ -298,6 +300,7 @@ function ReadLine({ green, approachDeg, unit, onRedraw }: { green: GreenData; ap
         >
           {pct ? `${s.tilt.tiltPct.toFixed(1)}%` : steepnessTerm(s.tilt.tiltPct)}
         </button>
+        <span id={pctHintId} hidden>Show the word or the %</span>
       </div>
       {lines.map((l) => l && <div key={l} style={{ ...sans, fontSize: 13, color: P.inkDim }}>{l}</div>)}
     </div>

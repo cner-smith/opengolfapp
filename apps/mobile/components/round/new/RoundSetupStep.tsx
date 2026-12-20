@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { Keyboard, Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { PressableTouch } from '../../ui/PressableTouch'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
@@ -149,7 +149,7 @@ export function RoundSetupStep({
       </Text>
 
       <View style={{ flex: 1 }}>
-      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: lifted ? windowHeight / 2 : 18 }}>
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: lifted ? windowHeight / 2 : 18 }}>
         {mode === 'live' && (
           <View style={{ marginBottom: 22 }}>
             <SectionHead title="How do you want to track it?" />
@@ -160,7 +160,12 @@ export function RoundSetupStep({
                   key={cm}
                   accessibilityLabel={CAPTURE_MODE_LABELS[cm].title}
                   latched={active}
-                  onPress={() => setCaptureMode(cm)}
+                  onPress={() => {
+                    // The number pads here have no return key on iPhone, and
+                    // a handled tap doesn't close them (#1953, as #1421).
+                    Keyboard.dismiss()
+                    setCaptureMode(cm)
+                  }}
                   style={{ marginBottom: 8 }}
                   faceStyle={{ alignItems: 'stretch', padding: 14 }}
                 >
@@ -192,6 +197,7 @@ export function RoundSetupStep({
               latched={onKey && holeCount === n}
               disabled={!course}
               onPress={() => {
+                Keyboard.dismiss()
                 setOtherHoles(null)
                 setHoleChoice(n)
               }}
