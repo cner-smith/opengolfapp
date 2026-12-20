@@ -114,6 +114,7 @@ function makeAimMarkerEl(focused: boolean): HTMLElement {
     'cursor:grab',
   ].join(';')
   el.title = 'Aim — drag to adjust'
+  el.setAttribute('aria-label', el.title)
   return el
 }
 

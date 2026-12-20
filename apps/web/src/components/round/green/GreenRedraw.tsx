@@ -112,7 +112,10 @@ export function GreenRedraw(p: GreenRedrawProps) {
       const el = document.createElement('div')
       const d = big ? 22 : 14
       el.style.cssText = `width:${d}px;height:${d}px;border-radius:50%;background:${i === 0 ? FIRST : YOURS};border:2px solid ${P.ink};cursor:${big ? 'pointer' : 'grab'}`
-      if (big) el.title = 'Close the shape'
+      if (big) {
+        el.title = 'Close the shape'
+        el.setAttribute('aria-label', el.title)
+      }
       const m = new mapboxgl.Marker({ element: el, draggable: !saved }).setLngLat([q.lng, q.lat]).addTo(map)
       let dragged = false
       m.on('dragstart', () => (dragged = true))
