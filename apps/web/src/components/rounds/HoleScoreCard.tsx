@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { BELOW_SHOTS_ERROR_CODE, belowShotsMessage, readScoreEntry } from '@oga/core'
 import type { Database } from '@oga/supabase'
 import { useUpsertHoleScore } from '../../hooks/useHoleScores'
@@ -59,16 +59,19 @@ function TickCell({
   seed: number
 }) {
   const word = state === true ? 'hit' : state === false ? 'missed' : 'not set'
+  const hintId = useId()
   return (
     <button
       type="button"
       onClick={() => onChange(state === true ? false : state === false ? null : true)}
       aria-label={`${label}: ${word}`}
+      aria-describedby={hintId}
       title="Click: hit · missed · not set"
       className="mx-auto flex items-center justify-center hover:outline hover:outline-1 hover:outline-caddie-line-strong focus-visible:outline focus-visible:outline-1 focus-visible:outline-caddie-ink"
       style={{ width: 34, height: 34, borderRadius: 2, background: 'transparent', border: 'none' }}
     >
       {state === true ? <PencilTick seed={seed} /> : state === false ? <PencilDash seed={seed} /> : null}
+      <span id={hintId} hidden>Click to cycle: hit, missed, not set</span>
     </button>
   )
 }
@@ -86,6 +89,7 @@ export function HoleScoreCard({
   writeUpGo,
 }: HoleScoreCardProps) {
   const upsert = useUpsertHoleScore(roundId)
+  const addShotsHintId = useId()
   const { toDisplay } = useUnits()
   // A 0 score is an unplayed hole (live rounds seed rows ahead of play).
   const [score, setScore] = useState<string>(holeScore?.score ? String(holeScore.score) : '')
@@ -362,10 +366,12 @@ export function HoleScoreCard({
               onClick={openShots}
               className="key"
               style={{ minHeight: 32, padding: '0 8px', fontSize: 13, lineHeight: 1.15 }}
-              aria-label={holeScore ? `Hole ${hole.number}, add shots` : 'Enter a score to log shots'}
+              aria-label={`Hole ${hole.number}, add shots`}
+              aria-describedby={holeScore ? undefined : addShotsHintId}
               title={holeScore ? 'Add shots' : 'Enter a score to log shots'}
             >
               + Add shots
+              {!holeScore && <span id={addShotsHintId} hidden>Enter a score to log shots</span>}
             </button>
           )}
         </div>

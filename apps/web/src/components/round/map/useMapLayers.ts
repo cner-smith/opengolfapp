@@ -343,6 +343,7 @@ export function useMapLayers({
           .addTo(map)
         if (aimDraggable) {
           aimEl.title = `Shot ${s.shotNumber} aim — drag to adjust`
+          aimEl.setAttribute('aria-label', aimEl.title)
           aimEl.style.cursor = 'grab'
           aimMarker.on('dragstart', () => {
             aimEl.style.cursor = 'grabbing'
@@ -513,6 +514,7 @@ export function useMapLayers({
         .addTo(map)
       if (aimDraggable) {
         aimEl.title = 'Aim point — drag to adjust'
+        aimEl.setAttribute('aria-label', aimEl.title)
         aimEl.style.cursor = 'grab'
         aimMarker.on('dragstart', () => {
           aimEl.style.cursor = 'grabbing'
