@@ -4,7 +4,7 @@ import {
   ballReadout,
   placedStartIsPutt,
   shotLegReadout,
-  greenApproach,
+  greenHeading,
   isTeeLineShot,
   paceLines,
   haversineYards,
@@ -368,9 +368,10 @@ export function MapView({
     return leg.puttFt != null ? toDisplayFt(leg.puttFt) : toDisplay(leg.yards, 1)
   }
 
-  // Front and back are set by the approach (core greenApproach): the newest
-  // start off the green among the tee, the saved shots up to the selected one
-  // (never a putt; steps all have a start) and the balls being placed.
+  // Up the green as the hole map opens: tee to green (core greenHeading), so a
+  // chip from the side never spins it. Without a tee, the newest start off the
+  // green among the saved shots up to the selected one (never a putt; steps all
+  // have a start) and the balls being placed.
   const approachStarts = [
     ...(effectiveTee ? [effectiveTee] : []),
     ...(selected ? steps.slice(0, stepPos + 1) : steps)
@@ -378,7 +379,7 @@ export function MapView({
       .map((s) => ({ lat: s.startLat!, lng: s.startLng! })),
     ...placedPoints,
   ]
-  const approachDeg = Math.round((green && greenApproach(green.outline, approachStarts)) ?? 0)
+  const approachDeg = Math.round((green && greenHeading(green.outline, effectiveTee ?? null, approachStarts)) ?? 0)
   const pinLat = effectivePin?.lat
   const pinLng = effectivePin?.lng
   const greenPaceLines = useMemo(
@@ -397,6 +398,7 @@ export function MapView({
       green={green}
       holeNumber={activeHoleNumber}
       pin={effectivePin}
+      ball={selected ? { lat: selected.startLat!, lng: selected.startLng! } : lastPoint}
       approachDeg={approachDeg}
       unit={unit}
       view={greenView}

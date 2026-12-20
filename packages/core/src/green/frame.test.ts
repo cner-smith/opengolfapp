@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GreenGrid } from './codec'
 import { encodePolyline } from './polyline'
-import { clipGreenGrid, decodeOutline, fitRing, greenApproach, greenDepthPaces, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus, slideToShow } from './frame'
+import { ballOnCard, clipGreenGrid, decodeOutline, fitRing, greenApproach, greenHeading, greenDepthPaces, greenFrame, greenIdleOrder, greenMiddle, gridCorners, gridPointGeo, outlineCoverage, redrawStatus, slideToShow } from './frame'
 
 const LAT0 = 35.6
 const LNG0 = -97.6
@@ -69,6 +69,38 @@ describe('greenApproach', () => {
   it('is null with no start off the green', () => {
     expect(greenApproach(RING, [geo(5, 15)])).toBeNull()
     expect(greenApproach(RING, [])).toBeNull()
+  })
+})
+
+describe('greenHeading', () => {
+  const RING = [geo(0, 0), geo(10, 0), geo(10, 20), geo(0, 20), geo(0, 0)]
+  it('runs tee to green like the hole map, whatever the last chip was', () => {
+    // Tee due south; the newest start (a chip) due west would have turned it 90.
+    expect(greenHeading(RING, geo(5, -400), [geo(5, -400), geo(-20, 10)])).toBeCloseTo(0, 3)
+    expect(greenHeading(RING, geo(-400, 10), [])).toBeCloseTo(90, 2)
+  })
+
+  it('falls back to the newest start off the green with no usable tee', () => {
+    expect(greenHeading(RING, null, [geo(-40, 10)])).toBeCloseTo(90, 3)
+    // A tee on the green (bad data) is no tee.
+    expect(greenHeading(RING, geo(5, 15), [geo(-40, 10)])).toBeCloseTo(90, 3)
+    expect(greenHeading(RING, null, [])).toBeNull()
+  })
+})
+
+describe('ballOnCard', () => {
+  const VIEW = { x: -50, y: -50, w: 100, h: 100 }
+  it('leaves a ball that fits where it is', () => {
+    expect(ballOnCard([10, 20], VIEW, 5)).toEqual({ x: 10, y: 20, off: false })
+  })
+
+  it('pins a far ball to the edge on its side, toward it', () => {
+    // 300 m straight down the screen (back toward the tee): the bottom edge, 5 in.
+    expect(ballOnCard([0, 300], VIEW, 5)).toEqual({ x: 0, y: 45, off: true })
+    const b = ballOnCard([90, 90], VIEW, 5)
+    expect(b.off).toBe(true)
+    expect(b.x).toBeCloseTo(45, 6)
+    expect(b.y).toBeCloseTo(45, 6)
   })
 })
 
