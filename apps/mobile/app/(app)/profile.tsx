@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -178,6 +179,9 @@ export default function ProfileTab() {
   const nextRow = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => clearTimeout(nextRow.current ?? undefined), [])
   const toggleRow = (key: string) => {
+    // The handicap decimal pad has no return key on iPhone, and a tap a key
+    // handles doesn't close it under keyboardShouldPersistTaps="handled" (#1953).
+    Keyboard.dismiss()
     clearTimeout(nextRow.current ?? undefined)
     if (openRow === key) return setOpenRow(null)
     if (openRow == null || reduce) return setOpenRow(key)
@@ -343,7 +347,7 @@ export default function ProfileTab() {
         }
       />
       {/* Room under the last group for the save strip when it is up. */}
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: dirty || savedAt ? 120 : 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: dirty || savedAt ? 120 : 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {/* The one headline number: no tile, just the figure and what it is. */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginBottom: 6 }}>
           <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 48, lineHeight: 54 }]}>
@@ -425,10 +429,16 @@ export default function ProfileTab() {
                   {PLUS_HANDICAP_EXPLAINER}
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  <Key accessibilityLabel="Turn on plus handicap" onPress={() => stepPlus('confirm')} faceStyle={{ minHeight: 40, paddingHorizontal: 14 }}>
+                  <Key accessibilityLabel="Turn on plus handicap" onPress={() => {
+                    Keyboard.dismiss()
+                    stepPlus('confirm')
+                  }} faceStyle={{ minHeight: 40, paddingHorizontal: 14 }}>
                     <KeyText size={13}>Turn on</KeyText>
                   </Key>
-                  <Key accessibilityLabel="Cancel" onPress={() => stepPlus('cancel')} faceStyle={{ minHeight: 40, paddingHorizontal: 14 }}>
+                  <Key accessibilityLabel="Cancel" onPress={() => {
+                    Keyboard.dismiss()
+                    stepPlus('cancel')
+                  }} faceStyle={{ minHeight: 40, paddingHorizontal: 14 }}>
                     <KeyText size={13}>Cancel</KeyText>
                   </Key>
                 </View>
@@ -866,8 +876,13 @@ function Chip({
   active: boolean
   onPress: () => void
 }) {
+  // As onboarding's chips (#1421): close the decimal pad on any chip tap.
+  const press = () => {
+    Keyboard.dismiss()
+    onPress()
+  }
   return (
-    <Key accessibilityLabel={label} latched={active} onPress={onPress} faceStyle={{ minHeight: 40, paddingHorizontal: 12 }}>
+    <Key accessibilityLabel={label} latched={active} onPress={press} faceStyle={{ minHeight: 40, paddingHorizontal: 12 }}>
       <KeyText size={13} bold={active}>
         {label}
       </KeyText>
