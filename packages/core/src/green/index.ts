@@ -33,6 +33,8 @@ export {
   fitRing,
   slideToShow,
   greenApproach,
+  greenHeading,
+  ballOnCard,
   greenDepthPaces,
   greenFrame,
   greenIdleOrder,

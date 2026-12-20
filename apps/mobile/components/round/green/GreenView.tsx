@@ -17,7 +17,9 @@ import Svg, { Defs, Line, LinearGradient, Polyline, Rect as SvgRect, Stop } from
 import {
   bothEndsWords,
   falseFront,
-  greenApproach,
+  formatDistance,
+  greenHeading,
+  haversineYards,
   greenLayersVisible,
   greenMiddle,
   pinSheet,
@@ -157,11 +159,11 @@ export function useGreenView(i: GreenViewInput): {
     setFix(null)
   }, [i.holeNumber])
 
-  // The player's line, as web reads it: from the newest start off the green.
+  // Up the green as the hole map opens (tee to green, core greenHeading), as web reads it.
   const approach = useMemo(() => {
     if (!green) return 0
     const starts = [i.tee, ...i.previousShots, i.ball].filter((p): p is GeoPoint => p != null)
-    return Math.round(greenApproach(green.ring, starts) ?? 0)
+    return Math.round(greenHeading(green.ring, i.tee, starts) ?? 0)
   }, [green?.ring, i.ball?.lat, i.ball?.lng, i.previousShots, i.tee?.lat, i.tee?.lng])
   const frame = useMemo(() => (green ? screenFrame(green.ring, approach) : null), [green?.ring, approach])
   const sheet = useMemo(() => (green && i.pin ? pinSheet(green.ring, i.pin, approach) : null), [green?.ring, i.pin, approach])
@@ -184,6 +186,7 @@ export function useGreenView(i: GreenViewInput): {
       green={green}
       frame={frame}
       pin={i.pin}
+      ball={i.ball}
       sheet={sheet}
       holeNumber={i.holeNumber}
       pinPlacementOpen={i.pinPlacementOpen}
@@ -223,6 +226,7 @@ export function useGreenView(i: GreenViewInput): {
       frame={frame}
       approach={approach}
       pin={i.pin}
+      ball={i.ball}
       holeNumber={i.holeNumber}
       unit={i.unit}
       from={from}
@@ -282,6 +286,7 @@ function GreenKey({
   green,
   frame,
   pin,
+  ball,
   sheet,
   holeNumber,
   pinPlacementOpen,
@@ -291,6 +296,7 @@ function GreenKey({
   green: PreparedGreen | null
   frame: ScreenFrame | null
   pin: GeoPoint | null
+  ball: GeoPoint | null
   sheet: PinSheet | null
   holeNumber: number
   pinPlacementOpen: boolean
@@ -372,6 +378,7 @@ function GreenKey({
           height={MINI.h}
           mode="plain"
           pin={pin}
+          ball={ball}
           sheet={sheet}
           holeNumber={holeNumber}
           flagHeight={flagH}
@@ -394,6 +401,7 @@ function GreenDetail(p: {
   frame: ScreenFrame | null
   approach: number
   pin: GeoPoint | null
+  ball: GeoPoint | null
   holeNumber: number
   unit: DistanceUnit
   from: Rect
@@ -689,6 +697,8 @@ function Detail(
     dashed: green.lidar === 'pending',
     rails: layers.rails,
     pinToSand: p.sandPacesOn,
+    ball: p.ball,
+    ballLabel: p.ball && flagPin ? formatDistance(haversineYards(p.ball.lat, p.ball.lng, flagPin.lat, flagPin.lng), p.unit) : undefined,
   }
   const tilt = lidar?.tilt ?? null
   const ends = tilt ? bothEndsWords(tilt.downhillDeg, tilt.tiltPct, p.approach) : null

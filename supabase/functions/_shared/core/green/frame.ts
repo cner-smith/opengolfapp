@@ -1,7 +1,7 @@
 // The green turned to the player's line (#1380): metres right (x) and forward
 // (y, away from the player) of an origin, with the flat-earth step pinSheet uses.
 import type { GeoPoint } from '../shot-dispersion-geo.ts'
-import { bearingDegrees, YARDS_TO_METERS } from '../units.ts'
+import { bearingDegrees, haversineYards, YARDS_TO_METERS } from '../units.ts'
 import { outlineCrossesItself, pointInRing, ringAreaM2 } from '../green-outline.ts'
 import { GREEN_CELL_M, type GreenGrid } from './codec.ts'
 import { pinSheet } from './pin-sheet.ts'
@@ -62,6 +62,35 @@ export function greenApproach(outline: GeoPoint[], starts: GeoPoint[]): number |
     if (pinSheet(outline, s, 0, YARDS_TO_METERS) === null) return bearingDegrees(s.lat, s.lng, mid.lat, mid.lng)
   }
   return null
+}
+
+/**
+ * Up the green, the way the hole map opens: tee to the green's middle (the
+ * map aims at the pin, a degree or two off; the middle keeps the green still
+ * while the flag is dragged). A chip from the side never spins it. Falls back
+ * to greenApproach when the tee is missing, on the green or under 5 yards out.
+ */
+export function greenHeading(outline: GeoPoint[], tee: GeoPoint | null, starts: GeoPoint[]): number | null {
+  const mid = greenMiddle(outline)
+  if (tee && haversineYards(tee.lat, tee.lng, mid.lat, mid.lng) >= 5 && pinSheet(outline, tee, 0, YARDS_TO_METERS) === null) {
+    return bearingDegrees(tee.lat, tee.lng, mid.lat, mid.lng)
+  }
+  return greenApproach(outline, starts)
+}
+
+/**
+ * The ball on the card: where it is when that fits, else on the card's edge
+ * toward it (`inset` in), so a ball 100 yards out still shows which side it's on.
+ */
+export function ballOnCard(
+  [bx, by]: [number, number],
+  view: { x: number; y: number; w: number; h: number },
+  inset: number,
+): { x: number; y: number; off: boolean } {
+  const cx = view.x + view.w / 2
+  const cy = view.y + view.h / 2
+  const k = Math.max(Math.abs(bx - cx) / (view.w / 2 - inset), Math.abs(by - cy) / (view.h / 2 - inset))
+  return k <= 1 ? { x: bx, y: by, off: false } : { x: cx + (bx - cx) / k, y: cy + (by - cy) / k, off: true }
 }
 
 /** A grid image's corners in metres (east, south) from cell (0,0)'s centre: NW, NE, SE, SW. */
