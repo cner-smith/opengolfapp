@@ -562,8 +562,8 @@ export function ChartLegend({ y, width, ring68, pencil }: { y: number; width: nu
           <SvgText x={LEFT + 26} y={y + 40} fontFamily={FONT.body} fontSize={12} fill={P.ink}>{ring68}</SvgText>
           {!pencil && (
             <>
-              <Ellipse cx={wide ? LEFT + 182 : LEFT + 10} cy={wide ? y + 36 : y + 58} rx={10} ry={6} fill="rgba(31,61,44,0.035)" stroke={P.forest} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="4,3" />
-              <SvgText x={wide ? LEFT + 198 : LEFT + 26} y={wide ? y + 40 : y + 62} fontFamily={FONT.body} fontSize={12} fill={P.ink}>95% of shots</SvgText>
+              <Ellipse cx={wide ? LEFT + 200 : LEFT + 10} cy={wide ? y + 36 : y + 58} rx={10} ry={6} fill="rgba(31,61,44,0.035)" stroke={P.forest} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="4,3" />
+              <SvgText x={wide ? LEFT + 216 : LEFT + 26} y={wide ? y + 40 : y + 62} fontFamily={FONT.body} fontSize={12} fill={P.ink}>95% of shots</SvgText>
             </>
           )}
         </>

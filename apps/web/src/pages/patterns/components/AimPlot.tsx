@@ -151,7 +151,7 @@ export function AimPlot(props: ChartProps) {
         <text x={cx} y={ly - 4} textAnchor="middle" fontFamily={SANS} fontSize={12} fill={DIM}>
           {`${unit === 'meters' ? 'metres' : 'yards'} from the aim · each square ${step} ${unitWord(unit)}`}
         </text>
-        <ChartLegend x={LEFT} y={ly} ring68={stats && layers.rings ? `68% of shots (${inside} of ${points.length})` : null} pencil />
+        <ChartLegend x={LEFT} y={ly} ring68={stats && layers.rings ? `68% ring · ${inside} of ${points.length} inside` : null} pencil />
       </g>
 
       <g aria-hidden style={fade(layers.rings)}>

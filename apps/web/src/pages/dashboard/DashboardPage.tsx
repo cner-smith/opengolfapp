@@ -74,7 +74,10 @@ export function DashboardPage() {
           {finding && <Lede text={finding} />}
         </Block>
         <Block order={5} i={3}>
-          {wholeCount === 0 ? (
+          {/* A failed fetch with nothing to show is not "no rounds" (#1389). */}
+          {sg.isError && !sg.data ? (
+            <LoadError />
+          ) : wholeCount === 0 ? (
             <EmptyState hasRounds={rounds.length > 0} />
           ) : (
             <section style={{ marginBottom: 36 }}>
@@ -315,6 +318,20 @@ function SGBar({ label, value, max, d }: { label: string; value: number | null; 
         style={{ width: 58, fontSize: 18, fontStyle: 'italic', fontWeight: 500, color }}
       >
         {value == null ? '—' : formatSG(value)}
+      </div>
+    </div>
+  )
+}
+
+// Mobile Home's no-signal card, in the same words.
+function LoadError() {
+  return (
+    <div role="status" className="paper-tile" style={{ padding: '24px 22px', marginBottom: 28 }}>
+      <div className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500 }}>
+        No connection.
+      </div>
+      <div className="text-caddie-ink-dim" style={{ fontSize: 15, marginTop: 8, maxWidth: 420, lineHeight: 1.45 }}>
+        Your rounds and strokes gained show here once you're back online. You can still start a round.
       </div>
     </div>
   )

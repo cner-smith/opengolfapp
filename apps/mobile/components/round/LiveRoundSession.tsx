@@ -804,6 +804,7 @@ export default function LiveRoundSession({
           aimHintVisible={aimHintShown}
           onDismissAimHint={() => finalState.setAimHintVisible(false)}
           aimDragHint={finalState.aimDragHint}
+          onAimDragHintShown={finalState.onAimDragHintShown}
           puttDistanceFt={puttDistanceFt}
           // Live OB (#839): label + toggle share one source in useShotActions
           // (the fetched flag, overridden by our own last write until the

@@ -106,6 +106,7 @@ export default function HolePlanPage() {
     const aim = destinationYards(tee, bearing, legDist)
     setLegs([{ origin: tee, club, aim }])
     setFocusedLeg(0)
+    setDragAim(null)
     initedKeyRef.current = key
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, holeNum, tee, pin, dispersion.selectClub, dispersion.loading])

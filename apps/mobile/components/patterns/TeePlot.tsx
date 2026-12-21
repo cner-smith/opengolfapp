@@ -238,7 +238,7 @@ export function TeePlot(props: ChartProps) {
       <Line x1={width - TR - barW} x2={width - TR - barW} y1={TEE_Y + 18} y2={TEE_Y + 26} stroke={P.inkDim} strokeWidth={1.2} />
       <Line x1={width - TR} x2={width - TR} y1={TEE_Y + 18} y2={TEE_Y + 26} stroke={P.inkDim} strokeWidth={1.2} />
       <SvgText x={width - TR - barW / 2} y={TEE_Y + 15} textAnchor="middle" fontFamily={FONT.serif} fontSize={12} fill={P.inkDim}>{`${barU} ${unitWord}`}</SvgText>
-      <ChartLegend y={PLOT_H} width={width} ring68={stats && layers.rings ? `68% of shots (${inside} of ${ringPoints.length})` : null} />
+      <ChartLegend y={PLOT_H} width={width} ring68={stats && layers.rings ? `68% ring · ${inside} of ${ringPoints.length} inside` : null} />
     </ChartFrame>
   )
 }
