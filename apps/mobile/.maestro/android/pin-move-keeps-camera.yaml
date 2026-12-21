@@ -32,7 +32,8 @@ onFlowComplete:
 - evalScript: ${output.before = maestro.copiedText}
 # On an outlined green the pin moves in the green view (#1385): open it from the green key, drag
 # the flag toward the green's far right end, then Done. The default pin sits at the same spot on
-# every run (fixed course data, fixed panel), so the flag's touch target is at a fixed point.
+# every run (fixed course data, fixed panel), so the flag's touch target is at a fixed point
+# (re-measured after #1958 turned the green up the hole).
 - tapOn: "Green: .*"
 - runFlow: subflows/skip-tips.yaml
 - extendedWaitUntil:
@@ -40,7 +41,7 @@ onFlowComplete:
     timeout: 5000
 - runFlow:
     file: subflows/drag.yaml
-    env: { X: "567", Y: "1137", DX: "190", DY: "140" }
+    env: { X: "573", Y: "1021", DX: "50", DY: "60" }
 - tapOn: "Done"
 - extendedWaitUntil:
     notVisible: "Pin: drag to move"
