@@ -1,6 +1,9 @@
 # Mark my ball at my GPS spot, then confirm the aim (dismissing tips, which open ~700 ms late).
+# A walk between shots can pass the 20 s idle blackout (#1121), which takes the next tap as a
+# wake only, so touch the hero first (#1473).
 appId: app.opengolf.oga
 ---
+- runFlow: stay-awake.yaml
 - tapOn: "Mark my ball at my GPS spot"
 - extendedWaitUntil:
     visible: "Confirm aim|Skip tips"
