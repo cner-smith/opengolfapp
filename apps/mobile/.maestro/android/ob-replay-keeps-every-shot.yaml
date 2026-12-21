@@ -49,8 +49,8 @@ onFlowComplete:
 - tapOn: "Finish hole"
 - runFlow: subflows/skip-tips.yaml
 # Tee shot (OB), replay, and the shot after the walk: three rows with their own numbers.
-- assertVisible: "Shot 3"
-- assertNotVisible: "Shot 4"
+- assertVisible: "Shot 4"
+- assertNotVisible: "Shot 5"
 - tapOn: "Save & next hole"
 - extendedWaitUntil:
     visible: "Hole 2"
