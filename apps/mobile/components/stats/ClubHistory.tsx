@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Svg, { Circle, Defs, G, Line, Pattern, Polygon, Rect, Text as SvgText } from 'react-native-svg'
 import {
@@ -62,11 +62,18 @@ export function ClubHistory({ clubDistances, unit, width }: { clubDistances: Clu
   }, [user?.id, club])
 
   const current = loaded?.club === club ? loaded : null
+  // While a new pick loads, the last club's section stays, dimmed, so the
+  // page doesn't collapse to one line and jump.
+  const shown = current ?? loaded
+  const stale = !current && shown != null
   const periods = useMemo(
-    () => (current && club ? clubHistory(current.rows, club, { period: period === 'month' ? 'month' : { rounds: 10 } }).slice(-12) : []),
-    [current, club, period],
+    () => (shown ? clubHistory(shown.rows, shown.club, { period: period === 'month' ? 'month' : { rounds: 10 } }).slice(-12) : []),
+    [shown, period],
   )
-  const callouts = useMemo(() => (club ? clubChangeCallouts(periods, { club, unit }) : null), [periods, club, unit])
+  const callouts = useMemo(() => (shown ? clubChangeCallouts(periods, { club: shown.club, unit }) : null), [periods, shown, unit])
+  // The most-used club can sit past the screen edge: bring it into view once.
+  const chipsRef = useRef<ScrollView>(null)
+  const chipsScrolled = useRef(false)
   if (!club) return null
   const u = (y: number) => Math.round(unit === 'meters' ? y * YARDS_TO_METERS : y)
   const word = period === 'month' ? 'month' : 'window'
@@ -74,70 +81,86 @@ export function ClubHistory({ clubDistances, unit, width }: { clubDistances: Clu
   return (
     <View style={{ marginBottom: 28 }}>
       <SectionHead title="Club history" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
+      <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
         {clubDistances.map((c) => (
-          <Chip key={c.club} label={c.club === 'driver' ? 'Driver' : c.club} state={c.club === club ? 'on' : 'set'} onPress={() => setPicked(c.club)} />
+          <View
+            key={c.club}
+            onLayout={
+              c.club === club && !chipsScrolled.current
+                ? (e) => {
+                    chipsScrolled.current = true
+                    chipsRef.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 24), animated: false })
+                  }
+                : undefined
+            }
+          >
+            <Chip label={c.club === 'driver' ? 'Driver' : c.club} state={c.club === club ? 'on' : 'set'} onPress={() => setPicked(c.club)} />
+          </View>
         ))}
       </ScrollView>
       <Rocker options={PERIODS} value={period} onChange={(v) => v && setPeriod(v)} height={38} fontSize={13} style={{ marginTop: 8, marginBottom: 12 }} />
 
-      {!current ? (
+      {!shown ? (
         <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>Loading…</Text>
-      ) : current.error ? (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>Couldn't load this club's shots.</Text>
-      ) : periods.length === 0 ? (
-        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>No shots with a start and a finish yet.</Text>
       ) : (
-        <>
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 25 }]}>
-            {clubHistoryHeadline(callouts, periodKind)}
-          </Text>
-          {callouts?.sentences[1] && (
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 15, lineHeight: 21, marginTop: 6 }]}>
-              {callouts.sentences[1]}
-            </Text>
-          )}
-          <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginTop: 4, marginBottom: 12 }]}>
-            {callouts?.first && callouts.last
-              ? `${callouts.last.distanceShots} shots in ${callouts.last.label}, ${callouts.first.distanceShots} in ${callouts.first.label}. `
-              : ''}
-            Typical distance is where the ball finished.
-          </Text>
-          <Charts periods={periods.slice(-CHART_PERIODS)} unit={unit} width={width} />
-          <Pressable accessibilityRole="button" onPress={() => setShowTable((s) => !s)} hitSlop={8} style={{ marginTop: 10, alignSelf: 'flex-start' }}>
-            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, textDecorationLine: 'underline' }]}>
-              {showTable ? 'Hide the numbers' : `Show the numbers by ${word}`}
-            </Text>
-          </Pressable>
-          {showTable && (
-            <View style={{ marginTop: 10 }}>
-              <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: P.ink, paddingBottom: 4 }}>
-                {[period === 'month' ? 'Month' : 'Last round', 'Shots', 'Typical', 'Ring'].map((h, i) => (
-                  <Text key={h} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: i === 0 ? 1.3 : 1, textAlign: i === 0 ? 'left' : 'right', color: P.inkDim, fontSize: 12 }]}>
-                    {h}
-                  </Text>
-                ))}
-              </View>
-              {periods.map((p) => {
-                const color = p.thin ? '#8A8B7E' : P.ink
-                const cell = [TYPE.serifUpright, { flex: 1, textAlign: 'right' as const, color, fontSize: 14, fontVariant: ['tabular-nums' as const] }]
-                return (
-                  <View key={p.from} style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: P.line, paddingVertical: 6 }}>
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1.3, color: p.thin ? '#8A8B7E' : P.inkDim, fontSize: 12 }]}>{p.label}</Text>
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={cell}>{p.distanceShots}</Text>
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={cell}>{p.typical == null ? '–' : u(p.typical)}</Text>
-                    <Text maxFontSizeMultiplier={FONT_CAP} style={[...cell, { color: p.ringThin ? '#8A8B7E' : P.ink }]}>
-                      {p.ring ? `${u(p.ring.width)} × ${u(p.ring.depth)}` : '–'}
-                    </Text>
-                  </View>
-                )
-              })}
-              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: '#8A8B7E', fontSize: 11, marginTop: 6 }]}>
-                In {unit === 'meters' ? 'm' : 'yd'}; ring is width × depth, two in three shots. Grey: under 8 shots.
+        <View style={{ opacity: stale ? 0.5 : 1 }} accessibilityState={{ busy: stale }}>
+          {shown.error ? (
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>Couldn't load this club's shots.</Text>
+          ) : periods.length === 0 ? (
+            <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 13 }]}>No shots with a start and a finish yet.</Text>
+          ) : (
+            <>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 19, lineHeight: 25 }]}>
+                {clubHistoryHeadline(callouts, periodKind)}
               </Text>
-            </View>
+              {callouts?.sentences[1] && (
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serifUpright, { color: P.ink, fontSize: 15, lineHeight: 21, marginTop: 6 }]}>
+                  {callouts.sentences[1]}
+                </Text>
+              )}
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, lineHeight: 17, marginTop: 4, marginBottom: 12 }]}>
+                {callouts?.first && callouts.last
+                  ? `${callouts.last.distanceShots} shots in ${callouts.last.label}, ${callouts.first.distanceShots} in ${callouts.first.label}. `
+                  : ''}
+                Typical distance is where the ball finished.
+              </Text>
+              <Charts periods={periods.slice(-CHART_PERIODS)} unit={unit} width={width} />
+              <Pressable accessibilityRole="button" onPress={() => setShowTable((s) => !s)} hitSlop={8} style={{ marginTop: 10, alignSelf: 'flex-start' }}>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.ink, fontSize: 13, textDecorationLine: 'underline' }]}>
+                  {showTable ? 'Hide the numbers' : `Show the numbers by ${word}`}
+                </Text>
+              </Pressable>
+              {showTable && (
+                <View style={{ marginTop: 10 }}>
+                  <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: P.ink, paddingBottom: 4 }}>
+                    {[period === 'month' ? 'Month' : 'Last round', 'Shots', 'Typical', 'Ring'].map((h, i) => (
+                      <Text key={h} maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: i === 0 ? 1.3 : 1, textAlign: i === 0 ? 'left' : 'right', color: P.inkDim, fontSize: 12 }]}>
+                        {h}
+                      </Text>
+                    ))}
+                  </View>
+                  {periods.map((p) => {
+                    const color = p.thin ? '#8A8B7E' : P.ink
+                    const cell = [TYPE.serifUpright, { flex: 1, textAlign: 'right' as const, color, fontSize: 14, fontVariant: ['tabular-nums' as const] }]
+                    return (
+                      <View key={p.from} style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: P.line, paddingVertical: 6 }}>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { flex: 1.3, color: p.thin ? '#8A8B7E' : P.inkDim, fontSize: 12 }]}>{p.label}</Text>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={cell}>{p.distanceShots}</Text>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={cell}>{p.typical == null ? '–' : u(p.typical)}</Text>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={[...cell, { color: p.ringThin ? '#8A8B7E' : P.ink }]}>
+                          {p.ring ? `${u(p.ring.width)} × ${u(p.ring.depth)}` : '–'}
+                        </Text>
+                      </View>
+                    )
+                  })}
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: '#8A8B7E', fontSize: 11, marginTop: 6 }]}>
+                    In {unit === 'meters' ? 'm' : 'yd'}; ring is width × depth, two in three shots. Grey: under 8 shots.
+                  </Text>
+                </View>
+              )}
+            </>
           )}
-        </>
+        </View>
       )}
     </View>
   )

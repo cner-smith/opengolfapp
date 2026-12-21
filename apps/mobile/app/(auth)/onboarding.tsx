@@ -21,7 +21,7 @@ import {
   type SkillLevel,
 } from '@oga/core'
 import { seedDefaultBag, updateProfile } from '@oga/supabase'
-import { supabase } from '../../lib/supabase'
+import { supabase, userMessage } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { FONT, TYPE } from '../../lib/typography'
 import { Key, KeyText, PaperSurface } from '../../components/paper/Paper'
@@ -149,7 +149,7 @@ export default function MobileOnboarding() {
         // from Profile → My bag.
         Alert.alert(
           'Bag setup skipped',
-          `Could not save bag: ${(e as Error).message}. You can build it from Profile → My bag.`,
+          `Could not save bag: ${userMessage(e)}. You can build it from Profile → My bag.`,
         )
       }
     }
@@ -164,7 +164,7 @@ export default function MobileOnboarding() {
     })
     if (error) {
       setSaving(false)
-      Alert.alert('Save failed', error.message)
+      Alert.alert('Save failed', userMessage(error))
       return
     }
     setSaving(false)

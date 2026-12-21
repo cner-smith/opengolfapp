@@ -24,7 +24,7 @@ import {
   FEET_PER_YARD,
 } from '@oga/core'
 import type { Database } from '@oga/supabase'
-import { supabase } from '../../lib/supabase'
+import { supabase, userMessage } from '../../lib/supabase'
 import { distanceYards } from '../../lib/maps'
 import { MARGIN, P } from '../paper/tokens'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -150,7 +150,7 @@ export function PastRoundMap({
   const removal = usePendingRemoval<{ placed: PlacedShot[]; activeIdx: number }>(async (shotId, holeScoreId) => {
     const { error } = await supabase.rpc('delete_shot', { p_shot_id: shotId })
     if (error) {
-      Alert.alert('Remove failed', error.message)
+      Alert.alert('Remove failed', userMessage(error))
       seededForRef.current = null // the shot is back: reseed the map from `shots`
       return false
     }
@@ -369,7 +369,7 @@ export function PastRoundMap({
       .select()
       .single()
     if (error) {
-      Alert.alert('Save failed', error.message)
+      Alert.alert('Save failed', userMessage(error))
       return
     }
     if (data) onHoleScoreChanged(data as HoleScoreRow)
@@ -428,7 +428,7 @@ export function PastRoundMap({
         .select()
         .single()
       if (error) {
-        Alert.alert('Save failed', error.message)
+        Alert.alert('Save failed', userMessage(error))
         return false
       }
       if (data) onShotUpserted(data as ShotRow)
@@ -439,7 +439,7 @@ export function PastRoundMap({
         .select()
         .single()
       if (error) {
-        Alert.alert('Save failed', error.message)
+        Alert.alert('Save failed', userMessage(error))
         return false
       }
       if (data) {
@@ -539,7 +539,7 @@ export function PastRoundMap({
       .select()
       .single()
     if (error) {
-      Alert.alert('Save failed', error.message)
+      Alert.alert('Save failed', userMessage(error))
       return
     }
     if (data) {
@@ -589,7 +589,7 @@ export function PastRoundMap({
       .select()
       .single()
     if (error) {
-      Alert.alert('Pin save failed', error.message)
+      Alert.alert('Pin save failed', userMessage(error))
       return
     }
     if (data) onHoleScoreChanged(data as HoleScoreRow)

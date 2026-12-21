@@ -21,12 +21,13 @@ const PLATE: Record<PlateSide, (w: number) => Box> = {
 const NUMBER_ONLY = 20
 
 // How wide shot n's plate is drawn (#737): 20 for a one-digit number, 9 more
-// per extra digit; a club ("1 | Dr") adds a divider and about 7 a character.
+// per extra digit; a club ("1 | Dr") adds a divider, 8 a character and 4 of
+// slack, so a wide pair like "GW" clears the border (#1389).
 // Both apps draw the plate at exactly this width.
 export function plateWidth(n: number, club?: string | null): number {
   const digits = String(n).length
   if (!club) return NUMBER_ONLY + 9 * (digits - 1)
-  return 19 + 9 * digits + 7 * club.length
+  return 23 + 9 * digits + 8 * club.length
 }
 
 // Tie-break order: up-right first, then below it, then the left side.

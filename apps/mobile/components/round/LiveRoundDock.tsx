@@ -78,6 +78,7 @@ export interface LiveRoundDockProps {
   onDismissAimHint: () => void
   /** "Drag the ring" during the player's first few rounds (#950). */
   aimDragHint: boolean
+  onAimDragHintShown: () => void
   puttDistanceFt: number | null
   /** OB offered for the hole's last shot (#839 / #895 B2). */
   obPromptActive: boolean
@@ -402,13 +403,7 @@ function voiceLine(p: LiveRoundDockProps): ReactNode {
     // show where there's no last shot: every tee.
     const hit = hitLine(p)
     if (hit) return hit
-    if (p.aimDragHint) {
-      return (
-        <Voice>
-          <Em>Drag the ring</Em> to move your aim.
-        </Voice>
-      )
-    }
+    if (p.aimDragHint) return <DragRingHint onShown={p.onAimDragHintShown} />
     // #1076: early on only — while the club in hand has no pattern yet, so
     // the line fades out club by club.
     const inHand = p.wheel.rows.find((r) => r.club === p.wheel.selected) ?? p.wheel.rows[0]
@@ -426,6 +421,18 @@ function voiceLine(p: LiveRoundDockProps): ReactNode {
     return hitLine(p) ?? <Voice>Mark your ball, then drag to fine-tune.</Voice>
   }
   return null
+}
+
+// Mounting is what counts the round toward the hint's budget (#950).
+function DragRingHint({ onShown }: { onShown: () => void }) {
+  useEffect(() => {
+    onShown()
+  }, [onShown])
+  return (
+    <Voice>
+      <Em>Drag the ring</Em> to move your aim.
+    </Voice>
+  )
 }
 
 // "Shot 1 went 164 yd." after a Mark (#1087): it takes the place of the

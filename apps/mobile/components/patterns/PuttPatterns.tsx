@@ -102,7 +102,9 @@ function Corners({ t, width }: { t: PuttMissTally; width: number }) {
   const H = 320
   const C = 180
   const M = 160
-  const side = (n: number) => (n ? 22 + 96 * Math.sqrt(n / max) : 0)
+  // At most 98 a side, so the biggest square ends ~10 short of "right 100 →"
+  // and "← left 100" on the centre line (#1389).
+  const side = (n: number) => (n ? 22 + 76 * Math.sqrt(n / max) : 0)
   const cells: { key: keyof typeof c; dx: -1 | 1; dy: -1 | 1 }[] = [
     { key: 'longLeft', dx: -1, dy: -1 },
     { key: 'longRight', dx: 1, dy: -1 },

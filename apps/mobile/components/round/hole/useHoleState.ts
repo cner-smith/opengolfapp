@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type SetStateAction, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type SetStateAction, type MutableRefObject } from 'react'
 import { Alert, AppState, PermissionsAndroid, Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import * as Location from 'expo-location'
@@ -14,8 +14,8 @@ import { logDiag } from '../../../lib/db'
 
 const AIM_HINT_KEY = 'oga.aim-hint-shown'
 // "Drag the ring to move your aim" (#950) runs through the first
-// AIM_DRAG_HINT_ROUNDS rounds on this device in which an aim was set. The key
-// holds those rounds' ids, so a resumed round keeps its hint.
+// AIM_DRAG_HINT_ROUNDS rounds on this device in which the line was shown. The
+// key holds those rounds' ids, so a resumed round keeps its hint.
 const AIM_DRAG_HINT_KEY = 'oga.aim-drag-hint-rounds-v1'
 const AIM_DRAG_HINT_ROUNDS = 3
 
@@ -63,8 +63,10 @@ export interface UseHoleStateResult {
   lastSavedShotLocalIdRef: MutableRefObject<number | null>
   aimHintVisible: boolean
   setAimHintVisible: Dispatch<SetStateAction<boolean>>
-  /** This round is one of the player's first few with an aim (#950). */
+  /** This round may still show "Drag the ring" (#950). */
   aimDragHint: boolean
+  /** The dock rendered "Drag the ring": count this round toward the budget. */
+  onAimDragHintShown: () => void
   nearPin: boolean
   /** True when the player has navigated BACK to a hole that already has
    *  logged shots and has NOT yet opted into adding another shot. Live aids
@@ -164,9 +166,6 @@ export function useHoleState({
         const parsed: unknown = raw ? JSON.parse(raw) : []
         const ids = Array.isArray(parsed) ? parsed : []
         const show = ids.includes(roundId) || ids.length < AIM_DRAG_HINT_ROUNDS
-        if (show && !ids.includes(roundId)) {
-          await AsyncStorage.setItem(AIM_DRAG_HINT_KEY, JSON.stringify([...ids, roundId]))
-        }
         if (!cancelled) setAimDragHint(show)
       } catch {
         /* storage error: no hint */
@@ -176,6 +175,22 @@ export function useHoleState({
       cancelled = true
     }
   }, [hasAim, roundId, isPastMode])
+  // Written only when the line is on screen: the first-aim hint or the last
+  // shot's distance can take its place, and those rounds don't count.
+  const onAimDragHintShown = useCallback(() => {
+    if (!roundId) return
+    void (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(AIM_DRAG_HINT_KEY)
+        const parsed: unknown = raw ? JSON.parse(raw) : []
+        const ids = Array.isArray(parsed) ? parsed : []
+        if (ids.includes(roundId) || ids.length >= AIM_DRAG_HINT_ROUNDS) return
+        await AsyncStorage.setItem(AIM_DRAG_HINT_KEY, JSON.stringify([...ids, roundId]))
+      } catch {
+        /* storage error: the hint may show again */
+      }
+    })()
+  }, [roundId])
 
   // Auto-spawn the aim target when the player enters SET_AIM. With a ball
   // and a pin but no aim yet, seed one on the straight ball→pin line
@@ -486,6 +501,7 @@ export function useHoleState({
     aimHintVisible,
     setAimHintVisible,
     aimDragHint,
+    onAimDragHintShown,
     nearPin,
     isRevisitingPlayedHole,
     setAppendEngaged,

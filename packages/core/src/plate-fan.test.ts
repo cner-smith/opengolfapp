@@ -90,10 +90,10 @@ describe('plateWidth', () => {
     expect(plateWidth(12, null)).toBe(29)
   })
 
-  it('adds a divider and about 7 a character for the club', () => {
-    // 19 + 9 + 7 * 2 and 19 + 9 + 7 * 6.
-    expect(plateWidth(1, 'Dr')).toBe(42)
-    expect(plateWidth(3, 'Putter')).toBe(70)
+  it('adds a divider, 8 a character and some slack for the club', () => {
+    // 23 + 9 + 8 * 2 and 23 + 9 + 8 * 6.
+    expect(plateWidth(1, 'GW')).toBe(48)
+    expect(plateWidth(3, 'Putter')).toBe(80)
   })
 })
 
