@@ -7,6 +7,7 @@ import { useCountUp } from '../../hooks/useCountUp'
 import { PencilUnderline } from '../../components/layout/MobileTabBar'
 import { RoundRow } from '../../components/rounds/RoundRow'
 import { ResumeRoundBanner, useActiveRound } from './ResumeRound'
+import { toUserMessage } from '../../lib/errors'
 import './dashboard.css'
 
 // Lazy-load recharts off the dashboard's first-paint chunk. Without this
@@ -76,7 +77,7 @@ export function DashboardPage() {
         <Block order={5} i={3}>
           {/* A failed fetch with nothing to show is not "no rounds" (#1389). */}
           {sg.isError && !sg.data ? (
-            <LoadError />
+            <LoadError error={sg.error} />
           ) : wholeCount === 0 ? (
             <EmptyState hasRounds={rounds.length > 0} />
           ) : (
@@ -323,15 +324,26 @@ function SGBar({ label, value, max, d }: { label: string; value: number | null; 
   )
 }
 
-// Mobile Home's no-signal card, in the same words.
-function LoadError() {
+// A fetch that never reached the server (supabase-js passes the browser's
+// "Failed to fetch" / "NetworkError" / Safari's "Load failed" through).
+function isNetworkFailure(error: unknown): boolean {
+  const msg = (error as { message?: unknown } | null)?.message
+  return !navigator.onLine || (typeof msg === 'string' && /failed to fetch|networkerror|load failed/i.test(msg))
+}
+
+// Offline: mobile Home's no-signal card, in the same words. Any other error
+// says so plainly rather than blaming the connection.
+function LoadError({ error }: { error: unknown }) {
+  const offline = isNetworkFailure(error)
   return (
     <div role="status" className="paper-tile" style={{ padding: '24px 22px', marginBottom: 28 }}>
       <div className="font-serif text-caddie-ink" style={{ fontSize: 24, fontStyle: 'italic', fontWeight: 500 }}>
-        No connection.
+        {offline ? 'No connection.' : 'Couldn’t load your rounds.'}
       </div>
       <div className="text-caddie-ink-dim" style={{ fontSize: 15, marginTop: 8, maxWidth: 420, lineHeight: 1.45 }}>
-        Your rounds and strokes gained show here once you're back online. You can still start a round.
+        {offline
+          ? "Your rounds and strokes gained show here once you're back online. You can still start a round."
+          : `${toUserMessage(error)} Reload the page to try again.`}
       </div>
     </div>
   )
