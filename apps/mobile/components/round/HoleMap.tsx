@@ -573,9 +573,10 @@ export function HoleMap({
           }}
           // Subscribed only while needed (it fires every frame): the past
           // round's callout, the aim view's gesture latch, the wayfinder, and
-          // the wind key's live heading (passed on only when it turns a degree).
+          // the wind key's live heading (passed on only when it turns a degree),
+          // and the OB pill's on-screen check (#1964).
           onCameraChanged={
-            onCameraChanged || isAimPhase || wayfinderBottom != null
+            onCameraChanged || isAimPhase || wayfinderBottom != null || obCallout
               ? (state) => {
                   feedHeading(state.properties.heading)
                   if (state.gestures.isGestureActive) userGesturedRef.current = true
@@ -584,6 +585,13 @@ export function HoleMap({
                   camStillTimer.current = setTimeout(() => {
                     if (isAimPhase) setIdleTick((t) => t + 1)
                     wayfinderFeed.current?.settle()
+                    // onMapIdle can miss the last move (#1018): measured mid-flight,
+                    // the OB pill stayed an edge prompt with the marker on screen.
+                    if (obCallout) {
+                      const [lng, lat] = state.properties.center
+                      if (lng != null && lat != null) settledCamRef.current = { lng, lat, heading: state.properties.heading }
+                      void measureLastShot()
+                    }
                   }, 200)
                   onCameraChanged?.()
                 }
