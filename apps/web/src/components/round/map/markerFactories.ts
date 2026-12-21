@@ -1,4 +1,4 @@
-import { plateWidth, type PlateSide } from '@oga/core'
+import { plateLayout, plateWidth, type PlateSide } from '@oga/core'
 import { mapboxgl } from '../../../lib/mapbox'
 
 export const MARKER_COLORS = {
@@ -118,14 +118,14 @@ export function makePlateMarker(n: number, ob: boolean, club: string | null): Pl
   }
   outer.append(leader, plate, content)
   const setSide = (side: PlateSide) => {
-    const left = side === 'ul' || side === 'dl'
-    const down = side === 'dr' || side === 'dl'
-    leader.style.left = `${left ? 8.15 : 34.35}px`
-    leader.style.top = `${down ? 18.7 : 9.3}px`
-    leader.style.transform = `rotate(${left === down ? 70 : -70}deg)`
+    const { left, plateTop, leader: l } = plateLayout(side)
+    leader.style.left = `${l.left}px`
+    leader.style.top = `${l.top}px`
+    leader.style.height = `${l.height}px`
+    leader.style.transform = `rotate(${l.rotate}deg)`
     plate.style.left = left ? '' : '42px'
     plate.style.right = left ? '42px' : ''
-    plate.style.top = `${down ? 23 : 1}px`
+    plate.style.top = `${plateTop}px`
   }
   setSide('ur')
   return { outer, content, setSide }
