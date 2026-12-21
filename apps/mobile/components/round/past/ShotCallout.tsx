@@ -64,20 +64,21 @@ export function ShotCallout(p: ShotCalloutProps) {
     // Plates first (#1208): core's fanPlates, clear of each other, the
     // selected disc, the leg's end, the pin and the aim.
     const crumbs = scr.slice(3, 3 + q.crumbCount)
-    const sides = fanPlates(crumbs, [...(end ? [end] : []), ...scr.slice(3 + q.crumbCount)], a, q.plateWidths)
-    q.onPlates(sides)
-    setPlace(
-      placeCallout({
-        anchor: a,
-        end,
-        prev: q.prev ? scr[2]! : null,
-        dots: [a, ...(end ? [end] : []), ...scr.slice(3)],
-        plates: crumbs.map((d, i) => plateBox(d, sides[i]!, q.plateWidths[i])),
-        box: bb,
-        size: sz,
-        avoidCorner: q.avoidCorner,
-      }),
-    )
+    const others = [...(end ? [end] : []), ...scr.slice(3 + q.crumbCount)]
+    const sides = fanPlates(crumbs, others, a, q.plateWidths)
+    const placed = placeCallout({
+      anchor: a,
+      end,
+      prev: q.prev ? scr[2]! : null,
+      dots: [a, ...(end ? [end] : []), ...scr.slice(3)],
+      plates: crumbs.map((d, i) => plateBox(d, sides[i]!, q.plateWidths[i])),
+      box: bb,
+      size: sz,
+      avoidCorner: q.avoidCorner,
+    })
+    // Then the plates again, clear of the callout's box (#1389).
+    q.onPlates(fanPlates(crumbs, others, a, q.plateWidths, [[placed.bx, placed.by, placed.bx + bb.w, placed.by + bb.h]]))
+    setPlace(placed)
   }, [])
 
   // One solve per frame at most while the camera moves.
