@@ -46,8 +46,16 @@ const at = (p: ScreenPt): Box => [p[0], p[1], p[0], p[1]]
 // In order, each plate takes the side that covers least: another plate counts
 // worst, then the selected disc, then any other dot or `others` point (the pin).
 // `widths` is each plate's plateWidth; unset = a one-digit number.
-export function fanPlates(dots: ScreenPt[], others: ScreenPt[], selected?: ScreenPt, widths?: number[]): PlateSide[] {
-  const placed: Box[] = []
+// `obstacles` count as plates: the selected shot's callout box, so a second
+// pass after placeCallout moves plates out from under it (#1389, #1364).
+export function fanPlates(
+  dots: ScreenPt[],
+  others: ScreenPt[],
+  selected?: ScreenPt,
+  widths?: number[],
+  obstacles: Box[] = [],
+): PlateSide[] {
+  const placed: Box[] = [...obstacles]
   const points = [...dots, ...others]
   return dots.map((d, i) => {
     const w = widths?.[i] ?? NUMBER_ONLY

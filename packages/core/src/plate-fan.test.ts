@@ -77,6 +77,27 @@ describe('fanPlates', () => {
   })
 })
 
+describe('fanPlates — obstacles (#1389)', () => {
+  // A callout box over the dot's up-right plate [120,79,140,99]; the
+  // down-right one [120,101,140,121] is 2 below it, outside the margin.
+  const callout: [number, number, number, number] = [118, 53, 234, 99]
+
+  it('moves a plate out from under the callout', () => {
+    expect(fanPlates([[100, 100]], [])).toEqual(['ur'])
+    expect(fanPlates([[100, 100]], [], undefined, undefined, [callout])).toEqual(['dr'])
+  })
+
+  it('a plate under the callout and one beside it both clear it', () => {
+    const dots: ScreenPt[] = [
+      [100, 100],
+      [100, 130],
+    ]
+    const sides = fanPlates(dots, [], undefined, undefined, [callout])
+    for (const [i, d] of dots.entries()) expect(overlap(plateBox(d, sides[i]!), callout)).toBe(false)
+    expect(overlap(plateBox(dots[0]!, sides[0]!), plateBox(dots[1]!, sides[1]!))).toBe(false)
+  })
+})
+
 describe('plateBox', () => {
   it('grows the plate away from its dot on either side', () => {
     expect(plateBox([100, 100], 'ur', 42)).toEqual([120, 79, 162, 99])
