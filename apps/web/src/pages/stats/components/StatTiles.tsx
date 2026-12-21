@@ -190,7 +190,7 @@ export function PuttStrip({ split }: { split: PuttSplit | null }) {
         <>
           <div
             role="img"
-            aria-label={split.buckets.map((b) => `${PUTT_WORD[b.putts]}: ${Math.round(b.pct)}%, ${b.count} holes`).join('; ')}
+            aria-label={split.buckets.map((b) => `${PUTT_WORD[b.putts]}: ${b.pct}%, ${b.count} holes`).join('; ')}
             className="flex"
             style={{ height: 14, marginTop: 10, border: '1px solid #9F9580' }}
           >
@@ -211,7 +211,7 @@ export function PuttStrip({ split }: { split: PuttSplit | null }) {
             {split.buckets.map((b, i) => (
               <div key={b.putts} style={{ textAlign: (['left', 'center', 'right'] as const)[i] }}>
                 <div className="font-serif tabular text-caddie-ink" style={{ fontSize: 18, fontWeight: 500, lineHeight: 1.1 }}>
-                  {Math.round(b.pct)}%
+                  {b.pct}%
                 </div>
                 <div className="text-caddie-ink-dim" style={{ fontSize: 12, marginTop: 2 }}>
                   {PUTT_WORD[b.putts]} · {b.count}

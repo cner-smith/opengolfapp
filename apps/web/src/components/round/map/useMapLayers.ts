@@ -401,13 +401,14 @@ export function useMapLayers({
       const dots = plates.map((p) => pt(p.at, p.offset))
       const others = [pinAt, selAim, sel ? legEnd : null].filter((p): p is [number, number] => p != null).map((p) => pt(p))
       const a = selAt ? pt(selAt) : undefined
-      const sides = fanPlates(dots, others, a, plates.map((p) => p.w))
-      plates.forEach((p, i) => p.setSide(sides[i]!))
-      if (!callout || !a || !legEnd) return
+      const widths = plates.map((p) => p.w)
+      const sides = fanPlates(dots, others, a, widths)
+      const setSides = (s: PlateSide[]) => plates.forEach((p, i) => p.setSide(s[i]!))
+      if (!callout || !a || !legEnd) return setSides(sides)
       const c = map.getContainer()
       const onMap = a[0] >= 0 && a[1] >= 0 && a[0] <= c.clientWidth && a[1] <= c.clientHeight
       callout.el.style.display = onMap ? '' : 'none'
-      if (!onMap) return
+      if (!onMap) return setSides(sides)
       const box = { w: callout.box.offsetWidth, h: callout.box.offsetHeight }
       const end = pt(legEnd)
       const place = placeCallout({
@@ -419,6 +420,8 @@ export function useMapLayers({
         box,
         size: { w: c.clientWidth, h: c.clientHeight },
       })
+      // Then the plates again, clear of the callout's box (#1389).
+      setSides(fanPlates(dots, others, a, widths, [[place.bx, place.by, place.bx + box.w, place.by + box.h]]))
       callout.box.style.left = `${place.bx}px`
       callout.box.style.top = `${place.by}px`
       callout.setStaff(place.foot[0], place.foot[1], place.head[0], place.head[1])

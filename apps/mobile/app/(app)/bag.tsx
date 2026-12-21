@@ -32,6 +32,7 @@ import DraggableFlatList, {
 } from 'react-native-draggable-flatlist'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { userMessage } from '../../lib/supabase'
 import { haptic } from '../../lib/haptics'
 import { AppBar } from '../../components/ui/AppBar'
 import { PressableTouch } from '../../components/ui/PressableTouch'
@@ -136,7 +137,7 @@ export default function BagScreen() {
       })
       await refetch()
     } catch (e) {
-      Alert.alert('Save failed', (e as Error).message)
+      Alert.alert('Save failed', userMessage(e))
     }
   }
 
@@ -152,7 +153,7 @@ export default function BagScreen() {
             await deleteClub(user.id, c.id)
             await refetch()
           } catch (e) {
-            Alert.alert('Delete failed', (e as Error).message)
+            Alert.alert('Delete failed', userMessage(e))
           }
         },
       },
@@ -174,7 +175,7 @@ export default function BagScreen() {
               await resetBag(user.id)
               await refetch()
             } catch (e) {
-              Alert.alert('Reset failed', (e as Error).message)
+              Alert.alert('Reset failed', userMessage(e))
             }
           },
         },
@@ -252,7 +253,7 @@ export default function BagScreen() {
       await refetch()
       closeForm()
     } catch (e) {
-      Alert.alert('Save failed', (e as Error).message)
+      Alert.alert('Save failed', userMessage(e))
     }
   }
 
@@ -265,7 +266,7 @@ export default function BagScreen() {
         [...reordered, ...bag.filter((c) => !c.in_bag)].map((c) => c.id),
       )
     } catch (e) {
-      Alert.alert('Reorder failed', (e as Error).message)
+      Alert.alert('Reorder failed', userMessage(e))
     }
   }
 
@@ -295,7 +296,7 @@ export default function BagScreen() {
       {error && (
         <View style={{ padding: 24 }}>
           <Text style={[TYPE.body, { color: '#A33A2A', fontSize: 14 }]}>
-            Could not load bag: {error.message}
+            Could not load bag: {userMessage(error)}
           </Text>
         </View>
       )}

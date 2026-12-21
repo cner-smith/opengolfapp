@@ -28,20 +28,20 @@ onFlowComplete:
     env: { LAT: "43.84869", LNG: "-87.73223" }
 - runFlow: subflows/mark-and-aim.yaml
 - extendedWaitUntil:
-    visible: "Did this shot go out of bounds\\?"
+    visible: "OB|Did this shot go out of bounds\\?"
     timeout: 10000
 - runFlow:
     file: subflows/net.yaml
     env: { NET: stall }
 
 # OB: busy while in flight, then a retryable failure, then the key works again.
-- tapOn: "Did this shot go out of bounds\\?"
+- tapOn: "OB|Did this shot go out of bounds\\?"
 - assertVisible: "Saving…"
 - extendedWaitUntil:
     visible: "Couldn't record that penalty"
     timeout: 25000
 - tapOn: "OK"
-- assertVisible: "OB\\?"
+- assertVisible: "OB|OB\\?"
 
 # A shot marked offline queues locally. The penalty's timeout ran ~15 s with no touch on the app,
 # so the idle blackout is about due.

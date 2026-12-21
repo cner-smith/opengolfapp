@@ -383,7 +383,8 @@ export default function Home() {
             {
               color: '#1C211C',
               fontSize: 28,
-              lineHeight: 32,
+              // 32 cut the italic g's tail on Android; 34 as onboarding.
+              lineHeight: 34,
               marginBottom: 6,
             },
           ]}

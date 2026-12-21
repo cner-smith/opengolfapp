@@ -958,6 +958,17 @@ describe('shortGameStats — puttSplit (#1355)', () => {
     })
   })
 
+  it('whole shares that add to 100: thirds read 34/33/33, not 33/33/33', () => {
+    const round = makeRound({ hole_scores: [hs(1, 1), hs(2, 2), hs(3, 3)] })
+    expect(shortGameStats([round]).puttSplit!.buckets.map((b) => b.pct)).toEqual([34, 33, 33])
+  })
+
+  it('whole shares that add to 100 where plain rounding gives 101', () => {
+    // 1/8, 3/8, 4/8 = 12.5, 37.5, 50 → Math.round 13 + 38 + 50 = 101.
+    const round = makeRound({ hole_scores: [1, 2, 2, 2, 3, 3, 3, 3].map((p, i) => hs(i + 1, p)) })
+    expect(shortGameStats([round]).puttSplit!.buckets.map((b) => b.pct)).toEqual([13, 37, 50])
+  })
+
   it('is null with no putts logged', () => {
     const round = makeRound({ hole_scores: [hs(1, null), hs(2, 0, 3)] })
     expect(shortGameStats([round]).puttSplit).toBeNull()

@@ -592,7 +592,9 @@ export interface ShortGameStats {
 }
 
 // Share of putted holes (putts logged, 1 or more) by putt count. A chip-in
-// (0 putts) and a hole with no putts logged stay out, so the shares add to 100.
+// (0 putts) and a hole with no putts logged stay out. The shares are whole
+// numbers that add to exactly 100 (largest remainder), so three labels never
+// read 101.
 export interface PuttSplit {
   holes: number
   buckets: { putts: '1' | '2' | '3+'; count: number; pct: number }[]
@@ -706,7 +708,23 @@ function puttSplit(counts: number[]): PuttSplit | null {
   const holes = counts.reduce((a, b) => a + b, 0)
   if (holes === 0) return null
   const keys = ['1', '2', '3+'] as const
-  return { holes, buckets: keys.map((putts, i) => ({ putts, count: counts[i]!, pct: (counts[i]! / holes) * 100 })) }
+  const pcts = wholePercents(counts, holes)
+  return { holes, buckets: keys.map((putts, i) => ({ putts, count: counts[i]!, pct: pcts[i]! })) }
+}
+
+// Floors each share, then hands the points left over to the largest
+// remainders (earlier buckets win ties).
+function wholePercents(counts: number[], total: number): number[] {
+  const exact = counts.map((c) => (c / total) * 100)
+  const pcts = exact.map(Math.floor)
+  let left = 100 - pcts.reduce((a, b) => a + b, 0)
+  const order = exact.map((e, i) => ({ i, rem: e - pcts[i]! })).sort((a, b) => b.rem - a.rem || a.i - b.i)
+  for (const { i } of order) {
+    if (left <= 0) break
+    pcts[i]!++
+    left--
+  }
+  return pcts
 }
 
 // ---------------------------------------------------------------------------

@@ -183,7 +183,7 @@ export function PuttStrip({ split }: { split: PuttSplit | null }) {
       {split ? (
         <View
           accessible
-          accessibilityLabel={split.buckets.map((b) => `${PUTT_WORD[b.putts]}: ${Math.round(b.pct)}%, ${b.count} holes`).join('; ')}
+          accessibilityLabel={split.buckets.map((b) => `${PUTT_WORD[b.putts]}: ${b.pct}%, ${b.count} holes`).join('; ')}
         >
           <View style={{ flexDirection: 'row', height: 14, marginTop: 10, borderWidth: 1, borderColor: P.lineStrong }}>
             {split.buckets.map((b, i) => (
@@ -202,7 +202,7 @@ export function PuttStrip({ split }: { split: PuttSplit | null }) {
             {split.buckets.map((b, i) => (
               <View key={b.putts} style={{ flex: 1 }}>
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.serif, { color: P.ink, fontSize: 18, textAlign: PUTT_ALIGN[i] }]}>
-                  {Math.round(b.pct)}%
+                  {b.pct}%
                 </Text>
                 <Text maxFontSizeMultiplier={FONT_CAP} style={[TYPE.body, { color: P.inkDim, fontSize: 12, marginTop: 2, textAlign: PUTT_ALIGN[i] }]}>
                   {PUTT_WORD[b.putts]} · {b.count}

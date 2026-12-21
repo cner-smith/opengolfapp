@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import Mapbox from '@rnmapbox/maps'
-import { nearestCrumb, plateWidth } from '@oga/core'
+import { nearestCrumb, plateLayout, plateWidth } from '@oga/core'
 import type { LatLng, PlateSide } from '../HoleMap.types'
 import { TYPE } from '../../../lib/typography'
 import { P } from '../../paper/tokens'
@@ -256,8 +256,7 @@ function PaperCrumb({
   shifted: boolean
   plate?: PlateSide
 }) {
-  const left = plate === 'ul' || plate === 'dl'
-  const down = plate === 'dr' || plate === 'dl'
+  const { left, plateTop, leader } = plateLayout(plate ?? 'ur')
   return (
     <Mapbox.MarkerView
       id={id}
@@ -281,19 +280,19 @@ function PaperCrumb({
           <View
             style={{
               position: 'absolute',
-              left: left ? 8.15 : 34.35,
-              top: down ? 18.7 : 9.3,
+              left: leader.left,
+              top: leader.top,
               width: 1.5,
-              height: 16,
+              height: leader.height,
               backgroundColor: P.raised,
-              transform: [{ rotate: left === down ? '70deg' : '-70deg' }],
+              transform: [{ rotate: `${leader.rotate}deg` }],
             }}
           />
           <View
             style={{
               position: 'absolute',
               ...(left ? { right: 42 } : { left: 42 }),
-              top: down ? 23 : 1,
+              top: plateTop,
               width: plateWidth(n, club),
               height: 20,
               paddingHorizontal: club ? 6 : 5,

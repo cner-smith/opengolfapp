@@ -175,7 +175,7 @@ export function PastHoleShotsSheet({
     if (error || !data) {
       // Keep the editor open (edits intact) but say so — the sheet used to
       // just sit there, reading as a dead Save button.
-      Alert.alert('Save failed', error?.message ?? 'Could not save shot')
+      Alert.alert('Save failed', error ? userMessage(error) : 'Could not save shot')
       return
     }
     onShotUpdated?.(data as ShotRow)

@@ -319,7 +319,7 @@ export function TeePlot(props: ChartProps) {
         <line x1={TW - TRIGHT - stepPx(barDisp)} x2={TW - TRIGHT - stepPx(barDisp)} y1={TEE_Y + 18} y2={TEE_Y + 26} stroke={DIM} strokeWidth={1.2} />
         <line x1={TW - TRIGHT} x2={TW - TRIGHT} y1={TEE_Y + 18} y2={TEE_Y + 26} stroke={DIM} strokeWidth={1.2} />
         <text x={TW - TRIGHT - stepPx(barDisp) / 2} y={TEE_Y + 16} textAnchor="middle" fontFamily={SERIF} fontSize={12} fill={DIM}>{barDisp} {unitWord(unit)}</text>
-        <ChartLegend x={TLEFT} y={TH} ring68={stats && layers.rings ? `68% of shots (${inside} of ${points.length})` : null} />
+        <ChartLegend x={TLEFT} y={TH} ring68={stats && layers.rings ? `68% ring · ${inside} of ${points.length} inside` : null} />
       </g>
       {hot && (
         <Readout

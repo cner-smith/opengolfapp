@@ -545,8 +545,8 @@ export function ChartLegend({ x, y, ring68, pencil }: { x: number; y: number; ri
           <text x={x + 26} y={y + 40}>{ring68}</text>
           {!pencil && (
             <>
-              <RingMark r={{ cx: x + 196, cy: y + 36, rx: 10, ry: 6, rot: 0 }} outer />
-              <text x={x + 212} y={y + 40}>95% of shots</text>
+              <RingMark r={{ cx: x + 214, cy: y + 36, rx: 10, ry: 6, rot: 0 }} outer />
+              <text x={x + 230} y={y + 40}>95% of shots</text>
             </>
           )}
         </>

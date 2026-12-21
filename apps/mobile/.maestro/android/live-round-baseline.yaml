@@ -48,8 +48,8 @@ onFlowComplete:
 - assertVisible: "39[0-9] yd to pin"
 - assertVisible:
     text: "2"
-    rightOf: "Fewer score"
-    leftOf: "More score"
+    rightOf: "Score minus 1"
+    leftOf: "Score plus 1"
 - tapOn: "Save & next hole"
 - extendedWaitUntil:
     visible: "Hole 2"
