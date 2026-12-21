@@ -43,11 +43,13 @@ const overlaps = (a: Box, b: Box, m: number) =>
   a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m
 const at = (p: ScreenPt): Box => [p[0], p[1], p[0], p[1]]
 
-// In order, each plate takes the side that covers least: another plate counts
-// worst, then the selected disc, then any other dot or `others` point (the pin).
+// In order, each plate takes the side that covers least: an `obstacle` counts
+// worst (the selected shot's callout box: a second pass after placeCallout
+// moves plates out from under it, #1389 #1364), then another plate, then the
+// selected disc, then any other dot or `others` point (the pin). When every
+// side touches a plate, the least overlap wins, so a crowded plate grazes a
+// neighbour rather than landing on it or under the callout.
 // `widths` is each plate's plateWidth; unset = a one-digit number.
-// `obstacles` count as plates: the selected shot's callout box, so a second
-// pass after placeCallout moves plates out from under it (#1389, #1364).
 export function fanPlates(
   dots: ScreenPt[],
   others: ScreenPt[],
@@ -55,23 +57,32 @@ export function fanPlates(
   widths?: number[],
   obstacles: Box[] = [],
 ): PlateSide[] {
-  const placed: Box[] = [...obstacles]
+  const placed: Box[] = []
   const points = [...dots, ...others]
   return dots.map((d, i) => {
     const w = widths?.[i] ?? NUMBER_ONLY
-    const cost = (s: PlateSide) => {
+    const score = (s: PlateSide): [number, number] => {
       const b = plateBox(d, s, w)
-      return (
-        placed.filter((o) => overlaps(o, b, 2)).length * 100 +
-        (selected && overlaps(b, at(selected), SELECTED_RING) ? 10 : 0) +
-        points.filter((o) => o !== d && overlaps(b, at(o), 6)).length
-      )
+      const hit = placed.filter((o) => overlaps(o, b, 2))
+      return [
+        obstacles.filter((o) => overlaps(o, b, 2)).length * 1000 +
+          hit.length * 100 +
+          (selected && overlaps(b, at(selected), SELECTED_RING) ? 10 : 0) +
+          points.filter((o) => o !== d && overlaps(b, at(o), 6)).length,
+        hit.reduce((sum, o) => sum + overlapArea(o, b), 0),
+      ]
     }
-    const side = SIDES.reduce((best, x) => (cost(x) < cost(best) ? x : best))
+    const scored = SIDES.map((x) => ({ x, s: score(x) }))
+    const side = scored.reduce((best, c) =>
+      c.s[0] < best.s[0] || (c.s[0] === best.s[0] && c.s[1] < best.s[1]) ? c : best,
+    ).x
     placed.push(plateBox(d, side, w))
     return side
   })
 }
+
+const overlapArea = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
 
 /** The crumb a map tap meant (#1755): the tap's hitbox can catch two crowded
  *  dots near the green (and a dot's OB ring as well), so take the nearest. */

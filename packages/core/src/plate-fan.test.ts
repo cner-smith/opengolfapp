@@ -98,6 +98,25 @@ describe('fanPlates — obstacles (#1389)', () => {
   })
 })
 
+describe('fanPlates — crowded cluster beside the callout (#1389 emulator)', () => {
+  // Erin Hills 1, shot 7 selected: the callout sits right of the cluster and
+  // covers both right-hand sides of shots 5 and 6. Shot 5 takes up-left, so
+  // every side of shot 6 touches something. Counting alone left 6 on its
+  // first side, up-right, under the callout; it should graze 5 down-left.
+  const callout: [number, number, number, number] = [118, 60, 234, 125]
+  const dots: ScreenPt[] = [
+    [100, 102],
+    [100, 100],
+  ]
+
+  it('no plate ends under the callout, and the crowded one takes the least overlap', () => {
+    const widths = [40, 70]
+    const sides = fanPlates(dots, [], undefined, widths, [callout])
+    expect(sides).toEqual(['ul', 'dl'])
+    for (const [i, d] of dots.entries()) expect(overlap(plateBox(d, sides[i]!, widths[i]), callout)).toBe(false)
+  })
+})
+
 describe('plateBox', () => {
   it('grows the plate away from its dot on either side', () => {
     expect(plateBox([100, 100], 'ur', 42)).toEqual([120, 79, 162, 99])
