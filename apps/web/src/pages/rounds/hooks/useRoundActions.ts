@@ -529,6 +529,17 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           resolvedPar ?? activeHole.par,
           holedOutByScore(rows, score),
         )
+        // The DB refuses a score below the shot rows still on the hole (0065),
+        // so the shots being replaced go first (#1951). Only the ones this page
+        // has loaded: shots logged elsewhere since then keep that refusal.
+        if (activeHoleShots.length > 0) {
+          const { error: replacedErr } = await supabase
+            .from('shots')
+            .delete()
+            .in('id', activeHoleShots.map((s) => s.id))
+            .eq('user_id', user.id)
+          if (replacedErr) throw replacedErr
+        }
         const hsResult = await upsertHoleScore.mutateAsync({
           id: existing?.id,
           round_id: round.data.id,
@@ -622,8 +633,8 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
         if (delErr) throw delErr
 
         // One request for the whole hole: either every row is written or
-        // none is, so a failure can't leave it half-saved (#1040). If it does
-        // fail, the hole has no shots until the next save; the sheet stays
+        // none is, so a failure can't leave it half-saved (#1040). If this or
+        // the score write fails, the hole has no shots until the next save; the sheet stays
         // open with the player's edits for the retry.
         await createShots.mutateAsync(inserts)
         // Cap auto-advance to the course's expected hole count — passing
