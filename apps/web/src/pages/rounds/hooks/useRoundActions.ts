@@ -32,6 +32,9 @@ import type { UseClubDispersionResult } from './useClubDispersion'
 
 type HoleRow = Database['public']['Tables']['holes']['Row']
 
+const UNSEEN_SHOTS_MESSAGE =
+  'This hole has shots logged somewhere else since you opened the page. Reload the page to see them.'
+
 // Last drag-edit on a saved shot. Surfaces the Undo button on the
 // bottom chrome for 5s after every drag, then clears itself.
 // Holds the previous coords so the undo can restore them via the same
@@ -529,17 +532,31 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           resolvedPar ?? activeHole.par,
           holedOutByScore(rows, score),
         )
-        // The DB refuses a score below the shot rows still on the hole (0065),
-        // so the shots being replaced go first (#1951). Only the ones this page
-        // has loaded: shots logged elsewhere since then keep that refusal.
-        if (activeHoleShots.length > 0) {
-          const { error: replacedErr } = await supabase
+        // Replace-all save: the shots on the hole go before the reviewed rows
+        // are inserted, or a re-save would duplicate them. They go before the
+        // score too: the DB refuses a score below the shot rows still on the
+        // hole (0065, #1951). Shots this page hasn't loaded (logged on the
+        // phone since) are never replaced unseen: nothing is written.
+        const { data: onHole, error: onHoleErr } = await supabase
+          .from('shots')
+          .select('id, hole_scores!inner(round_id, hole_id)')
+          .eq('hole_scores.round_id', round.data.id)
+          .eq('hole_scores.hole_id', realHoleId)
+        if (onHoleErr) throw onHoleErr
+        const loaded = new Set(activeHoleShots.map((s) => s.id))
+        if (onHole.some((s) => !loaded.has(s.id))) {
+          dispatchHoleView({ type: 'SAVE_ERROR', message: UNSEEN_SHOTS_MESSAGE })
+          return
+        }
+        if (onHole.length > 0) {
+          const { error: delErr } = await supabase
             .from('shots')
             .delete()
-            .in('id', activeHoleShots.map((s) => s.id))
+            .in('id', onHole.map((s) => s.id))
             .eq('user_id', user.id)
-          if (replacedErr) throw replacedErr
+          if (delErr) throw delErr
         }
+
         const hsResult = await upsertHoleScore.mutateAsync({
           id: existing?.id,
           round_id: round.data.id,
@@ -576,8 +593,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
         if (!hs) throw new Error('hole_score upsert returned no row')
 
         // Snapshot the penalty flags of the shots about to be replaced,
-        // keyed by shot_number, BEFORE the delete-all below wipes them —
-        // ONLY when the shot count hasn't changed. `rows` (this save's
+        // keyed by shot_number, ONLY when the shot count hasn't changed. `rows` (this save's
         // placements) are numbered 1..M purely from THIS session's own
         // taps: placedPoints is never seeded from stored shots
         // (holeViewReducer resets it to [] on SWITCH_HOLE/AFTER_SAVE and
@@ -599,8 +615,6 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
             ? new Map(activeHoleShots.map((s) => [s.shotNumber, s.penalty ?? false]))
             : new Map<number, boolean>()
 
-        // Every row is built before the delete below, so nothing between the
-        // delete and the insert can throw.
         const inserts = rows.map((row) => {
           // Persist the aim only if the player actually set/dragged it — an
           // untouched auto-spawn suggestion is dropped so it can't enter the
@@ -620,18 +634,6 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
           }
         })
 
-        // Replace-all save: drop any shots already attached to this
-        // hole_score before inserting the freshly reviewed rows. Without
-        // this, a re-save (e.g. after a partial-success error retry, or
-        // after editing the hole on the map) duplicated rows in the DB
-        // and surfaced as phantom shot markers + shifted shot numbers.
-        const { error: delErr } = await supabase
-          .from('shots')
-          .delete()
-          .eq('hole_score_id', hs.id)
-          .eq('user_id', user.id)
-        if (delErr) throw delErr
-
         // One request for the whole hole: either every row is written or
         // none is, so a failure can't leave it half-saved (#1040). If this or
         // the score write fails, the hole has no shots until the next save; the sheet stays
@@ -645,6 +647,8 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
             : null
         dispatchHoleView({ type: 'AFTER_SAVE', nextHoleNumber: nextHole })
       } catch (err) {
+        // The old shots may be gone already: don't keep showing them.
+        queryClient.invalidateQueries({ queryKey: ['shots', 'round', round.data.id] })
         dispatchHoleView({ type: 'SAVE_ERROR', message: toUserMessage(err) })
       } finally {
         setSavingHole(false)
@@ -667,6 +671,7 @@ export function useRoundActions(input: UseRoundActionsInput): UseRoundActionsRes
       createShots,
       dispatchHoleView,
       setSavingHole,
+      queryClient,
     ],
   )
 

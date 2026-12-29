@@ -36,9 +36,9 @@ async function seedHole() {
   return { roundId: r.id as string, holeScoreId: hs.id as string }
 }
 
-async function addSixShots(holeScoreId: string) {
+async function addShots(holeScoreId: string, numbers: number[]) {
   const { error } = await admin.from('shots').insert(
-    [1, 2, 3, 4, 5, 6].map((n) => ({ hole_score_id: holeScoreId, user_id: E2E_USER_ID, shot_number: n, club: 'pw' })),
+    numbers.map((n) => ({ hole_score_id: holeScoreId, user_id: E2E_USER_ID, shot_number: n, club: 'pw' })),
   )
   if (error) throw error
 }
@@ -77,20 +77,40 @@ test.describe('Placing a hole again on the map (signed in, mutating)', () => {
 
   test('fewer shots and a lower score replace the old ones', async ({ page }) => {
     const { roundId, holeScoreId } = await seedHole()
-    await addSixShots(holeScoreId)
+    await addShots(holeScoreId, [1, 2, 3, 4, 5, 6])
     await openMap(page, roundId)
     await placeFourAndSave(page)
     await expect.poll(() => stored(holeScoreId), { timeout: 15_000 }).toEqual({ score: 4, numbers: [1, 2, 3, 4], placed: 4 })
   })
 
-  test('shots logged elsewhere after the page opened are not wiped by a lower score', async ({ page }) => {
+  // The page's shots, then the phone's: none loaded, some loaded, and few enough
+  // that the DB's own score check would let the save through.
+  for (const [before, after] of [[0, 6], [3, 5], [6, 1], [0, 2]] as const) {
+    test(`${before} shots loaded, ${after} logged elsewhere since: nothing is lost`, async ({ page }) => {
+      const { roundId, holeScoreId } = await seedHole()
+      const all = Array.from({ length: before + after }, (_, i) => i + 1)
+      if (before > 0) await addShots(holeScoreId, all.slice(0, before))
+      await openMap(page, roundId)
+      await addShots(holeScoreId, all.slice(before))
+      await placeFourAndSave(page)
+      await expect(page.getByText('This hole has shots logged somewhere else', { exact: false }).first()).toBeVisible()
+      expect(await stored(holeScoreId)).toEqual({ score: 6, numbers: all, placed: 0 })
+    })
+  }
+
+  test('a failed score write leaves the sheet open, and Save again finishes the hole', async ({ page }) => {
     const { roundId, holeScoreId } = await seedHole()
+    await addShots(holeScoreId, [1, 2, 3, 4, 5, 6])
     await openMap(page, roundId)
-    await addSixShots(holeScoreId)
-    const refused = page.waitForResponse((r) => r.url().includes('/hole_scores') && r.request().method() === 'POST')
+    let fail = true
+    await page.route(/\/rest\/v1\/hole_scores/, (route) =>
+      fail && route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue(),
+    )
     await placeFourAndSave(page)
-    expect((await refused).ok()).toBe(false)
-    await expect(page.getByRole('button', { name: 'Save & next hole' })).toBeEnabled()
-    expect(await stored(holeScoreId)).toEqual({ score: 6, numbers: [1, 2, 3, 4, 5, 6], placed: 0 })
+    const save = page.getByRole('button', { name: 'Save & next hole' })
+    await expect(save).toBeEnabled({ timeout: 15_000 })
+    fail = false
+    await save.click()
+    await expect.poll(() => stored(holeScoreId), { timeout: 15_000 }).toEqual({ score: 4, numbers: [1, 2, 3, 4], placed: 4 })
   })
 })
