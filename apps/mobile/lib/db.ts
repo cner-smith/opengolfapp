@@ -1,6 +1,7 @@
 import { AppState, type AppStateStatus } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import * as SQLite from 'expo-sqlite'
+import { nextShotNumber } from '@oga/core'
 import type { Database } from '@oga/supabase'
 
 export type ShotPayload = Database['public']['Tables']['shots']['Insert']
@@ -100,21 +101,32 @@ function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise
 }
 
-export async function insertPendingShot(payload: ShotPayload): Promise<number> {
+// The shot number is settled here, against the hole's shots stored on the phone:
+// a number the screen worked out before they loaded would be a duplicate, which
+// the server refuses for good (#1812). Returns the number it was stored with.
+export async function insertPendingShot(payload: ShotPayload): Promise<{ localId: number; shotNumber: number }> {
   const db = await getDb()
+  const stored = await db.getAllAsync<{ n: number }>(
+    `SELECT json_extract(payload, '$.shot_number') AS n FROM pending_shots
+     WHERE status IN ('pending', 'synced')
+       AND json_extract(payload, '$.hole_score_id') = ?
+       AND json_extract(payload, '$.shot_number') IS NOT NULL`,
+    payload.hole_score_id,
+  )
+  const shotNumber = nextShotNumber(payload.shot_number, stored.map((r) => r.n))
   // Client-generated PK (#652). The shots table defaults to
   // gen_random_uuid(), but a server-assigned id means a retried insert
   // whose first attempt committed with a lost response creates a
   // duplicate shot. Baking the id in at creation makes every sync
   // attempt for this row idempotent — and keeps it stable through
   // setPendingShotEnd's payload rewrites.
-  const withId: ShotPayload = payload.id ? payload : { ...payload, id: uuid.v4() }
+  const row: ShotPayload = { ...payload, id: payload.id ?? uuid.v4(), shot_number: shotNumber }
   const result = await db.runAsync(
     `INSERT INTO pending_shots (status, payload, created_at) VALUES ('pending', ?, ?)`,
-    JSON.stringify(withId),
+    JSON.stringify(row),
     Date.now(),
   )
-  return result.lastInsertRowId
+  return { localId: result.lastInsertRowId, shotNumber }
 }
 
 // Scoped to one account: the queue is device-wide, and on a shared device

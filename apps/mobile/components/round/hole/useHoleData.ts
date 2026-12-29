@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { inferHoleCount, liveHoleShots, overlayLocalEdits, overlayQueuedEnds, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
+import { inferHoleCount, liveHoleShots, overlayLocalEdits, overlayQueuedEnds, overlayQueuedScores, resolveCourseTee, resolveHole, roundHoleCount, type LiveHoleShot, type QueuedInsert, type ResolvedHole } from '@oga/core'
 import { getHoleTeesForCourse } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import {
@@ -9,11 +9,12 @@ import {
   listShotEnds,
   shotInsertsForHoleScore,
   type PendingShot,
+  type QueuedShotEnd,
   type ShotPayload,
 } from '../../../lib/db'
 import { supabase } from '../../../lib/supabase'
 import { syncPendingShots } from '../../../lib/sync'
-import { isNetworkFailure, offlineKeys, readCache, writeCache } from '../../../lib/offlineCache'
+import { isNetworkFailure, noNetwork, offlineKeys, readCache, writeCache } from '../../../lib/offlineCache'
 import { useAuth } from '../../../hooks/useAuth'
 import type { LatLng } from '../HoleMap'
 
@@ -98,6 +99,38 @@ function payloadOf(row: PendingShot): ShotPayload | null {
   } catch {
     return null
   }
+}
+
+interface PhoneShots {
+  /** Null = the read failed. */
+  inserts: QueuedInsert[] | null
+  ends: QueuedShotEnd[]
+  local: PendingShot[]
+}
+
+// Everything the phone's queue knows about a hole; null = SQLite failed twice.
+// Synced rows are read too: one that synced after the server's read is in
+// neither list otherwise.
+// ponytail: a synced row deleted on another device shows until the next app
+// start purges synced rows.
+// The queued adds and ends are read first, so the queue read is the last await:
+// a shot saved meanwhile is in it (#1113). An add's shot and its insert are
+// written in one transaction, and Add refetches after.
+async function readPhoneShots(holeScoreId: string, userId: string | undefined): Promise<PhoneShots | null> {
+  const inserts = await shotInsertsForHoleScore(holeScoreId).catch(() => null)
+  const ends = userId ? await listShotEnds(userId).catch(() => []) : []
+  // One retry: a transient rejection must not leave the neutral reset committed
+  // as a confident local=0 (same class as the remote arm of #712).
+  const read = () => allShotsForHoleScore(holeScoreId).catch(() => null)
+  const local = (await read()) ?? (await read())
+  return local && { inserts: inserts?.map((i) => ({ id: i.client_id, after: i.after_id })) ?? null, ends, local }
+}
+
+// The saved copy also holds shots that were queued when it was written; the
+// ones still queued come from the queue.
+function withoutQueued(cached: LiteShot[] | null, local: PendingShot[]): LiteShot[] {
+  const queuedIds = new Set(local.flatMap((p) => payloadOf(p)?.id ?? []))
+  return (cached ?? []).filter((s) => !queuedIds.has(s.id))
 }
 
 async function fetchRoundData(id: string): Promise<CachedRoundData> {
@@ -298,6 +331,9 @@ export function useHoleData(
     // holes yet pads to synthetic placeholders, and the synthetic → real id
     // swap for the SAME hole reads as a hole switch to useHoleState, dropping
     // a resumed mid-hole into "+ Add a shot" (#902).
+    // Scores still queued win over the loaded ones (#1812). Read before the
+    // fetch: one that syncs meanwhile is then in one or the other.
+    const queued = await listHoleScorePatches().catch(() => [])
     const apply = (p: CachedRoundData) => {
       setRound(p.round)
       setCourseCenter(
@@ -306,14 +342,15 @@ export function useHoleData(
           : null,
       )
       setHoles(p.holes)
-      setHoleScores(p.holeScores)
+      setHoleScores(overlayQueuedScores(p.holeScores, queued))
       setCourseTees(p.courseTees)
       setHoleTees(p.holeTees)
     }
     try {
       // Signed in from the stored session (#1005): every fetch would first
-      // wait out auth-js's failed refresh, so try the cache first.
-      const saved = authOfflineRef.current && userId
+      // wait out auth-js's failed refresh, so try the cache first. With no
+      // network at all they would only fail after their retries (#1812).
+      const saved = userId && (authOfflineRef.current || (await noNetwork()))
         ? await readCache<CachedRoundData>(offlineKeys.round(userId, id))
         : null
       if (saved) return apply(saved)
@@ -397,10 +434,13 @@ export function useHoleData(
   // `hasPriorShots` to false and kicking the player briefly out of edit mode
   // mid-action (shots.length > 0 is part of that predicate).
   const resetForHoleScoreIdRef = useRef<string | null>(null)
+  // The hole score whose shots are in state, from the phone or the server.
+  const landedForRef = useRef<string | null>(null)
   useEffect(() => {
     const holeScoreId = currentHoleScore?.id ?? null
     if (resetForHoleScoreIdRef.current !== holeScoreId) {
       resetForHoleScoreIdRef.current = holeScoreId
+      landedForRef.current = null
       // Reset to the neutral "unknown" state synchronously, before the async
       // fetch below resolves. Without this, a hole switch during the fetch
       // RTT leaves the PREVIOUS hole's counts in state — e.g. `hasPriorShots`
@@ -429,14 +469,53 @@ export function useHoleData(
             .select('id, club, lie_type, shot_number, start_lat, start_lng, ob, putt_result, putt_distance_ft, aim_lat, aim_lng, end_lat, end_lng')
             .eq('hole_score_id', currentHoleScore.id)
             .order('shot_number')
+        const readSaved = async () =>
+          userId && id ? readCache<LiteShot[]>(offlineKeys.holeShots(userId, id, currentHoleScore.id)) : null
+        const land = (rows: LiteShot[], phone: PhoneShots) => {
+          // Dedupe the sync-in-flight window: a shot whose server row just
+          // committed can still be 'pending' locally for a beat before
+          // markShotSynced runs (lib/sync.ts marks rows synced one at a time
+          // after the chunk upsert). Both payload.id (client-generated, set
+          // before every insert) and the remote row's id are compared so a
+          // mid-sync shot counts once, not twice (#714).
+          // A still-pending local edit of a shot the server already has (the
+          // review's Made → Missed, unholeLastPutt) is newer than the server row.
+          // So is an end queued for a server shot (#1827): without it the shot
+          // reads as awaiting its end and the next Mark ends it again.
+          const shots = overlayLocalEdits(
+            overlayQueuedEnds(rows, phone.ends),
+            phone.local.flatMap((p) => (p.status === 'pending' ? payloadOf(p) ?? [] : [])),
+          )
+          const remoteIds = new Set(shots.map((s) => s.id))
+          const queued = phone.local.filter((p) => {
+            const payload = payloadOf(p)
+            return !payload?.id || !remoteIds.has(payload.id)
+          })
+          landedForRef.current = currentHoleScore.id
+          setRemote({ holeScoreId: currentHoleScore.id, rows: shots })
+          setPendingForHole(queued)
+          // A failed read keeps the last known adds rather than dropping them.
+          if (phone.inserts) setInsertsForHole(phone.inserts)
+          return { remote: shots.length, local: queued.length }
+        }
+        // The phone's own shots first (#1812): on a weak signal the server takes
+        // seconds, and until then the hole read "first shot" and the next Mark
+        // was numbered from 1 again. The server's answer below replaces them.
+        // Not on a refresh of a hole already showing: what's on screen is newer.
+        const saved = await readSaved()
+        if (landedForRef.current !== currentHoleScore.id) {
+          const phone = await readPhoneShots(currentHoleScore.id, userId)
+          if (myNonce !== fetchNonceRef.current) return
+          if (phone && (saved || phone.local.length)) {
+            logDiag('phone_shots', land(withoutQueued(saved, phone.local), phone))
+          }
+        }
+        if (myNonce !== fetchNonceRef.current) return
         // Signed in from the stored session (#1005): with this hole cached,
         // skip the fetch, which would first wait out auth-js's failed refresh;
         // the cache below answers as for a network failure. Uncached, still
         // fetch: an empty answer here would read as a confident remote=0.
-        const hasCache = authOfflineRef.current && userId && id
-          ? (await readCache<LiteShot[]>(offlineKeys.holeShots(userId, id, currentHoleScore.id))) !== null
-          : false
-        if (myNonce !== fetchNonceRef.current) return
+        const hasCache = authOfflineRef.current && saved !== null
         let shotsRes = hasCache ? null : await fetchShots()
         if (myNonce !== fetchNonceRef.current) return
         // postgrest-js returns failures in-band ({data: null, error}) — the
@@ -450,49 +529,25 @@ export function useHoleData(
         }
         const offline = !!userId && !!id &&
           (!shotsRes || (!!shotsRes.error && isNetworkFailure(shotsRes.error, shotsRes.status)))
-        const cached = offline && userId && id
-          ? await readCache<LiteShot[]>(offlineKeys.holeShots(userId, id, currentHoleScore.id))
-          : null
+        const cached = offline ? await readSaved() : null
         if (myNonce !== fetchNonceRef.current) return
         // The local queue is read AFTER the server answers (#1113): a shot
         // saved while the fetch was in flight is then in this read. Read
         // alongside the fetch, the older snapshot overwrote pendingForHole and
         // dropped that shot, so the next one reused its shot number. Nothing
-        // is awaited between this read and the state writes below. Synced
-        // rows are read too: one that synced after the server's read is in
-        // neither list otherwise; the remoteIds dedupe below drops the rest.
-        // ponytail: a synced row deleted on another device shows until the
-        // next app start purges synced rows.
-        // The SQLite read gets one retry: a transient rejection must not leave
-        // the neutral reset committed as a confident local=0 the save path
-        // could collide on (same class as the remote arm of #712).
-        // The queued adds are read just before the queue, so the queue read
-        // stays the last await. An add's shot and its insert are written in one
-        // transaction, and Add refetches after.
-        const inserts = await shotInsertsForHoleScore(currentHoleScore.id).catch(() => null)
+        // is awaited between this read and the state writes below.
+        const phone = await readPhoneShots(currentHoleScore.id, userId)
         if (myNonce !== fetchNonceRef.current) return
-        // Ends queued for shots the server has (#1827), read before the queue
-        // for the same reason as the adds.
-        const ends = userId ? await listShotEnds(userId).catch(() => []) : []
-        if (myNonce !== fetchNonceRef.current) return
-        let local = await allShotsForHoleScore(currentHoleScore.id).catch(() => null)
-        if (myNonce !== fetchNonceRef.current) return
-        if (local === null) {
-          local = await allShotsForHoleScore(currentHoleScore.id).catch(
-            () => null,
-          )
-          if (myNonce !== fetchNonceRef.current) return
-          if (local === null) {
-            if (__DEV__) {
-              console.warn('[hole/pending-fetch] SQLite read failed twice')
-            }
-            return
+        if (!phone) {
+          if (__DEV__) {
+            console.warn('[hole/pending-fetch] SQLite read failed twice')
           }
+          return
         }
         let shots: LiteShot[]
         if (shotsRes && !shotsRes.error) {
           shots = shotsRes.data ?? []
-        } else if (offline && !cached && !local.length && currentHoleScore.score > 0) {
+        } else if (offline && !cached && !phone.local.length && currentHoleScore.score > 0) {
           // Offline on a hole with a score that this phone never loaded: it was
           // played elsewhere. Committing remote=0 here numbers the next shot 1,
           // which the sync quarantines on unique(hole_score_id, shot_number),
@@ -504,9 +559,8 @@ export function useHoleData(
           // Offline (#993): the shots this device last knew for the hole
           // (server rows + ones it queued, written below), minus the ones
           // still queued — those come from `local` like online.
-          const queuedIds = new Set(local.flatMap((p) => payloadOf(p)?.id ?? []))
           logDiag('refetch_offline', { cached: cached?.length ?? null })
-          shots = (cached ?? []).filter((s) => !queuedIds.has(s.id))
+          shots = withoutQueued(cached, phone.local)
         } else {
           // Failed twice: leave counts at the neutral reset above rather
           // than committing a confident remote=0 that the save path could
@@ -518,28 +572,7 @@ export function useHoleData(
           logDiag('refetch_failed', { msg: failure.slice(0, 120) })
           return
         }
-        // Dedupe the sync-in-flight window: a shot whose server row just
-        // committed can still be 'pending' locally for a beat before
-        // markShotSynced runs (lib/sync.ts marks rows synced one at a time
-        // after the chunk upsert). Both payload.id (client-generated, set
-        // before every insert) and the remote row's id are compared so a
-        // mid-sync shot counts once, not twice (#714).
-        // A still-pending local edit of a shot the server already has (the
-        // review's Made → Missed, unholeLastPutt) is newer than the server row.
-        // So is an end queued for a server shot (#1827): without it the shot
-        // reads as awaiting its end and the next Mark ends it again.
-        shots = overlayQueuedEnds(shots, ends)
-        shots = overlayLocalEdits(shots, local.flatMap((p) => (p.status === 'pending' ? payloadOf(p) ?? [] : [])))
-        const remoteIds = new Set(shots.map((s) => s.id))
-        const dedupedLocal = local.filter((p) => {
-          const payload = payloadOf(p)
-          return !payload?.id || !remoteIds.has(payload.id)
-        })
-        setRemote({ holeScoreId: currentHoleScore.id, rows: shots })
-        setPendingForHole(dedupedLocal)
-        // A failed read keeps the last known adds rather than dropping them.
-        if (inserts) setInsertsForHole(inserts.map((i) => ({ id: i.client_id, after: i.after_id })))
-        logDiag('refetch', { remote: shots.length, local: dedupedLocal.length, ms: Date.now() - fetchT0 })
+        logDiag('refetch', { ...land(shots, phone), ms: Date.now() - fetchT0 })
       } catch (err) {
         logDiag('refetch_failed', { msg: err })
         if (myNonce !== fetchNonceRef.current) return

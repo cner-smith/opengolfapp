@@ -290,11 +290,12 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     // in-memory payload has no `id`, so the hole's shot list (core
     // liveHoleShots) leaves this shot out until a refetch: no breadcrumb, no OB
     // key target, no delete.
-    const payload = base.id ? base : { ...base, id: uuid.v4() }
+    const draft = base.id ? base : { ...base, id: uuid.v4() }
     persistShotInFlightRef.current = true
     setSaving(true)
     try {
-      const localId = await insertPendingShot(payload)
+      const { localId, shotNumber: storedNumber } = await insertPendingShot(draft)
+      const payload = { ...draft, shot_number: storedNumber }
       lastSavedShotLocalIdRef.current = localId
       markSourceRef.current = null
       resumeEndSpentRef.current = payload.hole_score_id
@@ -317,13 +318,13 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       setAim(null)
       setRoundState('PLACE_BALL')
       const newPutts = puttCount + (isPutt ? 1 : 0)
-      // score = struck rows + penalty strokes. `shotNumber` IS the struck
+      // score = struck rows + penalty strokes. `storedNumber` IS the struck
       // count once this row lands, so without the OB term the very next shot
       // overwrites the chip's bump with the raw count. `payload.ob` covers
       // this row itself being saved OB — it isn't in shotObs yet, which is
       // built from the already-stored rows. Applied exactly once per save:
       // the score is written absolutely, never incremented.
-      const newScore = shotNumber + holeObStrokes + (payload.ob ? 1 : 0)
+      const newScore = storedNumber + holeObStrokes + (payload.ob ? 1 : 0)
       // Queued, not written directly, so an offline stretch can't lose it
       // (#226). Awaited before the sync kick so this run's drain picks it up —
       // a completeRound joining that run would otherwise finalize without it.
@@ -346,7 +347,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       // tee. Persist it so the tee box, camera, and distances have an anchor
       // (mapped holes keep their stored course tee). Background, not awaited.
       if (
-        shotNumber === 1 &&
+        storedNumber === 1 &&
         currentHole &&
         currentHole.tee_lat == null &&
         payload.start_lat != null &&
@@ -356,8 +357,8 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       }
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.error('shot save failed', err, payload)
-      logDiag('shot_save_failed', { shotNumber: payload.shot_number, msg: err })
+      console.error('shot save failed', err, draft)
+      logDiag('shot_save_failed', { shotNumber: draft.shot_number, msg: err })
       Alert.alert('Save failed', userMessage(err))
     } finally {
       persistShotInFlightRef.current = false
