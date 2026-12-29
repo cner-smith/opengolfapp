@@ -294,7 +294,7 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
     persistShotInFlightRef.current = true
     setSaving(true)
     try {
-      const { localId, shotNumber: storedNumber } = await insertPendingShot(draft)
+      const { localId, shotNumber: storedNumber, stored } = await insertPendingShot(draft)
       const payload = { ...draft, shot_number: storedNumber }
       lastSavedShotLocalIdRef.current = localId
       markSourceRef.current = null
@@ -317,14 +317,17 @@ export function useShotActions(input: UseShotActionsInput): UseShotActionsResult
       ])
       setAim(null)
       setRoundState('PLACE_BALL')
-      const newPutts = puttCount + (isPutt ? 1 : 0)
+      // A higher stored number = the screen hasn't loaded the hole's shots, so
+      // its putts and OBs are missing too: count the stored ones (#1812).
+      const behind = storedNumber !== shotNumber
+      const newPutts = (behind ? stored.putts : puttCount) + (isPutt ? 1 : 0)
       // score = struck rows + penalty strokes. `storedNumber` IS the struck
       // count once this row lands, so without the OB term the very next shot
       // overwrites the chip's bump with the raw count. `payload.ob` covers
       // this row itself being saved OB — it isn't in shotObs yet, which is
       // built from the already-stored rows. Applied exactly once per save:
       // the score is written absolutely, never incremented.
-      const newScore = storedNumber + holeObStrokes + (payload.ob ? 1 : 0)
+      const newScore = storedNumber + (behind ? stored.obs : holeObStrokes) + (payload.ob ? 1 : 0)
       // Queued, not written directly, so an offline stretch can't lose it
       // (#226). Awaited before the sync kick so this run's drain picks it up —
       // a completeRound joining that run would otherwise finalize without it.

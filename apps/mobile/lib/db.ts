@@ -1,7 +1,7 @@
 import { AppState, type AppStateStatus } from 'react-native'
 import { uuid } from 'expo-modules-core'
 import * as SQLite from 'expo-sqlite'
-import { nextShotNumber } from '@oga/core'
+import { isPuttShot, nextShotNumber } from '@oga/core'
 import type { Database } from '@oga/supabase'
 
 export type ShotPayload = Database['public']['Tables']['shots']['Insert']
@@ -103,17 +103,23 @@ function getDb(): Promise<SQLite.SQLiteDatabase> {
 
 // The shot number is settled here, against the hole's shots stored on the phone:
 // a number the screen worked out before they loaded would be a duplicate, which
-// the server refuses for good (#1812). Returns the number it was stored with.
-export async function insertPendingShot(payload: ShotPayload): Promise<{ localId: number; shotNumber: number }> {
+// the server refuses for good (#1812). Returns the number it was stored with, and
+// the OB shots and putts already stored, for a score the screen can't count yet.
+export async function insertPendingShot(
+  payload: ShotPayload,
+): Promise<{ localId: number; shotNumber: number; stored: { obs: number; putts: number } }> {
   const db = await getDb()
-  const stored = await db.getAllAsync<{ n: number }>(
-    `SELECT json_extract(payload, '$.shot_number') AS n FROM pending_shots
+  const rows = await db.getAllAsync<{ n: number; ob: number | null; lie: string | null }>(
+    `SELECT json_extract(payload, '$.shot_number') AS n,
+            json_extract(payload, '$.ob') AS ob,
+            json_extract(payload, '$.lie_type') AS lie
+     FROM pending_shots
      WHERE status IN ('pending', 'synced')
        AND json_extract(payload, '$.hole_score_id') = ?
        AND json_extract(payload, '$.shot_number') IS NOT NULL`,
     payload.hole_score_id,
   )
-  const shotNumber = nextShotNumber(payload.shot_number, stored.map((r) => r.n))
+  const shotNumber = nextShotNumber(payload.shot_number, rows.map((r) => r.n))
   // Client-generated PK (#652). The shots table defaults to
   // gen_random_uuid(), but a server-assigned id means a retried insert
   // whose first attempt committed with a lost response creates a
@@ -126,7 +132,8 @@ export async function insertPendingShot(payload: ShotPayload): Promise<{ localId
     JSON.stringify(row),
     Date.now(),
   )
-  return { localId: result.lastInsertRowId, shotNumber }
+  const stored = { obs: rows.filter((r) => r.ob).length, putts: rows.filter((r) => isPuttShot(r.lie)).length }
+  return { localId: result.lastInsertRowId, shotNumber, stored }
 }
 
 // Scoped to one account: the queue is device-wide, and on a shared device

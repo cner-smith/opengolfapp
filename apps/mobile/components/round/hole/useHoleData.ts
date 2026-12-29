@@ -182,6 +182,8 @@ export function useHoleData(
   const [holeTees, setHoleTees] = useState<HoleTeeRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Opened from the saved copy because the phone says there's no network.
+  const [catchUp, setCatchUp] = useState(false)
   const [pendingForHole, setPendingForHole] = useState<PendingShot[]>([])
   const [insertsForHole, setInsertsForHole] = useState<QueuedInsert[]>([])
   // The shots the last load of a hole treated as remote (server rows, or the
@@ -353,7 +355,11 @@ export function useHoleData(
       const saved = userId && (authOfflineRef.current || (await noNetwork()))
         ? await readCache<CachedRoundData>(offlineKeys.round(userId, id))
         : null
-      if (saved) return apply(saved)
+      if (saved) {
+        apply(saved)
+        if (!authOfflineRef.current) setCatchUp(true)
+        return
+      }
       apply(await fetchRoundData(id))
     } catch (err) {
       // Offline (#993): reopen the round from its last successful load.
@@ -396,6 +402,14 @@ export function useHoleData(
     }
     await refreshShots()
   }, [id, refreshShots])
+
+  // That can be wrong on a weak signal (#1812), so try the server once behind the
+  // player. An effect, so refreshRound compares against the scores just applied.
+  useEffect(() => {
+    if (!catchUp) return
+    setCatchUp(false)
+    void refreshRound()
+  }, [catchUp, refreshRound])
 
   // Persist the loaded round for a cold start without signal (#993). Follows
   // the in-memory state rather than only loadAll's fetch, so the scores, pins
