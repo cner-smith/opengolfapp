@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect, usePathname } from 'expo-router'
-import { resumeHoleFromScores, resumeHoleNumber } from '@oga/core'
+import { overlayQueuedScores, resumeHoleFromScores, resumeHoleNumber } from '@oga/core'
+import { listHoleScorePatches } from '../lib/db'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { dropRoundCaches, isNetworkFailure, noNetwork, offlineKeys, readCache, writeCache } from '../lib/offlineCache'
@@ -19,19 +20,22 @@ type CachedActiveRound = ActiveRound & { playedAt: string }
 // ones): the round's hole rows are batch-created at round start, so their
 // hole numbers give resumeHoleNumber the round's true hole count to clamp
 // against, unless the round stores its count (#727). A failed fetch reads as
-// a fresh round (hole 1).
+// a fresh round (hole 1). Scores still queued on the phone win over the server's
+// (#1812); read first, so one that syncs meanwhile is in one or the other.
 type HoleRow = { number: number; score: number | null; finished_at: string | null }
 
 async function fetchHoleRows(roundId: string): Promise<HoleRow[]> {
+  const queued = await listHoleScorePatches().catch(() => [])
   const { data: hs } = await supabase
     .from('hole_scores')
-    .select('score, finished_at, holes(number)')
+    .select('id, score, finished_at, holes(number)')
     .eq('round_id', roundId)
-  const rows = (hs ?? []) as Array<{
+  const rows = overlayQueuedScores((hs ?? []) as Array<{
+    id: string
     score: number | null
     finished_at: string | null
     holes?: { number?: number | null } | null
-  }>
+  }>, queued)
   return rows.flatMap((row) =>
     typeof row.holes?.number === 'number'
       ? [{ number: row.holes.number, score: row.score, finished_at: row.finished_at }]
@@ -49,7 +53,7 @@ export async function fetchResumeHole(roundId: string, holeCount: number | null)
 type CachedRound = {
   round: { hole_count: number | null }
   holes: Array<{ id: string; number: number }>
-  holeScores: Array<{ hole_id: string; score: number | null; finished_at: string | null }>
+  holeScores: Array<{ id: string; hole_id: string; score: number | null; finished_at: string | null }>
 }
 
 export async function cachedResume(
@@ -58,9 +62,10 @@ export async function cachedResume(
 ): Promise<{ hole: number; holesPlayed: number } | null> {
   const saved = await readCache<CachedRound>(offlineKeys.round(userId, roundId))
   if (!saved?.holes || !saved.holeScores) return null
+  const holeScores = overlayQueuedScores(saved.holeScores, await listHoleScorePatches().catch(() => []))
   return {
-    hole: resumeHoleFromScores(saved.holes, saved.holeScores, saved.round.hole_count),
-    holesPlayed: saved.holeScores.filter((r) => (r.score ?? 0) > 0).length,
+    hole: resumeHoleFromScores(saved.holes, holeScores, saved.round.hole_count),
+    holesPlayed: holeScores.filter((r) => (r.score ?? 0) > 0).length,
   }
 }
 

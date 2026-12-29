@@ -409,6 +409,32 @@ export function overlayQueuedEnds<T extends { id: string; end_lat?: number | nul
   })
 }
 
+/**
+ * Hole-score writes still queued on the phone are newer than the server's rows. Without
+ * them a round reopened on a weak signal reads a hole's score as 0, resumes on the hole
+ * before it and counts its shots again (#1812). `patches` oldest first; each value is
+ * absolute, so the latest wins.
+ */
+export function overlayQueuedScores<T extends { id: string }>(
+  scores: readonly T[],
+  patches: ReadonlyArray<{ hole_score_id: string; patch: string }>,
+): T[] {
+  const byId = new Map<string, object>()
+  for (const p of patches) {
+    byId.set(p.hole_score_id, { ...byId.get(p.hole_score_id), ...parseQueued(p.patch) })
+  }
+  return scores.map((s) => {
+    const patch = byId.get(s.id)
+    return patch ? { ...s, ...patch } : s
+  })
+}
+
+/** The number a new shot is stored with: the screen's, unless the phone already holds a
+ *  shot of the hole numbered that high (the screen hadn't loaded it yet, #1812). */
+export function nextShotNumber(onScreen: number, stored: readonly number[]): number {
+  return Math.max(onScreen, ...stored.map((n) => n + 1))
+}
+
 type QueuedPayload = Partial<LiveShotRow> & { hole_score_id?: string; id?: string }
 
 function parseQueued(raw: string): QueuedPayload | null {
