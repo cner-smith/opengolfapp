@@ -32,7 +32,7 @@ import {
 } from '@oga/supabase'
 import type { Database } from '@oga/supabase'
 import { supabase, userMessage } from '../../../../lib/supabase'
-import { forgetSavedRound, isNetworkFailure, offlineKeys, readCache } from '../../../../lib/offlineCache'
+import { forgetSavedRound, isNetworkFailure, noNetwork, offlineKeys, readCache } from '../../../../lib/offlineCache'
 import { cachedResume, fetchResumeHole } from '../../../../hooks/useActiveRound'
 import { askForStoreReviewOnce, completeRound } from '../../../../lib/completeRound'
 import {
@@ -251,8 +251,9 @@ function RoundScreen() {
     ;(async () => {
       try {
         // Signed in from the stored session (#1005): the fetch would first
-        // wait out auth-js's failed refresh, so try the cache first.
-        if (offline && (await reopenFromCache())) return
+        // wait out auth-js's failed refresh, so try the cache first. With no
+        // network at all it would only fail after its retries (#1812).
+        if ((offline || (await noNetwork())) && (await reopenFromCache())) return
         // A deleted round returns null rather than throwing PGRST116 "cannot
         // coerce the result to a single JSON object".
         const { data: r, error: rErr, status: rStatus } = await supabase
