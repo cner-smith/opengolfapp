@@ -1,0 +1,42 @@
+name: Course missing or wrong
+description: Ask for a course, or tell us what's wrong with one. Any country.
+title: 'course: '
+labels: ['course data', 'needs-triage']
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Course name
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Town and country
+      placeholder: e.g. Porthcawl, Wales
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What's the problem?
+      options:
+        - It isn't in OGA
+        - It's there, but the holes aren't mapped
+        - The holes, greens, pars or yardages are wrong
+        - It has closed, or been rebuilt
+        - It's listed twice
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Details
+      description: Which holes, and what's wrong. A link to the course's own scorecard or website helps.
+  - type: checkboxes
+    id: osm
+    attributes:
+      label: OpenStreetMap
+      description: Our hole maps come from OpenStreetMap, which anyone can edit.
+      options:
+        - label: I can map this course on OpenStreetMap, or already have.

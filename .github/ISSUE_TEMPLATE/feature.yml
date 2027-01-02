@@ -1,0 +1,22 @@
+name: Idea
+description: Something OGA should do, or do better.
+title: 'idea: '
+labels: ['enhancement', 'needs-triage']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The moment in a round, or after it, when OGA falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to work on this myself. (Wait for a reply before you start, so we can agree on the scope.)

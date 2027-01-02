@@ -38,7 +38,7 @@ better at golf shouldn't be paywalled.
   rounds with strokes gained, Claude (Anthropic's API, called from a
   Supabase Edge Function) writes the plan; before that, a starter plan is
   built from your profile.
-- **Course database** — ~26,900 golf courses across the US, the UK and
+- **Course database** — ~24,900 golf courses across the US, the UK and
   Ireland, Australia, France and Germany, with GPS coordinates and
   per-tee rating/slope; fuzzy search backed by `pg_trgm`. Courses you add
   yourself are visible to you immediately and to everyone once reviewed.
