@@ -1,0 +1,37 @@
+name: Something is broken
+description: The app or the website did something wrong. No coding knowledge needed.
+title: 'bug: '
+labels: ['bug', 'needs-triage']
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options:
+        - iPhone app
+        - Android app
+        - Website
+        - More than one
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or browser, and app version if you know it
+      placeholder: e.g. Pixel 8, Android 16, OGA 2.0.0
+  - type: input
+    id: course
+    attributes:
+      label: Course and hole, if it happened during a round
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots help. If you've looked at the code, file paths are welcome too. This page is public, so leave out your email address.

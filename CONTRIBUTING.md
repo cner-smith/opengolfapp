@@ -3,6 +3,31 @@
 Thanks for showing up. OGA stays free and open because contributors make
 it better — drills, course data, bug fixes, design polish all welcome.
 
+## Where to start
+
+**You don't write code:**
+
+- [Report something broken](https://github.com/cner-smith/opengolfapp/issues/new?template=bug.yml).
+- [Ask for a course, or tell us what's wrong with one](https://github.com/cner-smith/opengolfapp/issues/new?template=course.yml).
+- Map your home course on [OpenStreetMap](https://www.openstreetmap.org):
+  holes (`golf=hole`), greens, tees and bunkers. Our hole maps come from
+  there. A change you make shows up in OGA after our next import, not
+  straight away.
+
+**You write code:**
+
+- Pick a ticket labelled
+  [good first issue](https://github.com/cner-smith/opengolfapp/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  or [help wanted](https://github.com/cner-smith/opengolfapp/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22),
+  and comment on it before you start so two people don't do the same work.
+- For anything else, ask on the ticket first. Most screens are being
+  redesigned, so visual changes to them are likely to be thrown away.
+- `@oga/core` is the easiest way in: it's plain TypeScript with tests, and
+  needs no database, map token or phone.
+
+Found a security problem? Email support@oga.golf instead of opening a
+public ticket.
+
 ## Dev environment
 
 Setup steps live in the [README](./README.md#self-hosting): install
@@ -320,7 +345,7 @@ course name, expected city/state, and what's wrong.
 ## Green data
 
 Green slope maps come from public lidar surveys. They're live in the United
-States, with Australia next. To bring them to another country we need an open
+States and parts of Australia. To bring them to another country we need an open
 survey and a licence that allows slope maps made from it to be shown in a free
 app. [oga.golf/greens](https://oga.golf/greens) lists what's live, what's been
 found and where help is wanted. Know a source? Open a
